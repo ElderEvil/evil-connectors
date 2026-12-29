@@ -1,7 +1,8 @@
 import uuid
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException
+from evillab_kit import Pagination
+from fastapi import APIRouter, HTTPException, Query
 from sqlmodel import col, func, select
 
 from app.api.deps import CurrentUser, SessionDep
@@ -12,7 +13,9 @@ router = APIRouter(prefix="/items", tags=["items"])
 
 @router.get("/", response_model=ItemsPublic)
 def read_items(
-    session: SessionDep, current_user: CurrentUser, skip: int = 0, limit: int = 100
+    session: SessionDep,
+    current_user: CurrentUser,
+    pagination: Annotated[Pagination, Query()],
 ) -> Any:
     """
     Retrieve items.
@@ -22,7 +25,7 @@ def read_items(
         count_statement = select(func.count()).select_from(Item)
         count = session.exec(count_statement).one()
         statement = (
-            select(Item).order_by(col(Item.created_at).desc()).offset(skip).limit(limit)
+            select(Item).order_by(col(Item.created_at).desc()).offset(pagination.skip).limit(pagination.limit)
         )
         items = session.exec(statement).all()
     else:
@@ -36,8 +39,8 @@ def read_items(
             select(Item)
             .where(Item.owner_id == current_user.id)
             .order_by(col(Item.created_at).desc())
-            .offset(skip)
-            .limit(limit)
+            .offset(pagination.skip)
+            .limit(pagination.limit)
         )
         items = session.exec(statement).all()
 

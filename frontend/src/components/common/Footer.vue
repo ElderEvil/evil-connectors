@@ -1,14 +1,9 @@
 <script setup lang="ts">
-import { Github, Linkedin, Twitter } from "lucide-vue-next"
+import { Github, Globe } from "lucide-vue-next"
 
 const socialLinks = [
-  { icon: Github, href: "https://github.com/fastapi/fastapi", label: "GitHub" },
-  { icon: Twitter, href: "https://x.com/fastapi", label: "X" },
-  {
-    icon: Linkedin,
-    href: "https://linkedin.com/company/fastapi",
-    label: "LinkedIn",
-  },
+  { icon: Github, href: "https://github.com/ElderEvil", label: "GitHub" },
+  { icon: Globe, href: "https://evillab.tech/", label: "EvilLab" },
 ]
 
 const currentYear = new Date().getFullYear()
@@ -18,7 +13,7 @@ const currentYear = new Date().getFullYear()
   <footer class="border-t px-6 py-4">
     <div class="flex flex-col items-center justify-between gap-4 sm:flex-row">
       <p class="text-sm text-muted-foreground">
-        Full Stack FastAPI Template - {{ currentYear }}
+        Evil Connectors — {{ currentYear }}
       </p>
       <div class="flex items-center gap-4">
         <a
@@ -30,7 +25,7 @@ const currentYear = new Date().getFullYear()
           :aria-label="link.label"
           class="text-muted-foreground transition-colors hover:text-foreground"
         >
-          <component :is="link.icon" class="h-5 w-5" />
+          <component :is="link.icon" class="size-4" />
         </a>
       </div>
     </div>

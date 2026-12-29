@@ -12,6 +12,12 @@ Repository conventions for coding agents.
 
 The backend is synced from upstream `fastapi/full-stack-fastapi-template`. The frontend is a Vue port kept in sync with upstream by hand; do not assume upstream frontend code applies verbatim.
 
+## Project conventions (Evil Connectors)
+
+- Backend uses `evillab-kit` primitives: `BaseUUIDModel` (UUIDv7), `TimeStampMixin` (aware UTC `created_at` / `updated_at` via `UTCDateTime`), `Pagination` as a query model, `MessageResponse`, `RequestIdMiddleware` (exposes `X-Request-ID`).
+- Frontend theme is **Catppuccin Mocha** (default dark; Catppuccin Latte is the light counterpart). Palette and semantic tokens live in `frontend/src/index.css`; `/styleguide` renders the palette and UI primitives.
+- UI primitives live in `frontend/src/components/ui` and consume only semantic tokens (`bg-background`, `text-foreground`, `bg-primary`, `border-border`, `text-mauve`, …).
+
 ## Backend
 
 Run backend commands from `backend/`.

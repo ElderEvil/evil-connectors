@@ -1,6 +1,8 @@
-# FastAPI + Vue Starter
+# Evil Connectors
 
-A production-ready starter built on
+A self-hosted connector workspace: connect to databases and data sources, browse their catalogs, run queries and keep a history of what you did. The backend is FastAPI + SQLModel (+ `evillab-kit` primitives), the frontend is Vue 3 + Vite + Tailwind v4 with the Catppuccin Mocha design system (`/styleguide` in the app).
+
+Started from [ElderEvil/fastapi-vue-starter](https://github.com/ElderEvil/fastapi-vue-starter), which is a fork of
 [fastapi/full-stack-fastapi-template](https://github.com/fastapi/full-stack-fastapi-template),
 with the frontend rewritten in **Vue 3** and an **optional Pydantic AI** integration.
 

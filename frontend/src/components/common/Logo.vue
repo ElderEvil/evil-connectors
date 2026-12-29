@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { computed } from "vue"
+import { Cable } from "lucide-vue-next"
 import { RouterLink } from "vue-router"
 
 import { cn } from "@/lib/utils"
-import { useTheme } from "@/lib/theme"
 
 const props = withDefaults(
   defineProps<{
@@ -13,54 +12,24 @@ const props = withDefaults(
   }>(),
   { variant: "full", asLink: true },
 )
-
-const { resolvedTheme } = useTheme()
-const isDark = computed(() => resolvedTheme.value === "dark")
-const fullLogo = computed(() =>
-  isDark.value
-    ? "/assets/images/fastapi-logo-light.svg"
-    : "/assets/images/fastapi-logo.svg",
-)
-const iconLogo = computed(() =>
-  isDark.value
-    ? "/assets/images/fastapi-icon-light.svg"
-    : "/assets/images/fastapi-icon.svg",
-)
 </script>
 
 <template>
-  <RouterLink v-if="props.asLink" to="/">
-    <template v-if="props.variant === 'responsive'">
-      <img
-        :src="fullLogo"
-        alt="FastAPI"
-        :class="cn('h-6 w-auto', props.class)"
-      />
-      <img
-        :src="iconLogo"
-        alt="FastAPI"
-        :class="cn('hidden size-5', props.class)"
-      />
-    </template>
-    <img
-      v-else
-      :src="props.variant === 'full' ? fullLogo : iconLogo"
-      alt="FastAPI"
-      :class="cn(props.variant === 'full' ? 'h-6 w-auto' : 'size-5', props.class)"
-    />
-  </RouterLink>
-  <template v-else>
-    <img
-      v-if="props.variant === 'responsive'"
-      :src="fullLogo"
-      alt="FastAPI"
-      :class="cn('h-6 w-auto', props.class)"
-    />
-    <img
-      v-else
-      :src="props.variant === 'full' ? fullLogo : iconLogo"
-      alt="FastAPI"
-      :class="cn(props.variant === 'full' ? 'h-6 w-auto' : 'size-5', props.class)"
-    />
-  </template>
+  <component
+    :is="props.asLink ? RouterLink : 'div'"
+    :to="props.asLink ? '/' : undefined"
+    :class="cn('inline-flex items-center gap-2 font-semibold tracking-tight', props.class)"
+  >
+    <span
+      class="flex size-7 shrink-0 items-center justify-center rounded-md bg-lavender/15 text-lavender ring-1 ring-lavender/30"
+    >
+      <Cable class="size-4" />
+    </span>
+    <span
+      v-if="props.variant !== 'icon'"
+      :class="cn('text-foreground', props.variant === 'responsive' && 'hidden sm:inline')"
+    >
+      Evil Connectors
+    </span>
+  </component>
 </template>

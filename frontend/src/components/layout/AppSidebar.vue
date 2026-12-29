@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Briefcase, Home, Users } from "lucide-vue-next"
+import { Briefcase, Home, Palette, Users } from "lucide-vue-next"
 import { computed } from "vue"
 import { RouterLink, useRoute } from "vue-router"
 
@@ -13,6 +13,7 @@ const items = computed(() => {
   const base = [
     { icon: Home, title: "Dashboard", path: "/" },
     { icon: Briefcase, title: "Items", path: "/items" },
+    { icon: Palette, title: "Styleguide", path: "/styleguide" },
   ]
   if (user.value?.is_superuser) {
     base.push({ icon: Users, title: "Admin", path: "/admin" })
