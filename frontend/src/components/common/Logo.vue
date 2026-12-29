@@ -18,7 +18,12 @@ const props = withDefaults(
   <component
     :is="props.asLink ? RouterLink : 'div'"
     :to="props.asLink ? '/' : undefined"
-    :class="cn('inline-flex items-center gap-2 font-semibold tracking-tight', props.class)"
+    :class="
+      cn(
+        'inline-flex items-center gap-2 font-semibold tracking-tight',
+        props.class,
+      )
+    "
   >
     <span
       class="flex size-7 shrink-0 items-center justify-center rounded-md bg-lavender/15 text-lavender ring-1 ring-lavender/30"
@@ -27,7 +32,12 @@ const props = withDefaults(
     </span>
     <span
       v-if="props.variant !== 'icon'"
-      :class="cn('text-foreground', props.variant === 'responsive' && 'hidden sm:inline')"
+      :class="
+        cn(
+          'text-foreground',
+          props.variant === 'responsive' && 'hidden sm:inline',
+        )
+      "
     >
       Evil Connectors
     </span>
