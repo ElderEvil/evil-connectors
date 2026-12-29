@@ -1,5 +1,5 @@
 {
-  "name": "fastapi-vue-starter",
+  "name": "evil-connectors",
   "private": true,
   "workspaces": [
     "frontend",

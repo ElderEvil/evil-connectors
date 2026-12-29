@@ -10,25 +10,25 @@ const router = createRouter({
       path: "/login",
       name: "login",
       component: () => import("@/pages/LoginPage.vue"),
-      meta: { guestOnly: true, title: "Log In - FastAPI Template" },
+      meta: { guestOnly: true, title: "Log In - Evil Connectors" },
     },
     {
       path: "/signup",
       name: "signup",
       component: () => import("@/pages/SignupPage.vue"),
-      meta: { guestOnly: true, title: "Sign Up - FastAPI Template" },
+      meta: { guestOnly: true, title: "Sign Up - Evil Connectors" },
     },
     {
       path: "/recover-password",
       name: "recover-password",
       component: () => import("@/pages/RecoverPasswordPage.vue"),
-      meta: { guestOnly: true, title: "Recover Password - FastAPI Template" },
+      meta: { guestOnly: true, title: "Recover Password - Evil Connectors" },
     },
     {
       path: "/reset-password",
       name: "reset-password",
       component: () => import("@/pages/ResetPasswordPage.vue"),
-      meta: { guestOnly: true, title: "Reset Password - FastAPI Template" },
+      meta: { guestOnly: true, title: "Reset Password - Evil Connectors" },
     },
     {
       path: "/",
@@ -39,25 +39,31 @@ const router = createRouter({
           path: "",
           name: "dashboard",
           component: () => import("@/pages/DashboardPage.vue"),
-          meta: { title: "Dashboard - FastAPI Template" },
+          meta: { title: "Dashboard - Evil Connectors" },
         },
         {
           path: "items",
           name: "items",
           component: () => import("@/pages/ItemsPage.vue"),
-          meta: { title: "Items - FastAPI Template" },
+          meta: { title: "Items - Evil Connectors" },
         },
         {
           path: "settings",
           name: "settings",
           component: () => import("@/pages/SettingsPage.vue"),
-          meta: { title: "Settings - FastAPI Template" },
+          meta: { title: "Settings - Evil Connectors" },
+        },
+        {
+          path: "styleguide",
+          name: "styleguide",
+          component: () => import("@/pages/StyleguidePage.vue"),
+          meta: { title: "Styleguide - Evil Connectors" },
         },
         {
           path: "admin",
           name: "admin",
           component: () => import("@/pages/AdminPage.vue"),
-          meta: { title: "Admin - FastAPI Template" },
+          meta: { title: "Admin - Evil Connectors" },
           beforeEnter: async () => {
             try {
               const { data } = await UsersService.readUserMe()
