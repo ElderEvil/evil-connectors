@@ -16,12 +16,15 @@ from app.models import (
     ConnectionTestResult,
     Connector,
     ConnectorCreate,
+    ConnectorDriver,
     ConnectorPublic,
     ConnectorsPublic,
     ConnectorTest,
     ConnectorUpdate,
+    ExecuteRequest,
     QueryRequest,
     QueryResult,
+    StatementResult,
     TableRowsResult,
 )
 
@@ -62,6 +65,66 @@ def _ensure_unique_name(
         )
 
 
+def _normalize_connection(
+    driver: ConnectorDriver,
+    *,
+    host: str | None,
+    port: int | None,
+    database: str | None,
+    username: str | None,
+    sslmode: str | None,
+    path: str | None,
+) -> dict[str, Any]:
+    driver = ConnectorDriver(driver)
+    if driver is ConnectorDriver.POSTGRES:
+        host_value = (host or "").strip()
+        database_value = (database or "").strip()
+        username_value = (username or "").strip()
+        if not host_value:
+            raise HTTPException(
+                status_code=422,
+                detail="Host is required for PostgreSQL",
+            )
+        if not database_value:
+            raise HTTPException(
+                status_code=422,
+                detail="Database is required for PostgreSQL",
+            )
+        if not username_value:
+            raise HTTPException(
+                status_code=422,
+                detail="Username is required for PostgreSQL",
+            )
+        return {
+            "host": host_value,
+            "port": port or 5432,
+            "database": database_value,
+            "username": username_value,
+            "sslmode": (sslmode or "").strip() or None,
+            "path": None,
+        }
+
+    path_value = (path or "").strip()
+    if not path_value:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Database file path is required for {driver.value}",
+        )
+    if path_value == ":memory:":
+        raise HTTPException(
+            status_code=422,
+            detail="In-memory databases are not supported; provide a file path",
+        )
+    return {
+        "host": None,
+        "port": None,
+        "database": None,
+        "username": None,
+        "sslmode": None,
+        "path": path_value,
+    }
+
+
 def _to_public(connector: Connector) -> ConnectorPublic:
     return ConnectorPublic.model_validate(
         connector,
@@ -86,11 +149,15 @@ def _config_from_connector(connector: Connector) -> ConnectionConfig:
         username=connector.username,
         password=_password_for_connector(connector),
         sslmode=connector.sslmode,
+        path=connector.path,
     )
 
 
 def _adapter_for(connector: Connector) -> SourceAdapter:
-    return build_adapter(connector.driver, _config_from_connector(connector))
+    return build_adapter(
+        ConnectorDriver(connector.driver),
+        _config_from_connector(connector),
+    )
 
 
 def _run_adapter[T](action: Callable[[], T]) -> T:
@@ -135,13 +202,23 @@ def create_connector(
     connector_in: ConnectorCreate,
 ) -> ConnectorPublic:
     _ensure_unique_name(session, current_user, connector_in.name)
-    data = connector_in.model_dump(exclude={"password"})
+    normalized = _normalize_connection(
+        connector_in.driver,
+        host=connector_in.host,
+        port=connector_in.port,
+        database=connector_in.database,
+        username=connector_in.username,
+        sslmode=connector_in.sslmode,
+        path=connector_in.path,
+    )
     connector = Connector(
-        **data,
+        name=connector_in.name,
+        driver=connector_in.driver,
         owner_id=current_user.id,
         password_encrypted=(
             encrypt_secret(connector_in.password) if connector_in.password else None
         ),
+        **normalized,
     )
     session.add(connector)
     session.commit()
@@ -163,13 +240,23 @@ def test_connector_connection(
             password = _password_for_connector(connector)
         except AdapterError as exc:
             return ConnectionTestResult(ok=False, message=str(exc))
-    config = ConnectionConfig(
+    normalized = _normalize_connection(
+        test_in.driver,
         host=test_in.host,
         port=test_in.port,
         database=test_in.database,
         username=test_in.username,
-        password=password or None,
         sslmode=test_in.sslmode,
+        path=test_in.path,
+    )
+    config = ConnectionConfig(
+        host=normalized["host"],
+        port=normalized["port"],
+        database=normalized["database"],
+        username=normalized["username"],
+        password=password or None,
+        sslmode=normalized["sslmode"],
+        path=normalized["path"],
     )
     adapter = _run_adapter(lambda: build_adapter(test_in.driver, config))
     return adapter.test_connection()
@@ -194,9 +281,19 @@ def update_connector(
     connector_in: ConnectorUpdate,
 ) -> ConnectorPublic:
     connector = _get_connector(session, current_user, connector_id)
+    fields_set = connector_in.model_fields_set
     update_dict = connector_in.model_dump(
         exclude_unset=True,
-        exclude={"password"},
+        exclude={
+            "password",
+            "driver",
+            "host",
+            "port",
+            "database",
+            "username",
+            "sslmode",
+            "path",
+        },
     )
     if "name" in update_dict and update_dict["name"] is not None:
         _ensure_unique_name(
@@ -205,8 +302,31 @@ def update_connector(
             update_dict["name"],
             exclude_id=connector.id,
         )
+    driver = (
+        connector_in.driver
+        if "driver" in fields_set and connector_in.driver is not None
+        else connector.driver
+    )
+
+    def merged(field: str) -> Any:
+        if field in fields_set:
+            return getattr(connector_in, field)
+        return getattr(connector, field)
+
+    normalized = _normalize_connection(
+        driver,
+        host=merged("host"),
+        port=merged("port"),
+        database=merged("database"),
+        username=merged("username"),
+        sslmode=merged("sslmode"),
+        path=merged("path"),
+    )
     connector.sqlmodel_update(update_dict)
-    if "password" in connector_in.model_fields_set:
+    connector.driver = driver
+    for key, value in normalized.items():
+        setattr(connector, key, value)
+    if "password" in fields_set:
         password = connector_in.password
         connector.password_encrypted = encrypt_secret(password) if password else None
     session.add(connector)
@@ -323,4 +443,18 @@ def execute_connector_query(
             query_in.sql,
             max_rows=query_in.max_rows,
         )
+    )
+
+
+@router.post("/{connector_id}/execute", response_model=StatementResult)
+def execute_connector_statement(
+    *,
+    session: SessionDep,
+    current_user: CurrentUser,
+    connector_id: uuid.UUID,
+    execute_in: ExecuteRequest,
+) -> StatementResult:
+    connector = _get_connector(session, current_user, connector_id)
+    return _run_adapter(
+        lambda: _adapter_for(connector).execute_statement(execute_in.sql)
     )

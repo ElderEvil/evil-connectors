@@ -1,0 +1,142 @@
+"""SQL statement validation and value serialization shared by source adapters."""
+
+import re
+import uuid
+from collections.abc import Iterator
+from datetime import date, datetime
+from datetime import time as dt_time
+from decimal import Decimal
+from typing import Any
+
+from app.adapters.base import AdapterError
+
+_READ_ONLY_KEYWORDS = frozenset(
+    {"select", "with", "table", "values", "show", "explain"}
+)
+_MAX_ERROR_LENGTH = 500
+
+
+def json_value(value: Any) -> Any:
+    """Convert a driver value into something JSON-serializable."""
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, (datetime, date, dt_time)):
+        return value.isoformat()
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return bytes(value).hex()
+    if isinstance(value, (list, tuple)):
+        return [json_value(item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): json_value(item) for key, item in value.items()}
+    return str(value)
+
+
+def error_message(exc: BaseException) -> str:
+    """Normalize an exception into a concise user-facing message."""
+    message = " ".join(str(exc).split()) or exc.__class__.__name__
+    if len(message) > _MAX_ERROR_LENGTH:
+        return f"{message[: _MAX_ERROR_LENGTH - 1]}…"
+    return message
+
+
+def _skip_whitespace_and_comments(sql_text: str, index: int) -> int:
+    length = len(sql_text)
+    while index < length:
+        if sql_text[index].isspace():
+            index += 1
+            continue
+        if sql_text.startswith("--", index):
+            newline = sql_text.find("\n", index)
+            index = length if newline == -1 else newline + 1
+            continue
+        if sql_text.startswith("/*", index):
+            end = sql_text.find("*/", index + 2)
+            index = length if end == -1 else end + 2
+            continue
+        break
+    return index
+
+
+def _semicolon_positions(sql_text: str) -> Iterator[int]:
+    """Yield top-level semicolon offsets, skipping strings, comments and dollar quotes."""
+    length = len(sql_text)
+    index = 0
+    while index < length:
+        char = sql_text[index]
+        if char == "-" and sql_text.startswith("--", index):
+            newline = sql_text.find("\n", index)
+            index = length if newline == -1 else newline + 1
+            continue
+        if char == "/" and sql_text.startswith("/*", index):
+            end = sql_text.find("*/", index + 2)
+            index = length if end == -1 else end + 2
+            continue
+        if char in ("'", '"'):
+            quote = char
+            index += 1
+            while index < length:
+                if sql_text[index] == quote:
+                    if index + 1 < length and sql_text[index + 1] == quote:
+                        index += 2
+                        continue
+                    index += 1
+                    break
+                if sql_text[index] == "\\" and quote == "'":
+                    index += 2
+                    continue
+                index += 1
+            continue
+        if char == "$":
+            match = re.match(r"\$[A-Za-z_][A-Za-z0-9_]*\$|\$\$", sql_text[index:])
+            if match:
+                tag = match.group(0)
+                end = sql_text.find(tag, index + len(tag))
+                index = length if end == -1 else end + len(tag)
+                continue
+        if char == ";":
+            yield index
+        index += 1
+
+
+def first_keyword(sql_text: str) -> str:
+    """Return the first SQL keyword, skipping leading comments and whitespace."""
+    start = _skip_whitespace_and_comments(sql_text, 0)
+    match = re.match(r"[A-Za-z]+", sql_text[start:])
+    return match.group(0).lower() if match else ""
+
+
+def validate_single_statement(sql_text: str) -> str:
+    """Reject empty SQL and multiple statements; return one trimmed statement."""
+    if not sql_text.strip():
+        raise AdapterError("SQL statement is empty")
+
+    semicolons = list(_semicolon_positions(sql_text))
+    if semicolons:
+        first = semicolons[0]
+        rest_start = _skip_whitespace_and_comments(sql_text, first + 1)
+        if sql_text[rest_start:].strip():
+            raise AdapterError("Only a single SQL statement is allowed")
+        statement = sql_text[:first]
+    else:
+        statement = sql_text
+
+    statement = statement.strip()
+    if not statement:
+        raise AdapterError("SQL statement is empty")
+    return statement
+
+
+def validate_read_only_sql(sql_text: str) -> str:
+    """Ensure a single read-only statement; raise AdapterError otherwise."""
+    statement = validate_single_statement(sql_text)
+    start = _skip_whitespace_and_comments(statement, 0)
+    head = statement[start:].lstrip()
+    if not head.startswith("("):
+        keyword = first_keyword(statement)
+        if keyword not in _READ_ONLY_KEYWORDS:
+            raise AdapterError("Only read-only SELECT queries are allowed")
+    return statement

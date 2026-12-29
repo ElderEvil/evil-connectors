@@ -1,167 +1,65 @@
 """PostgreSQL source adapter.
 
-Connections are opened read-only (`default_transaction_read_only=on`) with a
-bounded `statement_timeout`, and arbitrary SQL is limited to a single
-read-only statement before it reaches the server.
+Read operations use read-only connections (`default_transaction_read_only=on`)
+with a bounded `statement_timeout`. Write/DDL operations are explicit and only
+allowed through `execute_statement`, always limited to a single statement.
 """
 
-import re
 import time
-import uuid
-from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import date, datetime
-from datetime import time as dt_time
-from decimal import Decimal
 from typing import Any
 
 import psycopg
 from psycopg import sql
 
 from app.adapters.base import AdapterError, ConnectionConfig
+from app.adapters.sql import (
+    error_message,
+    first_keyword,
+    json_value,
+    validate_read_only_sql,
+    validate_single_statement,
+)
 from app.models import (
     CatalogColumn,
     CatalogTable,
     ConnectionTestResult,
     QueryResult,
+    StatementResult,
     TableRowsResult,
 )
 
-_READ_ONLY_KEYWORDS = ("select", "with", "table", "values", "show", "explain")
 _CONNECT_TIMEOUT = 5
 _STATEMENT_TIMEOUT_MS = 15_000
-_MAX_ERROR_LENGTH = 500
-
-
-def _json_value(value: Any) -> Any:
-    """Convert a psycopg value into something JSON-serializable."""
-    if value is None or isinstance(value, (bool, int, float, str)):
-        return value
-    if isinstance(value, Decimal):
-        return str(value)
-    if isinstance(value, (datetime, date, dt_time)):
-        return value.isoformat()
-    if isinstance(value, uuid.UUID):
-        return str(value)
-    if isinstance(value, (bytes, bytearray, memoryview)):
-        return bytes(value).hex()
-    if isinstance(value, (list, tuple)):
-        return [_json_value(item) for item in value]
-    if isinstance(value, dict):
-        return {str(key): _json_value(item) for key, item in value.items()}
-    return str(value)
-
-
-def _error_message(exc: BaseException) -> str:
-    message = " ".join(str(exc).split()) or exc.__class__.__name__
-    if len(message) > _MAX_ERROR_LENGTH:
-        return f"{message[: _MAX_ERROR_LENGTH - 1]}…"
-    return message
-
-
-def _skip_whitespace_and_comments(sql_text: str, index: int) -> int:
-    length = len(sql_text)
-    while index < length:
-        if sql_text[index].isspace():
-            index += 1
-            continue
-        if sql_text.startswith("--", index):
-            newline = sql_text.find("\n", index)
-            index = length if newline == -1 else newline + 1
-            continue
-        if sql_text.startswith("/*", index):
-            end = sql_text.find("*/", index + 2)
-            index = length if end == -1 else end + 2
-            continue
-        break
-    return index
-
-
-def _semicolon_positions(sql_text: str) -> Iterator[int]:
-    """Yield top-level semicolon offsets, skipping strings, comments and dollar quotes."""
-    length = len(sql_text)
-    index = 0
-    while index < length:
-        char = sql_text[index]
-        if char == "-" and sql_text.startswith("--", index):
-            newline = sql_text.find("\n", index)
-            index = length if newline == -1 else newline + 1
-            continue
-        if char == "/" and sql_text.startswith("/*", index):
-            end = sql_text.find("*/", index + 2)
-            index = length if end == -1 else end + 2
-            continue
-        if char in ("'", '"'):
-            quote = char
-            index += 1
-            while index < length:
-                if sql_text[index] == quote:
-                    if index + 1 < length and sql_text[index + 1] == quote:
-                        index += 2
-                        continue
-                    index += 1
-                    break
-                if sql_text[index] == "\\" and quote == "'":
-                    index += 2
-                    continue
-                index += 1
-            continue
-        if char == "$":
-            match = re.match(r"\$[A-Za-z_][A-Za-z0-9_]*\$|\$\$", sql_text[index:])
-            if match:
-                tag = match.group(0)
-                end = sql_text.find(tag, index + len(tag))
-                index = length if end == -1 else end + len(tag)
-                continue
-        if char == ";":
-            yield index
-        index += 1
-
-
-def validate_read_only_sql(sql_text: str) -> str:
-    """Ensure a single read-only statement; raise AdapterError otherwise."""
-    if not sql_text.strip():
-        raise AdapterError("SQL statement is empty")
-
-    semicolons = list(_semicolon_positions(sql_text))
-    if semicolons:
-        first = semicolons[0]
-        rest_start = _skip_whitespace_and_comments(sql_text, first + 1)
-        rest = sql_text[rest_start:]
-        if rest.strip():
-            raise AdapterError("Only a single SQL statement is allowed")
-
-    statement = sql_text[: semicolons[0]] if semicolons else sql_text
-    start = _skip_whitespace_and_comments(statement, 0)
-    head = statement[start:].lstrip()
-    if not head:
-        raise AdapterError("SQL statement is empty")
-    if not head.startswith("("):
-        match = re.match(r"[A-Za-z]+", head)
-        keyword = match.group(0).lower() if match else ""
-        if keyword not in _READ_ONLY_KEYWORDS:
-            raise AdapterError("Only read-only SELECT queries are allowed")
-    return sql_text
 
 
 @dataclass(frozen=True)
 class PostgresAdapter:
-    """Read-only PostgreSQL adapter backed by psycopg."""
+    """PostgreSQL adapter backed by psycopg."""
 
     config: ConnectionConfig
 
-    def _connect(self) -> psycopg.Connection[tuple[Any, ...]]:
+    def _connect(
+        self, *, read_only: bool = True
+    ) -> psycopg.Connection[tuple[Any, ...]]:
+        host = self.config.host
+        database = self.config.database
+        username = self.config.username
+        if not host or not database or not username:
+            raise AdapterError(
+                "PostgreSQL connection requires host, database and username"
+            )
+        options = f"-c statement_timeout={_STATEMENT_TIMEOUT_MS}"
+        if read_only:
+            options = f"-c default_transaction_read_only=on {options}"
         kwargs: dict[str, Any] = {
-            "host": self.config.host,
-            "port": self.config.port,
-            "dbname": self.config.database,
-            "user": self.config.username,
+            "host": host,
+            "port": self.config.port or 5432,
+            "dbname": database,
+            "user": username,
             "connect_timeout": _CONNECT_TIMEOUT,
             "application_name": "evil-connectors",
-            "options": (
-                f"-c default_transaction_read_only=on "
-                f"-c statement_timeout={_STATEMENT_TIMEOUT_MS}"
-            ),
+            "options": options,
         }
         if self.config.password is not None:
             kwargs["password"] = self.config.password
@@ -186,7 +84,7 @@ class PostgresAdapter:
             latency_ms = round((time.perf_counter() - start) * 1000, 2)
             return ConnectionTestResult(
                 ok=False,
-                message=_error_message(exc),
+                message=error_message(exc),
                 latency_ms=latency_ms,
             )
 
@@ -200,7 +98,7 @@ class PostgresAdapter:
                 cursor = conn.execute(query, params)
                 return list(cursor.fetchall())
         except psycopg.Error as exc:
-            raise AdapterError(_error_message(exc)) from exc
+            raise AdapterError(error_message(exc)) from exc
 
     def list_schemas(self) -> list[str]:
         rows = self._read_all(
@@ -305,7 +203,7 @@ class PostgresAdapter:
                 cursor = conn.execute(statement, (limit + 1, offset))
                 rows = (
                     [
-                        [_json_value(value) for value in row]
+                        [json_value(value) for value in row]
                         for row in cursor.fetchmany(limit + 1)
                     ]
                     if cursor.description
@@ -317,7 +215,7 @@ class PostgresAdapter:
                     else []
                 )
         except psycopg.Error as exc:
-            raise AdapterError(_error_message(exc)) from exc
+            raise AdapterError(error_message(exc)) from exc
         duration_ms = round((time.perf_counter() - start) * 1000, 2)
         truncated = len(rows) > limit
         if truncated:
@@ -341,19 +239,57 @@ class PostgresAdapter:
                 if cursor.description:
                     columns = [col.name for col in cursor.description]
                     rows = [
-                        [_json_value(value) for value in row]
+                        [json_value(value) for value in row]
                         for row in cursor.fetchmany(max_rows + 1)
                     ]
                 else:
                     columns = []
                     rows = []
         except psycopg.Error as exc:
-            raise AdapterError(_error_message(exc)) from exc
+            raise AdapterError(error_message(exc)) from exc
         duration_ms = round((time.perf_counter() - start) * 1000, 2)
         truncated = len(rows) > max_rows
         if truncated:
             rows = rows[:max_rows]
         return QueryResult(
+            columns=columns,
+            rows=rows,
+            row_count=len(rows),
+            truncated=truncated,
+            duration_ms=duration_ms,
+        )
+
+    def execute_statement(
+        self, sql_text: str, *, max_rows: int = 500
+    ) -> StatementResult:
+        statement = validate_single_statement(sql_text)
+        start = time.perf_counter()
+        try:
+            with self._connect(read_only=False) as conn:
+                cursor = conn.execute(statement)
+                if cursor.description:
+                    columns = [col.name for col in cursor.description]
+                    rows = [
+                        [json_value(value) for value in row]
+                        for row in cursor.fetchmany(max_rows + 1)
+                    ]
+                else:
+                    columns = []
+                    rows = []
+                affected_rows = (
+                    cursor.rowcount
+                    if cursor.rowcount is not None and cursor.rowcount >= 0
+                    else None
+                )
+        except psycopg.Error as exc:
+            raise AdapterError(error_message(exc)) from exc
+        duration_ms = round((time.perf_counter() - start) * 1000, 2)
+        truncated = len(rows) > max_rows
+        if truncated:
+            rows = rows[:max_rows]
+        return StatementResult(
+            command=first_keyword(statement).upper() or "SQL",
+            affected_rows=affected_rows,
             columns=columns,
             rows=rows,
             row_count=len(rows),
