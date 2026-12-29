@@ -30,6 +30,6 @@ class ExecutionService:
     def execute_connector_statement(
         self, connector_id: UUID, execute_in: ExecuteRequest
     ) -> StatementResult:
-        adapter = self.connectors.adapter_for(connector_id)
+        adapter = self.connectors.adapter_for(connector_id, write=True)
         statement = validate_single_statement(execute_in.sql)
         return adapter.execute_statement(statement, max_rows=500)

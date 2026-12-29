@@ -363,8 +363,8 @@ function onSubmit() {
               v-model="form.values.path"
               :placeholder="
                 form.values.driver === 'sqlite'
-                  ? 'data/app.sqlite'
-                  : 'data/analytics.duckdb'
+                  ? 'app.sqlite'
+                  : 'analytics.duckdb'
               "
               :aria-invalid="!!form.errors.path"
               @blur="form.validateField('path')"
@@ -373,8 +373,8 @@ function onSubmit() {
               {{ form.errors.path }}
             </p>
             <p class="text-xs text-muted-foreground">
-              File path on the Evil Connectors server. Test connection or Write
-              mode can create a new {{ form.values.driver }} database file.
+              Use a filename without directories (.sqlite, .sqlite3, .db or
+              .duckdb). Testing can create the file in your server folder.
             </p>
           </div>
 

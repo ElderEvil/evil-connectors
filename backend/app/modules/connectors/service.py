@@ -17,6 +17,7 @@ from app.modules.connectors.errors import (
     DuplicateName,
     InvalidConnection,
 )
+from app.modules.connectors.files import database_path, file_name
 from app.modules.connectors.models import Connector, ConnectorDriver
 from app.modules.connectors.repository import ConnectorRepository
 from app.modules.connectors.schemas import (
@@ -31,6 +32,8 @@ from app.modules.connectors.schemas import (
     ConnectorUpdate,
     TableRowsResult,
 )
+from app.modules.permissions.policy import Rights, rights_for
+from app.modules.permissions.service import AccessService
 from app.shared.principal import Principal
 
 
@@ -70,15 +73,7 @@ def _normalize_connection(
             "path": None,
         }
 
-    path_value = (path or "").strip()
-    if not path_value:
-        raise InvalidConnection(
-            f"Database file path is required for {driver.value}",
-        )
-    if path_value == ":memory:":
-        raise InvalidConnection(
-            "In-memory databases are not supported; provide a file path",
-        )
+    path_value = file_name(path)
     return {
         "host": None,
         "port": None,
@@ -87,13 +82,6 @@ def _normalize_connection(
         "sslmode": None,
         "path": path_value,
     }
-
-
-def _to_public(connector: Connector) -> ConnectorPublic:
-    return ConnectorPublic.model_validate(
-        connector,
-        update={"has_password": bool(connector.password_encrypted)},
-    )
 
 
 def _password_for_connector(connector: Connector) -> str | None:
@@ -113,7 +101,9 @@ def _config_from_connector(connector: Connector) -> ConnectionConfig:
         username=connector.username,
         password=_password_for_connector(connector),
         sslmode=connector.sslmode,
-        path=connector.path,
+        path=database_path(connector.owner_id, connector.path)
+        if connector.driver != ConnectorDriver.POSTGRES
+        else None,
     )
 
 
@@ -129,34 +119,74 @@ class ConnectorService:
     repository: ConnectorRepository
     principal: Principal
 
-    def _get(self, connector_id: uuid.UUID) -> Connector:
+    def _rights(self, connector: Connector) -> Rights:
+        actor = self.principal
+        grant = None
+        if (
+            actor.key_connector_id is None
+            and not actor.is_superuser
+            and actor.user_id != connector.owner_id
+        ):
+            grant = self.repository.grant(connector.id, actor.user_id)
+        return rights_for(actor, connector, grant)
+
+    def _public(self, connector: Connector) -> ConnectorPublic:
+        rights = self._rights(connector)
+        return ConnectorPublic.model_validate(
+            connector,
+            update={
+                "has_password": bool(connector.password_encrypted),
+                "can_write": rights.write,
+                "can_manage": rights.manage,
+            },
+        )
+
+    def _get(
+        self, connector_id: uuid.UUID, *, manage: bool = False, write: bool = False
+    ) -> Connector:
+        if self.principal.key_connector_id not in (None, connector_id):
+            raise AccessDenied("Not enough permissions")
         connector = self.repository.get(connector_id)
         if connector is None:
             raise ConnectorNotFound("Connector not found")
-        if (
-            not self.principal.is_superuser
-            and connector.owner_id != self.principal.user_id
-        ):
+        rights = self._rights(connector)
+        if (manage and not rights.manage) or (write and not rights.write):
             raise AccessDenied("Not enough permissions")
         return connector
 
-    def adapter_for(self, connector_id: uuid.UUID) -> SourceAdapter:
-        return _adapter_for(self._get(connector_id))
+    def access(self, connector_id: uuid.UUID) -> AccessService:
+        return AccessService(
+            self.repository.session, self._get(connector_id, manage=True)
+        )
+
+    def adapter_for(
+        self, connector_id: uuid.UUID, *, write: bool = False
+    ) -> SourceAdapter:
+        return _adapter_for(self._get(connector_id, write=write))
+
+    def _require_session(self) -> None:
+        if self.principal.key_connector_id is not None:
+            raise AccessDenied("Sign in to manage connections")
 
     def _save(self, connector: Connector) -> ConnectorPublic:
         self.repository.save(connector)
         self.repository.session.commit()
         self.repository.session.refresh(connector)
-        return _to_public(connector)
+        return self._public(connector)
 
     def read_connectors(
         self,
         pagination: Pagination,
     ) -> ConnectorsPublic:
+        if self.principal.key_connector_id is not None:
+            connector = self.read_connector(self.principal.key_connector_id)
+            return ConnectorsPublic(
+                data=[] if pagination.skip else [connector], count=1
+            )
         owner = None if self.principal.is_superuser else self.principal.user_id
         connectors, count = self.repository.page(owner, pagination)
         return ConnectorsPublic(
-            data=[_to_public(connector) for connector in connectors],
+            data=[self._public(connector) for connector in connectors],
             count=count,
         )
 
@@ -164,6 +194,7 @@ class ConnectorService:
         self,
         connector_in: ConnectorCreate,
     ) -> ConnectorPublic:
+        self._require_session()
         if self.repository.name_exists(self.principal.user_id, connector_in.name):
             raise DuplicateName(
                 f"A connector named '{connector_in.name}' already exists"
@@ -192,11 +223,14 @@ class ConnectorService:
         self,
         test_in: ConnectorTest,
     ) -> ConnectionTestResult:
+        self._require_session()
+        owner_id = self.principal.user_id
         password = test_in.password
-        if not password and test_in.connector_id is not None:
-            connector = self._get(test_in.connector_id)
+        if test_in.connector_id is not None:
+            connector = self._get(test_in.connector_id, manage=True)
+            owner_id = connector.owner_id
             try:
-                password = _password_for_connector(connector)
+                password = password or _password_for_connector(connector)
             except AdapterError as exc:
                 return ConnectionTestResult(ok=False, message=str(exc))
         normalized = _normalize_connection(
@@ -215,7 +249,9 @@ class ConnectorService:
             username=normalized["username"],
             password=password or None,
             sslmode=normalized["sslmode"],
-            path=normalized["path"],
+            path=database_path(owner_id, normalized["path"])
+            if normalized["path"]
+            else None,
         )
         adapter = build_adapter(test_in.driver, config)
         return adapter.test_connection()
@@ -225,14 +261,14 @@ class ConnectorService:
         connector_id: uuid.UUID,
     ) -> ConnectorPublic:
         connector = self._get(connector_id)
-        return _to_public(connector)
+        return self._public(connector)
 
     def update_connector(
         self,
         connector_id: uuid.UUID,
         connector_in: ConnectorUpdate,
     ) -> ConnectorPublic:
-        connector = self._get(connector_id)
+        connector = self._get(connector_id, manage=True)
         fields_set = connector_in.model_fields_set
         update_dict = connector_in.model_dump(
             exclude_unset=True,
@@ -286,7 +322,7 @@ class ConnectorService:
         self,
         connector_id: uuid.UUID,
     ) -> MessageResponse:
-        connector = self._get(connector_id)
+        connector = self._get(connector_id, manage=True)
         connector.soft_delete()
         self.repository.save(connector)
         self.repository.session.commit()
@@ -296,7 +332,7 @@ class ConnectorService:
         self,
         connector_id: uuid.UUID,
     ) -> ConnectionTestResult:
-        connector = self._get(connector_id)
+        connector = self._get(connector_id, manage=True)
         try:
             adapter = _adapter_for(connector)
         except AdapterError as exc:

@@ -1,6 +1,7 @@
 import uuid
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import make_url
 from sqlmodel import Session
@@ -403,9 +404,11 @@ def test_sqlite_connector_read_write_catalog(
     client: TestClient,
     normal_user_token_headers: dict[str, str],
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     headers = normal_user_token_headers
-    path = tmp_path / "app.sqlite"
+    monkeypatch.setattr(settings, "CONNECTOR_FILE_ROOT", tmp_path)
+    path = "app.sqlite"
     response = client.post(
         f"{settings.API_V1_STR}/connectors/",
         headers=headers,
@@ -542,9 +545,11 @@ def test_duckdb_connector_read_write_catalog(
     client: TestClient,
     normal_user_token_headers: dict[str, str],
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     headers = normal_user_token_headers
-    path = tmp_path / "analytics.duckdb"
+    monkeypatch.setattr(settings, "CONNECTOR_FILE_ROOT", tmp_path)
+    path = "analytics.duckdb"
     response = client.post(
         f"{settings.API_V1_STR}/connectors/",
         headers=headers,

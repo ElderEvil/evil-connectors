@@ -9,7 +9,7 @@ from app.modules.connectors.errors import (
     InvalidConnection,
 )
 
-_STATUS_CODES = {
+_STATUS_CODES: dict[type[Exception], int] = {
     AdapterError: 400,
     AccessDenied: 403,
     ConnectorNotFound: 404,

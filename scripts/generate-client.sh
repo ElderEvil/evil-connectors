@@ -8,4 +8,6 @@ FASTAPI_ENV=development uv run python -c "import app.main; import json; print(js
 cd ..
 mv openapi.json frontend/
 pnpm --filter frontend generate-client
+# Normalize blank lines emitted by the SDK generator.
+node -e 'const fs = require("node:fs"); const file = "frontend/src/client/sdk.gen.ts"; fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(/^[ \t]+$/gm, ""))'
 pnpm run lint
