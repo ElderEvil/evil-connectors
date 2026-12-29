@@ -35,6 +35,295 @@ export type Body_login_login_access_token = {
 };
 
 /**
+ * CatalogColumn
+ */
+export type CatalogColumn = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Data Type
+     */
+    data_type: string;
+    /**
+     * Nullable
+     */
+    nullable: boolean;
+    /**
+     * Default
+     */
+    default?: string | null;
+    /**
+     * Is Primary Key
+     */
+    is_primary_key?: boolean;
+    /**
+     * Ordinal Position
+     */
+    ordinal_position: number;
+};
+
+/**
+ * CatalogColumnsPublic
+ */
+export type CatalogColumnsPublic = {
+    /**
+     * Schema Name
+     */
+    schema_name: string;
+    /**
+     * Table Name
+     */
+    table_name: string;
+    /**
+     * Columns
+     */
+    columns: Array<CatalogColumn>;
+};
+
+/**
+ * CatalogSchemasPublic
+ */
+export type CatalogSchemasPublic = {
+    /**
+     * Schemas
+     */
+    schemas: Array<string>;
+};
+
+/**
+ * CatalogTable
+ */
+export type CatalogTable = {
+    /**
+     * Schema Name
+     */
+    schema_name: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Kind
+     */
+    kind: string;
+};
+
+/**
+ * CatalogTablesPublic
+ */
+export type CatalogTablesPublic = {
+    /**
+     * Schema Name
+     */
+    schema_name: string;
+    /**
+     * Tables
+     */
+    tables: Array<CatalogTable>;
+};
+
+/**
+ * ConnectionTestResult
+ */
+export type ConnectionTestResult = {
+    /**
+     * Ok
+     */
+    ok: boolean;
+    /**
+     * Message
+     */
+    message: string;
+    /**
+     * Latency Ms
+     */
+    latency_ms?: number | null;
+    /**
+     * Server Version
+     */
+    server_version?: string | null;
+};
+
+/**
+ * ConnectorCreate
+ */
+export type ConnectorCreate = {
+    /**
+     * Name
+     */
+    name: string;
+    driver?: ConnectorDriver;
+    /**
+     * Host
+     */
+    host: string;
+    /**
+     * Port
+     */
+    port?: number;
+    /**
+     * Database
+     */
+    database: string;
+    /**
+     * Username
+     */
+    username: string;
+    /**
+     * Sslmode
+     */
+    sslmode?: string | null;
+    /**
+     * Password
+     */
+    password?: string | null;
+};
+
+/**
+ * ConnectorDriver
+ *
+ * Supported source drivers. Slice 1 ships PostgreSQL only.
+ */
+export type ConnectorDriver = 'postgres';
+
+/**
+ * ConnectorPublic
+ */
+export type ConnectorPublic = {
+    /**
+     * Name
+     */
+    name: string;
+    driver?: ConnectorDriver;
+    /**
+     * Host
+     */
+    host: string;
+    /**
+     * Port
+     */
+    port?: number;
+    /**
+     * Database
+     */
+    database: string;
+    /**
+     * Username
+     */
+    username: string;
+    /**
+     * Sslmode
+     */
+    sslmode?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Owner Id
+     */
+    owner_id: string;
+    /**
+     * Has Password
+     */
+    has_password?: boolean;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+    /**
+     * Updated At
+     */
+    updated_at?: string | null;
+};
+
+/**
+ * ConnectorTest
+ */
+export type ConnectorTest = {
+    /**
+     * Connector Id
+     */
+    connector_id?: string | null;
+    driver?: ConnectorDriver;
+    /**
+     * Host
+     */
+    host: string;
+    /**
+     * Port
+     */
+    port?: number;
+    /**
+     * Database
+     */
+    database: string;
+    /**
+     * Username
+     */
+    username: string;
+    /**
+     * Password
+     */
+    password?: string | null;
+    /**
+     * Sslmode
+     */
+    sslmode?: string | null;
+};
+
+/**
+ * ConnectorUpdate
+ */
+export type ConnectorUpdate = {
+    /**
+     * Name
+     */
+    name?: string | null;
+    driver?: ConnectorDriver | null;
+    /**
+     * Host
+     */
+    host?: string | null;
+    /**
+     * Port
+     */
+    port?: number | null;
+    /**
+     * Database
+     */
+    database?: string | null;
+    /**
+     * Username
+     */
+    username?: string | null;
+    /**
+     * Sslmode
+     */
+    sslmode?: string | null;
+    /**
+     * Password
+     */
+    password?: string | null;
+};
+
+/**
+ * ConnectorsPublic
+ */
+export type ConnectorsPublic = {
+    /**
+     * Data
+     */
+    data: Array<ConnectorPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
  * HTTPValidationError
  */
 export type HTTPValidationError = {
@@ -123,6 +412,18 @@ export type Message = {
 };
 
 /**
+ * MessageResponse
+ *
+ * Generic message response.
+ */
+export type MessageResponse = {
+    /**
+     * Msg
+     */
+    msg: string;
+};
+
+/**
  * NewPassword
  */
 export type NewPassword = {
@@ -156,6 +457,80 @@ export type PrivateUserCreate = {
      * Is Verified
      */
     is_verified?: boolean;
+};
+
+/**
+ * QueryRequest
+ */
+export type QueryRequest = {
+    /**
+     * Sql
+     */
+    sql: string;
+    /**
+     * Max Rows
+     */
+    max_rows?: number;
+};
+
+/**
+ * QueryResult
+ */
+export type QueryResult = {
+    /**
+     * Columns
+     */
+    columns: Array<string>;
+    /**
+     * Rows
+     */
+    rows: Array<Array<unknown>>;
+    /**
+     * Row Count
+     */
+    row_count: number;
+    /**
+     * Truncated
+     */
+    truncated?: boolean;
+    /**
+     * Duration Ms
+     */
+    duration_ms: number;
+};
+
+/**
+ * TableRowsResult
+ */
+export type TableRowsResult = {
+    /**
+     * Columns
+     */
+    columns: Array<string>;
+    /**
+     * Rows
+     */
+    rows: Array<Array<unknown>>;
+    /**
+     * Row Count
+     */
+    row_count: number;
+    /**
+     * Truncated
+     */
+    truncated?: boolean;
+    /**
+     * Duration Ms
+     */
+    duration_ms: number;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
 };
 
 /**
@@ -920,6 +1295,390 @@ export type itemsUpdateItemResponses = {
 };
 
 export type itemsUpdateItemResponse = itemsUpdateItemResponses[keyof itemsUpdateItemResponses];
+
+export type connectorsReadConnectorsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/connectors/';
+};
+
+export type connectorsReadConnectorsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type connectorsReadConnectorsError = connectorsReadConnectorsErrors[keyof connectorsReadConnectorsErrors];
+
+export type connectorsReadConnectorsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConnectorsPublic;
+};
+
+export type connectorsReadConnectorsResponse = connectorsReadConnectorsResponses[keyof connectorsReadConnectorsResponses];
+
+export type connectorsCreateConnectorData = {
+    body: ConnectorCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/connectors/';
+};
+
+export type connectorsCreateConnectorErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type connectorsCreateConnectorError = connectorsCreateConnectorErrors[keyof connectorsCreateConnectorErrors];
+
+export type connectorsCreateConnectorResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConnectorPublic;
+};
+
+export type connectorsCreateConnectorResponse = connectorsCreateConnectorResponses[keyof connectorsCreateConnectorResponses];
+
+export type connectorsTestConnectorConnectionData = {
+    body: ConnectorTest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/connectors/test';
+};
+
+export type connectorsTestConnectorConnectionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type connectorsTestConnectorConnectionError = connectorsTestConnectorConnectionErrors[keyof connectorsTestConnectorConnectionErrors];
+
+export type connectorsTestConnectorConnectionResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConnectionTestResult;
+};
+
+export type connectorsTestConnectorConnectionResponse = connectorsTestConnectorConnectionResponses[keyof connectorsTestConnectorConnectionResponses];
+
+export type connectorsDeleteConnectorData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: never;
+    url: '/api/v1/connectors/{connector_id}';
+};
+
+export type connectorsDeleteConnectorErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type connectorsDeleteConnectorError = connectorsDeleteConnectorErrors[keyof connectorsDeleteConnectorErrors];
+
+export type connectorsDeleteConnectorResponses = {
+    /**
+     * Successful Response
+     */
+    200: MessageResponse;
+};
+
+export type connectorsDeleteConnectorResponse = connectorsDeleteConnectorResponses[keyof connectorsDeleteConnectorResponses];
+
+export type connectorsReadConnectorData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: never;
+    url: '/api/v1/connectors/{connector_id}';
+};
+
+export type connectorsReadConnectorErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type connectorsReadConnectorError = connectorsReadConnectorErrors[keyof connectorsReadConnectorErrors];
+
+export type connectorsReadConnectorResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConnectorPublic;
+};
+
+export type connectorsReadConnectorResponse = connectorsReadConnectorResponses[keyof connectorsReadConnectorResponses];
+
+export type connectorsUpdateConnectorData = {
+    body: ConnectorUpdate;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: never;
+    url: '/api/v1/connectors/{connector_id}';
+};
+
+export type connectorsUpdateConnectorErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type connectorsUpdateConnectorError = connectorsUpdateConnectorErrors[keyof connectorsUpdateConnectorErrors];
+
+export type connectorsUpdateConnectorResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConnectorPublic;
+};
+
+export type connectorsUpdateConnectorResponse = connectorsUpdateConnectorResponses[keyof connectorsUpdateConnectorResponses];
+
+export type connectorsTestSavedConnectorData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: never;
+    url: '/api/v1/connectors/{connector_id}/test';
+};
+
+export type connectorsTestSavedConnectorErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type connectorsTestSavedConnectorError = connectorsTestSavedConnectorErrors[keyof connectorsTestSavedConnectorErrors];
+
+export type connectorsTestSavedConnectorResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConnectionTestResult;
+};
+
+export type connectorsTestSavedConnectorResponse = connectorsTestSavedConnectorResponses[keyof connectorsTestSavedConnectorResponses];
+
+export type connectorsReadCatalogSchemasData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: never;
+    url: '/api/v1/connectors/{connector_id}/catalog/schemas';
+};
+
+export type connectorsReadCatalogSchemasErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type connectorsReadCatalogSchemasError = connectorsReadCatalogSchemasErrors[keyof connectorsReadCatalogSchemasErrors];
+
+export type connectorsReadCatalogSchemasResponses = {
+    /**
+     * Successful Response
+     */
+    200: CatalogSchemasPublic;
+};
+
+export type connectorsReadCatalogSchemasResponse = connectorsReadCatalogSchemasResponses[keyof connectorsReadCatalogSchemasResponses];
+
+export type connectorsReadCatalogTablesData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: {
+        /**
+         * Schema
+         */
+        schema?: string;
+    };
+    url: '/api/v1/connectors/{connector_id}/catalog/tables';
+};
+
+export type connectorsReadCatalogTablesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type connectorsReadCatalogTablesError = connectorsReadCatalogTablesErrors[keyof connectorsReadCatalogTablesErrors];
+
+export type connectorsReadCatalogTablesResponses = {
+    /**
+     * Successful Response
+     */
+    200: CatalogTablesPublic;
+};
+
+export type connectorsReadCatalogTablesResponse = connectorsReadCatalogTablesResponses[keyof connectorsReadCatalogTablesResponses];
+
+export type connectorsReadCatalogColumnsData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+        /**
+         * Schema
+         */
+        schema: string;
+        /**
+         * Table
+         */
+        table: string;
+    };
+    query?: never;
+    url: '/api/v1/connectors/{connector_id}/catalog/tables/{schema}/{table}/columns';
+};
+
+export type connectorsReadCatalogColumnsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type connectorsReadCatalogColumnsError = connectorsReadCatalogColumnsErrors[keyof connectorsReadCatalogColumnsErrors];
+
+export type connectorsReadCatalogColumnsResponses = {
+    /**
+     * Successful Response
+     */
+    200: CatalogColumnsPublic;
+};
+
+export type connectorsReadCatalogColumnsResponse = connectorsReadCatalogColumnsResponses[keyof connectorsReadCatalogColumnsResponses];
+
+export type connectorsReadTableRowsData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+        /**
+         * Schema
+         */
+        schema: string;
+        /**
+         * Table
+         */
+        table: string;
+    };
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/v1/connectors/{connector_id}/catalog/tables/{schema}/{table}/rows';
+};
+
+export type connectorsReadTableRowsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type connectorsReadTableRowsError = connectorsReadTableRowsErrors[keyof connectorsReadTableRowsErrors];
+
+export type connectorsReadTableRowsResponses = {
+    /**
+     * Successful Response
+     */
+    200: TableRowsResult;
+};
+
+export type connectorsReadTableRowsResponse = connectorsReadTableRowsResponses[keyof connectorsReadTableRowsResponses];
+
+export type connectorsExecuteConnectorQueryData = {
+    body: QueryRequest;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: never;
+    url: '/api/v1/connectors/{connector_id}/query';
+};
+
+export type connectorsExecuteConnectorQueryErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type connectorsExecuteConnectorQueryError = connectorsExecuteConnectorQueryErrors[keyof connectorsExecuteConnectorQueryErrors];
+
+export type connectorsExecuteConnectorQueryResponses = {
+    /**
+     * Successful Response
+     */
+    200: QueryResult;
+};
+
+export type connectorsExecuteConnectorQueryResponse = connectorsExecuteConnectorQueryResponses[keyof connectorsExecuteConnectorQueryResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;

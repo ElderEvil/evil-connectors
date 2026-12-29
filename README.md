@@ -54,6 +54,16 @@ frontend is built (`pnpm run build`). Full details:
 [development.md](./development.md), [deployment.md](./deployment.md),
 [deployment-docker-compose.md](./deployment-docker-compose.md).
 
+## Connector read path (Slice 1)
+
+Connect to PostgreSQL databases from **Connections** (`/connections`) and:
+
+- manage connections (create, edit, delete, test connection);
+- browse schemas, tables/views, columns (type, nullability, primary key) and paginated table rows;
+- run ad-hoc SQL in a read-only console (single statement, read-only transaction, 15s timeout, row cap).
+
+Passwords are encrypted at rest with a key derived from `SECRET_KEY` and are never returned by the API. Source adapters live behind `backend/app/adapters/` (`SourceAdapter` protocol + registry), ready for additional drivers.
+
 ## Optional Pydantic AI assistant
 
 The AI code is a self-contained module that the base install never imports:
