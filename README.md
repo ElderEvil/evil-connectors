@@ -9,12 +9,23 @@ The console starts in **Read-only** mode. Switch to **Read / Write** to edit dat
 
 ## Quick start
 
-You'll need Docker Compose, [uv](https://docs.astral.sh/uv/), Python 3.14, Node.js 22.18+ or 24.11+, and pnpm 12. The app uses PostgreSQL for accounts and saved connections, even if you only connect to SQLite or DuckDB.
+You'll need Docker Compose or Podman, [uv](https://docs.astral.sh/uv/), Python 3.14, Node.js 22.18+ or 24.11+, and pnpm 12. The app uses PostgreSQL for accounts and saved connections, even if you only connect to SQLite or DuckDB.
 
 ```bash
 git clone https://github.com/ElderEvil/evil-connectors.git
 cd evil-connectors
-docker compose up -d --wait db mailpit
+```
+
+Start PostgreSQL and Mailpit with the command for your runtime.
+
+- **Docker** — `docker compose up -d --wait db mailpit`
+- **Podman** — `podman compose up -d --wait db mailpit`
+
+If your Podman installation lacks a Compose provider or `--wait` support, follow the [standalone Podman instructions](./development.md#standalone-podman).
+
+Then build and start the app from the repository root.
+
+```bash
 pnpm install
 pnpm run build
 
