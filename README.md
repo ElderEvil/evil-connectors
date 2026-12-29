@@ -66,4 +66,4 @@ The optional Pydantic AI assistant is off by default. Its current tools read the
 
 ## License
 
-[MIT](./LICENSE). Built on [ElderEvil/fastapi-vue-starter](https://github.com/ElderEvil/fastapi-vue-starter), a Vue port of [fastapi/full-stack-fastapi-template](https://github.com/fastapi/full-stack-fastapi-template).
+Original Evil Connectors work is licensed under [MIT + NO CLAUDE (MITNC-1.0)](./LICENSE). Third-party material retains its original terms. The [upstream MIT notice](./LICENSE.upstream) covers the template code from [ElderEvil/fastapi-vue-starter](https://github.com/ElderEvil/fastapi-vue-starter), a Vue port of [fastapi/full-stack-fastapi-template](https://github.com/fastapi/full-stack-fastapi-template).
