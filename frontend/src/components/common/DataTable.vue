@@ -116,7 +116,7 @@ function setPage(index: number) {
           <p class="text-sm text-muted-foreground">Rows per page</p>
           <select
             v-model.number="pageSize"
-            class="h-8 w-[70px] rounded-md border border-input bg-transparent px-2 text-sm"
+            class="h-8 w-[70px] rounded-md border border-input bg-transparent px-2 text-sm text-foreground"
             aria-label="Rows per page"
           >
             <option v-for="size in [5, 10, 25, 50]" :key="size" :value="size">
