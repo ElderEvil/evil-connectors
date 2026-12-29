@@ -65,10 +65,19 @@ const paletteGroups: { title: string; swatches: Swatch[] }[] = [
 const semanticTokens = [
   { name: "background", cls: "bg-background text-foreground border-border" },
   { name: "card", cls: "bg-card text-card-foreground border-border" },
-  { name: "primary", cls: "bg-primary text-primary-foreground border-transparent" },
-  { name: "secondary", cls: "bg-secondary text-secondary-foreground border-transparent" },
+  {
+    name: "primary",
+    cls: "bg-primary text-primary-foreground border-transparent",
+  },
+  {
+    name: "secondary",
+    cls: "bg-secondary text-secondary-foreground border-transparent",
+  },
   { name: "muted", cls: "bg-muted text-muted-foreground border-transparent" },
-  { name: "accent", cls: "bg-accent text-accent-foreground border-transparent" },
+  {
+    name: "accent",
+    cls: "bg-accent text-accent-foreground border-transparent",
+  },
   { name: "destructive", cls: "bg-destructive text-white border-transparent" },
 ]
 
@@ -143,7 +152,8 @@ function notify() {
           <p class="text-2xl font-semibold">Heading 2xl</p>
           <p class="text-xl font-semibold">Heading xl</p>
           <p class="text-base">
-            Body text in Catppuccin Mocha — <span class="text-subtext0">subtext</span>,
+            Body text in Catppuccin Mocha —
+            <span class="text-subtext0">subtext</span>,
             <span class="text-lavender">lavender link</span>,
             <span class="text-mauve">mauve accent</span>.
           </p>
@@ -182,7 +192,9 @@ function notify() {
       <div class="flex flex-wrap gap-2">
         <Alert class="w-full sm:w-auto sm:min-w-80">
           <p class="font-medium">Connector tested</p>
-          <p class="text-muted-foreground">Connection to PostgreSQL responded in 12 ms.</p>
+          <p class="text-muted-foreground">
+            Connection to PostgreSQL responded in 12 ms.
+          </p>
         </Alert>
         <Alert variant="destructive" class="w-full sm:w-auto sm:min-w-80">
           <p class="font-medium">Connection failed</p>
@@ -196,7 +208,9 @@ function notify() {
       <Card class="max-w-xl">
         <CardHeader>
           <CardTitle>Add connection</CardTitle>
-          <CardDescription>Inputs follow the muted surface tokens.</CardDescription>
+          <CardDescription
+            >Inputs follow the muted surface tokens.</CardDescription
+          >
         </CardHeader>
         <CardContent class="space-y-4 pt-0">
           <div class="space-y-2">
@@ -205,7 +219,11 @@ function notify() {
           </div>
           <div class="space-y-2">
             <Label for="styleguide-email">Notification email</Label>
-            <Input id="styleguide-email" v-model="email" placeholder="you@example.com" />
+            <Input
+              id="styleguide-email"
+              v-model="email"
+              placeholder="you@example.com"
+            />
           </div>
           <div class="flex items-center gap-2">
             <Skeleton class="h-9 w-28" />
