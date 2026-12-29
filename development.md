@@ -2,13 +2,14 @@
 
 ## Local Development
 
-For local development, run PostgreSQL and Mailpit with Docker Compose, and run the FastAPI and Vite development servers locally.
+Run FastAPI and Vite on the host. Start PostgreSQL and Mailpit from the repository root with either Docker Compose or rootless Podman.
 
-Start the supporting services:
+| Runtime | Start services | Stop services |
+| --- | --- | --- |
+| Docker Compose | `docker compose up -d --wait db mailpit` | `docker compose stop db mailpit` |
+| Podman with a Compose provider | `podman compose up -d --wait db mailpit` | `podman compose stop db mailpit` |
 
-```bash
-docker compose up -d db mailpit
-```
+Check the Podman provider with `podman compose version`. If it is missing or lacks `--wait` support, use [standalone Podman](#standalone-podman). Use only one setup at a time because both use the same host ports.
 
 Then, from the `backend` directory, install the dependencies and prepare the database:
 
@@ -51,6 +52,37 @@ pnpm run build
 ```
 
 The build is written to `backend/app/frontend` and served by FastAPI at <http://localhost:8000>. Rebuild the frontend after making frontend changes.
+
+## Standalone Podman
+
+These commands use rootless Podman and the repository's local development defaults. Run them once to create the containers. If a container already exists, use `podman start` for it and skip its creation command.
+
+```bash
+podman run -d --name evil-connectors-db \
+  -p 127.0.0.1:5432:5432 \
+  -e POSTGRES_DB=app -e POSTGRES_PASSWORD=changethis \
+  -v evil-connectors-pgdata:/var/lib/postgresql \
+  docker.io/library/postgres:18-alpine
+
+podman run -d --name evil-connectors-mailpit \
+  -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 \
+  docker.io/axllent/mailpit:latest
+```
+
+Wait for PostgreSQL to accept connections before running migrations.
+
+```bash
+podman exec evil-connectors-db pg_isready -h 127.0.0.1 -U postgres -d app
+```
+
+If PostgreSQL is still starting, repeat the check. Open [Mailpit](http://localhost:8025) to view local email. Continue with the [quick start](./README.md#quick-start) at `pnpm install` or follow [local development](#local-development) for live reload.
+
+Stop and restart the same containers between sessions. The named volume keeps the application database across restarts. SQLite and DuckDB files remain in the [backend's storage directory](./docs/access.md#file-storage) on the host.
+
+```bash
+podman stop evil-connectors-db evil-connectors-mailpit
+podman start evil-connectors-db evil-connectors-mailpit
+```
 
 ## Full Stack with Docker Compose
 
