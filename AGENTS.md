@@ -13,6 +13,15 @@ Repository conventions for coding agents.
 
 The backend is synced from upstream `fastapi/full-stack-fastapi-template`. The frontend is a Vue port kept in sync with upstream by hand; do not assume upstream frontend code applies verbatim.
 
+## Architecture
+
+Follow [the architecture decision](docs/architecture.md) for feature work. Slice 2.5 will introduce the modular monolith incrementally. The paths below reflect the current implementation.
+
+- Organize backend features under `backend/app/modules/<feature>/` and Vue features under `frontend/src/features/<feature>/` as they move. Update these paths with each move.
+- Keep HTTP concerns in routes, business rules and application transaction boundaries in services, application persistence in repositories and source-specific behavior in adapters.
+- Route SQL from the console, API keys, AI tools and pipelines through one execution service. Enforce access and execution mode there for every caller.
+- Create modules as needed. Preserve API contracts, database schema and UI behavior during the refactor.
+
 ## Project conventions (Evil Connectors)
 
 - Backend uses `evillab-kit` primitives: `BaseUUIDModel` (UUIDv7), `TimeStampMixin` (aware UTC `created_at` / `updated_at` via `UTCDateTime`), `Pagination` as a query model, `MessageResponse`, `RequestIdMiddleware` (exposes `X-Request-ID`).
