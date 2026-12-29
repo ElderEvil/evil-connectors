@@ -1,4 +1,5 @@
 import uuid
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import make_url
@@ -291,3 +292,353 @@ def test_sql_console_read_only_and_limits(
         json={"sql": "DELETE FROM item"},
     )
     assert delete.status_code == 400
+
+
+def test_connector_validation_by_driver(
+    client: TestClient, normal_user_token_headers: dict[str, str]
+) -> None:
+    headers = normal_user_token_headers
+
+    missing_path = client.post(
+        f"{settings.API_V1_STR}/connectors/",
+        headers=headers,
+        json={"name": "sqlite-missing-path", "driver": "sqlite"},
+    )
+    assert missing_path.status_code == 422
+
+    missing_host = client.post(
+        f"{settings.API_V1_STR}/connectors/",
+        headers=headers,
+        json={
+            "name": "postgres-missing-host",
+            "driver": "postgres",
+            "database": "app",
+            "username": "postgres",
+        },
+    )
+    assert missing_host.status_code == 422
+
+    in_memory = client.post(
+        f"{settings.API_V1_STR}/connectors/",
+        headers=headers,
+        json={"name": "memory", "driver": "duckdb", "path": ":memory:"},
+    )
+    assert in_memory.status_code == 422
+
+    case_insensitive = _create_connector(client, headers, driver="POSTGRES")
+    assert case_insensitive["driver"] == "postgres"
+    assert case_insensitive["port"] == 5432
+
+
+def test_postgres_write_and_ddl_path(
+    client: TestClient, normal_user_token_headers: dict[str, str]
+) -> None:
+    headers = normal_user_token_headers
+    connector = _create_connector(client, headers)
+    base = f"{settings.API_V1_STR}/connectors/{connector['id']}"
+    table = f"zz_write_test_{random_lower_string()[:10]}"
+
+    try:
+        create = client.post(
+            f"{base}/execute",
+            headers=headers,
+            json={
+                "sql": (
+                    f"CREATE TABLE {table} (id serial PRIMARY KEY, label text NOT NULL)"
+                )
+            },
+        )
+        assert create.status_code == 200, create.text
+        assert create.json()["command"] == "CREATE"
+
+        inserted = client.post(
+            f"{base}/execute",
+            headers=headers,
+            json={"sql": (f"INSERT INTO {table} (label) VALUES ('alpha'), ('beta')")},
+        )
+        assert inserted.status_code == 200
+        assert inserted.json()["command"] == "INSERT"
+        assert inserted.json()["affected_rows"] == 2
+
+        selected = client.post(
+            f"{base}/query",
+            headers=headers,
+            json={
+                "sql": f"SELECT label FROM {table} ORDER BY id",
+            },
+        )
+        assert selected.status_code == 200
+        assert selected.json()["rows"] == [["alpha"], ["beta"]]
+
+        updated = client.post(
+            f"{base}/execute",
+            headers=headers,
+            json={"sql": (f"UPDATE {table} SET label = 'beta2' WHERE label = 'beta'")},
+        )
+        assert updated.status_code == 200
+        assert updated.json()["affected_rows"] == 1
+
+        prevented = client.post(
+            f"{base}/query",
+            headers=headers,
+            json={"sql": f"DELETE FROM {table}"},
+        )
+        assert prevented.status_code == 400
+
+        multiple = client.post(
+            f"{base}/execute",
+            headers=headers,
+            json={"sql": f"SELECT 1; DROP TABLE {table}"},
+        )
+        assert multiple.status_code == 400
+    finally:
+        client.post(
+            f"{base}/execute",
+            headers=headers,
+            json={"sql": f"DROP TABLE IF EXISTS {table}"},
+        )
+
+
+def test_sqlite_connector_read_write_catalog(
+    client: TestClient,
+    normal_user_token_headers: dict[str, str],
+    tmp_path: Path,
+) -> None:
+    headers = normal_user_token_headers
+    path = tmp_path / "app.sqlite"
+    response = client.post(
+        f"{settings.API_V1_STR}/connectors/",
+        headers=headers,
+        json={
+            "name": f"sqlite-{random_lower_string()[:8]}",
+            "driver": "sqlite",
+            "path": str(path),
+        },
+    )
+    assert response.status_code == 200, response.text
+    connector = response.json()
+    assert connector["driver"] == "sqlite"
+    assert connector["path"] == str(path)
+    assert connector["host"] is None
+    assert connector["has_password"] is False
+    base = f"{settings.API_V1_STR}/connectors/{connector['id']}"
+
+    tested = client.post(f"{base}/test", headers=headers)
+    assert tested.status_code == 200
+    assert tested.json()["ok"] is True
+    assert (tested.json()["server_version"] or "").startswith("SQLite")
+
+    created = client.post(
+        f"{base}/execute",
+        headers=headers,
+        json={
+            "sql": (
+                "CREATE TABLE notes "
+                "(id INTEGER PRIMARY KEY, title TEXT NOT NULL, done INTEGER DEFAULT 0)"
+            )
+        },
+    )
+    assert created.status_code == 200, created.text
+    assert created.json()["command"] == "CREATE"
+
+    inserted = client.post(
+        f"{base}/execute",
+        headers=headers,
+        json={
+            "sql": "INSERT INTO notes (title) VALUES ('one'), ('two')",
+        },
+    )
+    assert inserted.status_code == 200
+    assert inserted.json()["affected_rows"] == 2
+
+    queried = client.post(
+        f"{base}/query",
+        headers=headers,
+        json={"sql": "SELECT id, title FROM notes ORDER BY id"},
+    )
+    assert queried.status_code == 200
+    assert queried.json()["rows"] == [[1, "one"], [2, "two"]]
+
+    written = client.post(
+        f"{base}/execute",
+        headers=headers,
+        json={"sql": "INSERT INTO notes (title) VALUES ('three')"},
+    )
+    assert written.status_code == 200
+    assert written.json()["affected_rows"] == 1
+
+    blocked = client.post(
+        f"{base}/query",
+        headers=headers,
+        json={"sql": "INSERT INTO notes (title) VALUES ('blocked')"},
+    )
+    assert blocked.status_code == 400
+
+    multiple = client.post(
+        f"{base}/execute",
+        headers=headers,
+        json={"sql": "SELECT 1; SELECT 2"},
+    )
+    assert multiple.status_code == 400
+
+    schemas = client.get(f"{base}/catalog/schemas", headers=headers)
+    assert schemas.status_code == 200
+    assert schemas.json()["schemas"] == ["main"]
+
+    tables = client.get(
+        f"{base}/catalog/tables",
+        headers=headers,
+        params={"schema": "main"},
+    )
+    assert tables.status_code == 200
+    assert tables.json()["tables"] == [
+        {"schema_name": "main", "name": "notes", "kind": "table"}
+    ]
+
+    columns = client.get(
+        f"{base}/catalog/tables/main/notes/columns",
+        headers=headers,
+    )
+    assert columns.status_code == 200
+    by_name = {column["name"]: column for column in columns.json()["columns"]}
+    assert by_name["id"]["is_primary_key"] is True
+    assert by_name["title"]["nullable"] is False
+
+    rows = client.get(
+        f"{base}/catalog/tables/main/notes/rows",
+        headers=headers,
+        params={"limit": 2, "offset": 0},
+    )
+    assert rows.status_code == 200
+    assert rows.json()["columns"] == ["id", "title", "done"]
+    assert rows.json()["row_count"] == 2
+    assert rows.json()["truncated"] is True
+
+    returning = client.post(
+        f"{base}/execute",
+        headers=headers,
+        json={
+            "sql": (
+                "INSERT INTO notes (title) "
+                "WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL "
+                "SELECT n+1 FROM seq WHERE n < 502) "
+                "SELECT 'extra' FROM seq RETURNING id"
+            )
+        },
+    )
+    assert returning.status_code == 200, returning.text
+    assert returning.json()["truncated"] is True
+    assert returning.json()["row_count"] == 500
+    assert returning.json()["affected_rows"] == 502
+    persisted = client.post(
+        f"{base}/query",
+        headers=headers,
+        json={"sql": "SELECT count(*) FROM notes WHERE title = 'extra'"},
+    )
+    assert persisted.json()["rows"] == [[502]]
+
+
+def test_duckdb_connector_read_write_catalog(
+    client: TestClient,
+    normal_user_token_headers: dict[str, str],
+    tmp_path: Path,
+) -> None:
+    headers = normal_user_token_headers
+    path = tmp_path / "analytics.duckdb"
+    response = client.post(
+        f"{settings.API_V1_STR}/connectors/",
+        headers=headers,
+        json={
+            "name": f"duckdb-{random_lower_string()[:8]}",
+            "driver": "duckdb",
+            "path": str(path),
+        },
+    )
+    assert response.status_code == 200, response.text
+    connector = response.json()
+    assert connector["driver"] == "duckdb"
+    assert connector["path"] == str(path)
+    base = f"{settings.API_V1_STR}/connectors/{connector['id']}"
+
+    tested = client.post(f"{base}/test", headers=headers)
+    assert tested.status_code == 200
+    assert tested.json()["ok"] is True
+    assert (tested.json()["server_version"] or "").startswith("DuckDB")
+
+    created = client.post(
+        f"{base}/execute",
+        headers=headers,
+        json={
+            "sql": (
+                "CREATE TABLE metrics "
+                "(id INTEGER PRIMARY KEY, name VARCHAR NOT NULL, score DOUBLE DEFAULT 1.0)"
+            )
+        },
+    )
+    assert created.status_code == 200, created.text
+    assert created.json()["command"] == "CREATE"
+
+    inserted = client.post(
+        f"{base}/execute",
+        headers=headers,
+        json={
+            "sql": "INSERT INTO metrics (id, name, score) VALUES (1, 'a', 1.5), (2, 'b', 2.5)",
+        },
+    )
+    assert inserted.status_code == 200
+    assert inserted.json()["command"] == "INSERT"
+
+    queried = client.post(
+        f"{base}/query",
+        headers=headers,
+        json={"sql": "SELECT id, name, score FROM metrics ORDER BY id"},
+    )
+    assert queried.status_code == 200
+    assert queried.json()["rows"] == [[1, "a", 1.5], [2, "b", 2.5]]
+
+    blocked = client.post(
+        f"{base}/query",
+        headers=headers,
+        json={"sql": "INSERT INTO metrics (id, name) VALUES (3, 'c')"},
+    )
+    assert blocked.status_code == 400
+
+    multiple = client.post(
+        f"{base}/execute",
+        headers=headers,
+        json={"sql": "SELECT 1; SELECT 2"},
+    )
+    assert multiple.status_code == 400
+
+    schemas = client.get(f"{base}/catalog/schemas", headers=headers)
+    assert schemas.status_code == 200
+    assert "main" in schemas.json()["schemas"]
+
+    tables = client.get(
+        f"{base}/catalog/tables",
+        headers=headers,
+        params={"schema": "main"},
+    )
+    assert tables.status_code == 200
+    assert tables.json()["tables"] == [
+        {"schema_name": "main", "name": "metrics", "kind": "table"}
+    ]
+
+    columns = client.get(
+        f"{base}/catalog/tables/main/metrics/columns",
+        headers=headers,
+    )
+    assert columns.status_code == 200
+    by_name = {column["name"]: column for column in columns.json()["columns"]}
+    assert by_name["id"]["is_primary_key"] is True
+    assert by_name["name"]["nullable"] is False
+    assert by_name["score"]["nullable"] is True
+
+    rows = client.get(
+        f"{base}/catalog/tables/main/metrics/rows",
+        headers=headers,
+        params={"limit": 10, "offset": 0},
+    )
+    assert rows.status_code == 200
+    assert rows.json()["row_count"] == 2
+    assert rows.json()["truncated"] is False

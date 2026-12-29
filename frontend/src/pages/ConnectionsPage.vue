@@ -86,6 +86,13 @@ function formatDate(value?: string | null): string {
   if (!value) return "—"
   return new Date(value).toLocaleString()
 }
+
+function connectionSummary(connector: ConnectorPublic): string {
+  if (connector.driver === "postgres") {
+    return `${connector.host}:${connector.port} / ${connector.database}`
+  }
+  return connector.path ?? "—"
+}
 </script>
 
 <template>
@@ -128,11 +135,12 @@ function formatDate(value?: string | null): string {
       </div>
       <h3 class="text-lg font-semibold">No connections yet</h3>
       <p class="mt-1 mb-4 text-sm text-muted-foreground">
-        Add a PostgreSQL connection to browse its catalog and run queries.
+        Connect to PostgreSQL, SQLite or DuckDB to browse its catalog and run
+        queries.
       </p>
       <Button @click="openCreate">
         <Plus class="size-4" />
-        New connection
+        Add your first connection
       </Button>
     </div>
 
@@ -146,9 +154,8 @@ function formatDate(value?: string | null): string {
               </div>
               <div class="min-w-0">
                 <CardTitle class="truncate">{{ connector.name }}</CardTitle>
-                <CardDescription class="mt-1">
-                  {{ connector.host }}:{{ connector.port }} /
-                  {{ connector.database }}
+                <CardDescription class="mt-1 truncate font-mono">
+                  {{ connectionSummary(connector) }}
                 </CardDescription>
               </div>
             </div>
@@ -159,8 +166,10 @@ function formatDate(value?: string | null): string {
         </CardHeader>
         <CardContent class="flex flex-col gap-4">
           <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-            <dt class="text-muted-foreground">User</dt>
-            <dd class="truncate font-mono">{{ connector.username }}</dd>
+            <template v-if="connector.username">
+              <dt class="text-muted-foreground">User</dt>
+              <dd class="truncate font-mono">{{ connector.username }}</dd>
+            </template>
             <dt class="text-muted-foreground">Updated</dt>
             <dd>{{ formatDate(connector.updated_at) }}</dd>
           </dl>

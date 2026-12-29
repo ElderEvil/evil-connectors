@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useQuery } from "@tanstack/vue-query"
+import { useQuery, useQueryClient } from "@tanstack/vue-query"
 import {
   ArrowLeft,
   ChevronLeft,
@@ -16,8 +16,10 @@ import { RouterLink, useRoute, useRouter } from "vue-router"
 
 import {
   type CatalogTable,
+  type ConnectorPublic,
   ConnectorsService,
   type QueryResult,
+  type StatementResult,
 } from "@/client"
 import DeleteConnectionDialog from "@/components/connections/DeleteConnectionDialog.vue"
 import ConnectionFormDialog from "@/components/connections/ConnectionFormDialog.vue"
@@ -38,6 +40,7 @@ import { extractErrorMessage, handleError } from "@/utils"
 
 const route = useRoute()
 const router = useRouter()
+const queryClient = useQueryClient()
 const connectorId = route.params.id as string
 const { showSuccessToast, showErrorToast } = useCustomToast()
 
@@ -53,7 +56,9 @@ const limit = 100
 const activeTab = ref("data")
 
 const sql = ref("")
+const writeMode = ref(false)
 const queryResult = ref<QueryResult | null>(null)
+const statementResult = ref<StatementResult | null>(null)
 const queryError = ref<string | null>(null)
 const queryRunning = ref(false)
 
@@ -210,22 +215,58 @@ async function testConnection() {
   }
 }
 
+watch(writeMode, () => {
+  queryError.value = null
+  queryResult.value = null
+  statementResult.value = null
+})
+
 async function runQuery() {
   if (queryRunning.value || !sql.value.trim()) return
   queryRunning.value = true
   queryError.value = null
   try {
-    const response = await ConnectorsService.executeConnectorQuery({
-      path: { connector_id: connectorId },
-      body: { sql: sql.value, max_rows: 500 },
-    })
-    queryResult.value = response.data
+    if (writeMode.value) {
+      const response = await ConnectorsService.executeConnectorStatement({
+        path: { connector_id: connectorId },
+        body: { sql: sql.value },
+      })
+      statementResult.value = response.data
+      queryResult.value = null
+      void queryClient.invalidateQueries({
+        queryKey: ["catalog-schemas", connectorId],
+      })
+      void queryClient.invalidateQueries({
+        queryKey: ["catalog-tables", connectorId],
+      })
+      void queryClient.invalidateQueries({
+        queryKey: ["catalog-columns", connectorId],
+      })
+      void queryClient.invalidateQueries({
+        queryKey: ["table-rows", connectorId],
+      })
+    } else {
+      const response = await ConnectorsService.executeConnectorQuery({
+        path: { connector_id: connectorId },
+        body: { sql: sql.value, max_rows: 500 },
+      })
+      queryResult.value = response.data
+      statementResult.value = null
+    }
   } catch (err) {
     queryResult.value = null
+    statementResult.value = null
     queryError.value = extractErrorMessage(err)
   } finally {
     queryRunning.value = false
   }
+}
+
+function connectionSummary(connector: ConnectorPublic): string {
+  if (connector.driver === "postgres") {
+    return `${connector.username}@${connector.host}:${connector.port}/${connector.database}`
+  }
+  return connector.path ?? "—"
 }
 
 function onSqlKeydown(event: KeyboardEvent) {
@@ -263,9 +304,7 @@ function onDeleted() {
           v-if="connector"
           class="truncate font-mono text-sm text-muted-foreground"
         >
-          {{ connector.username }}@{{ connector.host }}:{{ connector.port }}/{{
-            connector.database
-          }}
+          {{ connectionSummary(connector) }}
         </p>
       </div>
       <div v-if="connector" class="flex items-center gap-2">
@@ -498,7 +537,41 @@ function onDeleted() {
           <TabsContent value="sql">
             <div class="flex flex-col gap-4">
               <div class="grid gap-2">
-                <Label for="sql-editor">SQL</Label>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <Label for="sql-editor">SQL</Label>
+                  <div
+                    class="inline-flex items-center rounded-lg bg-muted p-0.5 text-xs"
+                  >
+                    <button
+                      type="button"
+                      :class="[
+                        'rounded-md px-2 py-1 font-medium transition-colors',
+                        !writeMode
+                          ? 'bg-background text-foreground shadow-sm'
+                          : 'text-muted-foreground hover:text-foreground',
+                      ]"
+                      @click="writeMode = false"
+                    >
+                      Read-only
+                    </button>
+                    <button
+                      type="button"
+                      :class="[
+                        'rounded-md px-2 py-1 font-medium transition-colors',
+                        writeMode
+                          ? 'bg-background text-destructive shadow-sm'
+                          : 'text-muted-foreground hover:text-foreground',
+                      ]"
+                      @click="writeMode = true"
+                    >
+                      Read / Write
+                    </button>
+                  </div>
+                </div>
+                <Alert v-if="writeMode" variant="destructive">
+                  Write mode is on — statements are committed to the database.
+                  DDL and DML are allowed.
+                </Alert>
                 <Textarea
                   id="sql-editor"
                   v-model="sql"
@@ -509,8 +582,12 @@ function onDeleted() {
                 />
                 <div class="flex flex-wrap items-center justify-between gap-3">
                   <p class="text-xs text-muted-foreground">
-                    Single statement · read-only · 15s timeout · up to 500 rows.
-                    Ctrl/⌘ + Enter to run.
+                    Single statement ·
+                    {{ writeMode ? "writes committed" : "read-only" }}
+                    <template v-if="connector?.driver === 'postgres'">
+                      · 15s timeout</template
+                    >
+                    · up to 500 rows. Ctrl/⌘ + Enter to run.
                   </p>
                   <Button
                     :disabled="queryRunning || !sql.trim()"
@@ -518,7 +595,7 @@ function onDeleted() {
                   >
                     <Loader2 v-if="queryRunning" class="size-4 animate-spin" />
                     <Play v-else class="size-4" />
-                    Run query
+                    {{ writeMode ? "Execute statement" : "Run query" }}
                   </Button>
                 </div>
               </div>
@@ -545,6 +622,41 @@ function onDeleted() {
                   :columns="queryResult.columns"
                   :rows="queryResult.rows"
                   empty-message="Query returned no rows."
+                />
+              </div>
+
+              <div v-if="statementResult" class="flex flex-col gap-2">
+                <div
+                  class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"
+                >
+                  <Badge variant="secondary" class="font-mono">
+                    {{ statementResult.command }}
+                  </Badge>
+                  <span
+                    v-if="
+                      statementResult.affected_rows !== null &&
+                      statementResult.affected_rows !== undefined
+                    "
+                  >
+                    {{ statementResult.affected_rows }}
+                    {{ statementResult.affected_rows === 1 ? "row" : "rows" }}
+                    affected
+                  </span>
+                  <span v-if="statementResult.row_count">
+                    {{ statementResult.row_count }} rows returned
+                  </span>
+                  <span>{{ statementResult.duration_ms }} ms</span>
+                  <span v-if="statementResult.truncated" class="text-peach">
+                    Truncated at 500 rows
+                  </span>
+                </div>
+                <ResultGrid
+                  v-if="
+                    statementResult.columns && statementResult.columns.length
+                  "
+                  :columns="statementResult.columns"
+                  :rows="statementResult.rows ?? []"
+                  empty-message="Statement returned no rows."
                 />
               </div>
             </div>

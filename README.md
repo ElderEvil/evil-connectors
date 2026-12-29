@@ -1,14 +1,10 @@
 # Evil Connectors
 
-A self-hosted connector workspace: connect to databases and data sources, browse their catalogs, run queries and keep a history of what you did. The backend is FastAPI + SQLModel (+ `evillab-kit` primitives), the frontend is Vue 3 + Vite + Tailwind v4 with the Catppuccin Mocha design system (`/styleguide` in the app).
+A self-hosted connector workspace: connect to databases and data sources, browse their catalogs, run queries and change data or schemas. The backend is FastAPI + SQLModel (+ `evillab-kit` primitives), the frontend is Vue 3 + Vite + Tailwind v4 with the Catppuccin Mocha design system (`/styleguide` in the app).
 
 Started from [ElderEvil/fastapi-vue-starter](https://github.com/ElderEvil/fastapi-vue-starter), which is a fork of
 [fastapi/full-stack-fastapi-template](https://github.com/fastapi/full-stack-fastapi-template),
 with the frontend rewritten in **Vue 3** and an **optional Pydantic AI** integration.
-
-Backend, Docker Compose, Traefik, CI and deployment docs are identical to upstream,
-so upstream backend and infra fixes can be merged in without conflict. The Vue
-frontend is a maintained port, not a generated one.
 
 ## Stack
 
@@ -54,15 +50,23 @@ frontend is built (`pnpm run build`). Full details:
 [development.md](./development.md), [deployment.md](./deployment.md),
 [deployment-docker-compose.md](./deployment-docker-compose.md).
 
-## Connector read path (Slice 1)
+## Database connections
 
-Connect to PostgreSQL databases from **Connections** (`/connections`) and:
+Open **Connections** (`/connections`) and choose **New connection**.
 
-- manage connections (create, edit, delete, test connection);
-- browse schemas, tables/views, columns (type, nullability, primary key) and paginated table rows;
-- run ad-hoc SQL in a read-only console (single statement, read-only transaction, 15s timeout, row cap).
+- **PostgreSQL** requires a host, database and username. The port defaults to 5432. The backend encrypts passwords using a key derived from `SECRET_KEY` and omits them from API responses.
+- **SQLite** and **DuckDB** use a file path on the backend server. For container deployments, use a path inside a mounted volume. The parent directory must exist. **Test connection** can create a missing file. In-memory databases are unsupported. Deleting a connection leaves its database file intact.
 
-Passwords are encrypted at rest with a key derived from `SECRET_KEY` and are never returned by the API. Source adapters live behind `backend/app/adapters/` (`SourceAdapter` protocol + registry), ready for additional drivers.
+Open a connection to browse schemas, tables, views, columns and paginated rows. The **SQL console** accepts one statement at a time.
+
+| Mode | API endpoint | Behavior |
+| --- | --- | --- |
+| **Read-only** (default) | `POST /api/v1/connectors/{id}/query` | Runs a query with a configurable row cap. |
+| **Read / Write** | `POST /api/v1/connectors/{id}/execute` | Commits successful writes and DDL, then refreshes the catalog and row data in the UI. |
+
+Both endpoints accept a JSON body such as `{"sql":"SELECT 1"}`. The write endpoint returns up to 500 rows and reports affected rows when available. The row cap limits the response only. PostgreSQL statements have a 15-second timeout.
+
+**Use a trusted environment.** File paths are unrestricted within the backend process's filesystem permissions. Restrict access to trusted users and give the backend and source database accounts only the permissions they need.
 
 ## Optional Pydantic AI assistant
 

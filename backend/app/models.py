@@ -112,9 +112,11 @@ class ItemsPublic(SQLModel):
 
 
 class ConnectorDriver(CaseInsensitiveEnum):
-    """Supported source drivers. Slice 1 ships PostgreSQL only."""
+    """Supported source drivers."""
 
     POSTGRES = "postgres"
+    SQLITE = "sqlite"
+    DUCKDB = "duckdb"
 
 
 class ConnectorBase(SQLModel):
@@ -123,11 +125,12 @@ class ConnectorBase(SQLModel):
         default=ConnectorDriver.POSTGRES,
         sa_type=String(32),
     )
-    host: str = Field(min_length=1, max_length=255)
-    port: int = Field(default=5432, ge=1, le=65535)
-    database: str = Field(min_length=1, max_length=128)
-    username: str = Field(min_length=1, max_length=128)
+    host: str | None = Field(default=None, max_length=255)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    database: str | None = Field(default=None, max_length=128)
+    username: str | None = Field(default=None, max_length=128)
     sslmode: str | None = Field(default=None, max_length=32)
+    path: str | None = Field(default=None, max_length=1024)
 
 
 class ConnectorCreate(ConnectorBase):
@@ -137,11 +140,12 @@ class ConnectorCreate(ConnectorBase):
 class ConnectorUpdate(SQLModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     driver: ConnectorDriver | None = None
-    host: str | None = Field(default=None, min_length=1, max_length=255)
+    host: str | None = Field(default=None, max_length=255)
     port: int | None = Field(default=None, ge=1, le=65535)
-    database: str | None = Field(default=None, min_length=1, max_length=128)
-    username: str | None = Field(default=None, min_length=1, max_length=128)
+    database: str | None = Field(default=None, max_length=128)
+    username: str | None = Field(default=None, max_length=128)
     sslmode: str | None = Field(default=None, max_length=32)
+    path: str | None = Field(default=None, max_length=1024)
     password: str | None = Field(default=None, max_length=512)
 
 
@@ -174,12 +178,13 @@ class ConnectorsPublic(SQLModel):
 class ConnectorTest(SQLModel):
     connector_id: uuid.UUID | None = None
     driver: ConnectorDriver = ConnectorDriver.POSTGRES
-    host: str = Field(min_length=1, max_length=255)
-    port: int = Field(default=5432, ge=1, le=65535)
-    database: str = Field(min_length=1, max_length=128)
-    username: str = Field(min_length=1, max_length=128)
+    host: str | None = Field(default=None, max_length=255)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    database: str | None = Field(default=None, max_length=128)
+    username: str | None = Field(default=None, max_length=128)
     password: str | None = Field(default=None, max_length=512)
     sslmode: str | None = Field(default=None, max_length=32)
+    path: str | None = Field(default=None, max_length=1024)
 
 
 class ConnectionTestResult(BaseModel):
@@ -238,6 +243,20 @@ class QueryResult(BaseModel):
 class TableRowsResult(QueryResult):
     limit: int
     offset: int
+
+
+class ExecuteRequest(BaseModel):
+    sql: str = Field(min_length=1, max_length=100_000)
+
+
+class StatementResult(BaseModel):
+    command: str
+    affected_rows: int | None = None
+    columns: list[str] = Field(default_factory=list)
+    rows: list[list[Any]] = Field(default_factory=list)
+    row_count: int = 0
+    truncated: bool = False
+    duration_ms: float
 
 
 # Generic message

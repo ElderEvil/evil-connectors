@@ -158,23 +158,27 @@ export type ConnectorCreate = {
     /**
      * Host
      */
-    host: string;
+    host?: string | null;
     /**
      * Port
      */
-    port?: number;
+    port?: number | null;
     /**
      * Database
      */
-    database: string;
+    database?: string | null;
     /**
      * Username
      */
-    username: string;
+    username?: string | null;
     /**
      * Sslmode
      */
     sslmode?: string | null;
+    /**
+     * Path
+     */
+    path?: string | null;
     /**
      * Password
      */
@@ -184,9 +188,9 @@ export type ConnectorCreate = {
 /**
  * ConnectorDriver
  *
- * Supported source drivers. Slice 1 ships PostgreSQL only.
+ * Supported source drivers.
  */
-export type ConnectorDriver = 'postgres';
+export type ConnectorDriver = 'postgres' | 'sqlite' | 'duckdb';
 
 /**
  * ConnectorPublic
@@ -200,23 +204,27 @@ export type ConnectorPublic = {
     /**
      * Host
      */
-    host: string;
+    host?: string | null;
     /**
      * Port
      */
-    port?: number;
+    port?: number | null;
     /**
      * Database
      */
-    database: string;
+    database?: string | null;
     /**
      * Username
      */
-    username: string;
+    username?: string | null;
     /**
      * Sslmode
      */
     sslmode?: string | null;
+    /**
+     * Path
+     */
+    path?: string | null;
     /**
      * Id
      */
@@ -251,19 +259,19 @@ export type ConnectorTest = {
     /**
      * Host
      */
-    host: string;
+    host?: string | null;
     /**
      * Port
      */
-    port?: number;
+    port?: number | null;
     /**
      * Database
      */
-    database: string;
+    database?: string | null;
     /**
      * Username
      */
-    username: string;
+    username?: string | null;
     /**
      * Password
      */
@@ -272,6 +280,10 @@ export type ConnectorTest = {
      * Sslmode
      */
     sslmode?: string | null;
+    /**
+     * Path
+     */
+    path?: string | null;
 };
 
 /**
@@ -304,6 +316,10 @@ export type ConnectorUpdate = {
      */
     sslmode?: string | null;
     /**
+     * Path
+     */
+    path?: string | null;
+    /**
      * Password
      */
     password?: string | null;
@@ -321,6 +337,16 @@ export type ConnectorsPublic = {
      * Count
      */
     count: number;
+};
+
+/**
+ * ExecuteRequest
+ */
+export type ExecuteRequest = {
+    /**
+     * Sql
+     */
+    sql: string;
 };
 
 /**
@@ -489,6 +515,40 @@ export type QueryResult = {
      * Row Count
      */
     row_count: number;
+    /**
+     * Truncated
+     */
+    truncated?: boolean;
+    /**
+     * Duration Ms
+     */
+    duration_ms: number;
+};
+
+/**
+ * StatementResult
+ */
+export type StatementResult = {
+    /**
+     * Command
+     */
+    command: string;
+    /**
+     * Affected Rows
+     */
+    affected_rows?: number | null;
+    /**
+     * Columns
+     */
+    columns?: Array<string>;
+    /**
+     * Rows
+     */
+    rows?: Array<Array<unknown>>;
+    /**
+     * Row Count
+     */
+    row_count?: number;
     /**
      * Truncated
      */
@@ -1679,6 +1739,36 @@ export type connectorsExecuteConnectorQueryResponses = {
 };
 
 export type connectorsExecuteConnectorQueryResponse = connectorsExecuteConnectorQueryResponses[keyof connectorsExecuteConnectorQueryResponses];
+
+export type connectorsExecuteConnectorStatementData = {
+    body: ExecuteRequest;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: never;
+    url: '/api/v1/connectors/{connector_id}/execute';
+};
+
+export type connectorsExecuteConnectorStatementErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type connectorsExecuteConnectorStatementError = connectorsExecuteConnectorStatementErrors[keyof connectorsExecuteConnectorStatementErrors];
+
+export type connectorsExecuteConnectorStatementResponses = {
+    /**
+     * Successful Response
+     */
+    200: StatementResult;
+};
+
+export type connectorsExecuteConnectorStatementResponse = connectorsExecuteConnectorStatementResponses[keyof connectorsExecuteConnectorStatementResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;

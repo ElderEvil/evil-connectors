@@ -18,7 +18,8 @@ The backend is synced from upstream `fastapi/full-stack-fastapi-template`. The f
 - Backend uses `evillab-kit` primitives: `BaseUUIDModel` (UUIDv7), `TimeStampMixin` (aware UTC `created_at` / `updated_at` via `UTCDateTime`), `Pagination` as a query model, `MessageResponse`, `RequestIdMiddleware` (exposes `X-Request-ID`).
 - Frontend theme is **Catppuccin Mocha** (default dark; Catppuccin Latte is the light counterpart). Palette and semantic tokens live in `frontend/src/index.css`; `/styleguide` renders the palette and UI primitives.
 - UI primitives live in `frontend/src/components/ui` and consume only semantic tokens (`bg-background`, `text-foreground`, `bg-primary`, `border-border`, `text-mauve`, …).
-- Connector source adapters live in `backend/app/adapters/` (`SourceAdapter` protocol + registry; PostgreSQL in `postgres.py`). Credentials are Fernet-encrypted via `app/core/crypto.py` and never exposed in public models. Source SQL is read-only: single statement validation, `default_transaction_read_only=on`, 15s statement timeout, bounded rows.
+- Connector adapters implement `SourceAdapter` in `backend/app/adapters/`. Register drivers in `__init__.py` and share single-statement validation and value conversion through `sql.py`. PostgreSQL uses a 15s statement timeout. SQLite and DuckDB require a server-side file path. Keep passwords Fernet-encrypted via `app/core/crypto.py` and out of public models.
+- Keep `POST /api/v1/connectors/{id}/query` read-only. The SQL console defaults to **Read-only**. **Read / Write** uses `POST /api/v1/connectors/{id}/execute` for writes and DDL. Bound returned rows and invalidate catalog and row queries after successful execution.
 - Connector UI lives in `frontend/src/pages/ConnectionsPage.vue`, `frontend/src/pages/ConnectionWorkspacePage.vue` and `frontend/src/components/connections/`. Regenerate the typed client with `bash scripts/generate-client.sh` after backend API changes.
 
 ## Backend

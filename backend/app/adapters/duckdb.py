@@ -1,0 +1,270 @@
+"""DuckDB source adapter (file-backed)."""
+
+import time
+from contextlib import closing
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import duckdb
+
+from app.adapters.base import AdapterError, ConnectionConfig
+from app.adapters.sql import (
+    error_message,
+    first_keyword,
+    json_value,
+    validate_read_only_sql,
+    validate_single_statement,
+)
+from app.models import (
+    CatalogColumn,
+    CatalogTable,
+    ConnectionTestResult,
+    QueryResult,
+    StatementResult,
+    TableRowsResult,
+)
+
+
+def _quote_identifier(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+@dataclass(frozen=True)
+class DuckDBAdapter:
+    """DuckDB adapter backed by the duckdb Python package."""
+
+    config: ConnectionConfig
+
+    def _path(self) -> str:
+        raw = (self.config.path or "").strip()
+        if not raw:
+            raise AdapterError("DuckDB database file path is required")
+        if raw == ":memory:":
+            raise AdapterError("In-memory DuckDB databases are not supported")
+        return str(Path(raw).expanduser())
+
+    def _connect(self, *, read_only: bool = False) -> duckdb.DuckDBPyConnection:
+        path = self._path()
+        if read_only and not Path(path).is_file():
+            raise AdapterError(f"DuckDB database file not found: {path}")
+        return duckdb.connect(database=path, read_only=read_only)
+
+    def test_connection(self) -> ConnectionTestResult:
+        start = time.perf_counter()
+        try:
+            with closing(self._connect()) as conn:
+                row = conn.execute("SELECT version()").fetchone()
+            latency_ms = round((time.perf_counter() - start) * 1000, 2)
+            version = str(row[0]) if row else "unknown"
+            return ConnectionTestResult(
+                ok=True,
+                message="Connection successful",
+                latency_ms=latency_ms,
+                server_version=f"DuckDB {version}",
+            )
+        except Exception as exc:
+            latency_ms = round((time.perf_counter() - start) * 1000, 2)
+            return ConnectionTestResult(
+                ok=False,
+                message=error_message(exc),
+                latency_ms=latency_ms,
+            )
+
+    def _read_all(
+        self,
+        query: str,
+        params: list[Any] | tuple[Any, ...] | None = None,
+    ) -> list[tuple[Any, ...]]:
+        try:
+            with closing(self._connect(read_only=True)) as conn:
+                cursor = conn.execute(query, params or [])
+                return list(cursor.fetchall())
+        except duckdb.Error as exc:
+            raise AdapterError(error_message(exc)) from exc
+
+    def list_schemas(self) -> list[str]:
+        rows = self._read_all(
+            """
+            SELECT DISTINCT schema_name
+            FROM information_schema.schemata
+            WHERE schema_name NOT LIKE 'pg\\_%%'
+              AND schema_name <> 'information_schema'
+              AND schema_name <> 'temp'
+            ORDER BY schema_name
+            """
+        )
+        return [str(row[0]) for row in rows]
+
+    def list_tables(self, schema: str) -> list[CatalogTable]:
+        rows = self._read_all(
+            """
+            SELECT table_schema, table_name, table_type
+            FROM information_schema.tables
+            WHERE table_schema = ?
+            ORDER BY table_name
+            """,
+            [schema],
+        )
+        tables: list[CatalogTable] = []
+        for schema_name, table_name, table_type in rows:
+            kind = (
+                "view"
+                if str(table_type) == "VIEW"
+                else "table"
+                if str(table_type) == "BASE TABLE"
+                else str(table_type).lower()
+            )
+            tables.append(
+                CatalogTable(
+                    schema_name=str(schema_name),
+                    name=str(table_name),
+                    kind=kind,
+                )
+            )
+        return tables
+
+    def list_columns(self, schema: str, table: str) -> list[CatalogColumn]:
+        rows = self._read_all(
+            """
+            SELECT
+                c.column_name,
+                c.data_type,
+                c.is_nullable,
+                c.column_default,
+                c.ordinal_position,
+                EXISTS (
+                    SELECT 1
+                    FROM information_schema.table_constraints tc
+                    JOIN information_schema.key_column_usage kcu
+                      ON tc.constraint_name = kcu.constraint_name
+                     AND tc.table_schema = kcu.table_schema
+                    WHERE tc.table_schema = c.table_schema
+                      AND tc.table_name = c.table_name
+                      AND tc.constraint_type = 'PRIMARY KEY'
+                      AND kcu.column_name = c.column_name
+                ) AS is_primary_key
+            FROM information_schema.columns c
+            WHERE c.table_schema = ? AND c.table_name = ?
+            ORDER BY c.ordinal_position
+            """,
+            [schema, table],
+        )
+        return [
+            CatalogColumn(
+                name=str(column_name),
+                data_type=str(data_type),
+                nullable=str(is_nullable).upper() == "YES",
+                default=None if column_default is None else str(column_default),
+                is_primary_key=bool(is_primary_key),
+                ordinal_position=int(ordinal_position),
+            )
+            for (
+                column_name,
+                data_type,
+                is_nullable,
+                column_default,
+                ordinal_position,
+                is_primary_key,
+            ) in rows
+        ]
+
+    def fetch_rows(
+        self,
+        schema: str,
+        table: str,
+        *,
+        limit: int,
+        offset: int,
+    ) -> TableRowsResult:
+        statement = (
+            f"SELECT * FROM {_quote_identifier(schema)}.{_quote_identifier(table)} "
+            "LIMIT ? OFFSET ?"
+        )
+        start = time.perf_counter()
+        try:
+            with closing(self._connect(read_only=True)) as conn:
+                cursor = conn.execute(statement, [limit + 1, offset])
+                columns = [desc[0] for desc in cursor.description or []]
+                rows = [
+                    [json_value(value) for value in row]
+                    for row in cursor.fetchmany(limit + 1)
+                ]
+        except duckdb.Error as exc:
+            raise AdapterError(error_message(exc)) from exc
+        duration_ms = round((time.perf_counter() - start) * 1000, 2)
+        truncated = len(rows) > limit
+        if truncated:
+            rows = rows[:limit]
+        return TableRowsResult(
+            columns=columns,
+            rows=rows,
+            row_count=len(rows),
+            truncated=truncated,
+            duration_ms=duration_ms,
+            limit=limit,
+            offset=offset,
+        )
+
+    def execute_query(self, sql_text: str, *, max_rows: int) -> QueryResult:
+        statement = validate_read_only_sql(sql_text)
+        start = time.perf_counter()
+        try:
+            with closing(self._connect(read_only=True)) as conn:
+                cursor = conn.execute(statement)
+                columns = [desc[0] for desc in cursor.description or []]
+                rows = [
+                    [json_value(value) for value in row]
+                    for row in cursor.fetchmany(max_rows + 1)
+                ]
+        except duckdb.Error as exc:
+            raise AdapterError(error_message(exc)) from exc
+        duration_ms = round((time.perf_counter() - start) * 1000, 2)
+        truncated = len(rows) > max_rows
+        if truncated:
+            rows = rows[:max_rows]
+        return QueryResult(
+            columns=columns,
+            rows=rows,
+            row_count=len(rows),
+            truncated=truncated,
+            duration_ms=duration_ms,
+        )
+
+    def execute_statement(
+        self, sql_text: str, *, max_rows: int = 500
+    ) -> StatementResult:
+        statement = validate_single_statement(sql_text)
+        start = time.perf_counter()
+        try:
+            with closing(self._connect()) as conn:
+                cursor = conn.execute(statement)
+                if cursor.description:
+                    columns = [desc[0] for desc in cursor.description]
+                    rows = [
+                        [json_value(value) for value in row]
+                        for row in cursor.fetchmany(max_rows + 1)
+                    ]
+                else:
+                    columns = []
+                    rows = []
+                affected_rows = (
+                    cursor.rowcount
+                    if cursor.rowcount is not None and cursor.rowcount >= 0
+                    else None
+                )
+        except duckdb.Error as exc:
+            raise AdapterError(error_message(exc)) from exc
+        duration_ms = round((time.perf_counter() - start) * 1000, 2)
+        truncated = len(rows) > max_rows
+        if truncated:
+            rows = rows[:max_rows]
+        return StatementResult(
+            command=first_keyword(statement).upper() or "SQL",
+            affected_rows=affected_rows,
+            columns=columns,
+            rows=rows,
+            row_count=len(rows),
+            truncated=truncated,
+            duration_ms=duration_ms,
+        )

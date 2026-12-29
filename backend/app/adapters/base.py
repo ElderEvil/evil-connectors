@@ -8,6 +8,7 @@ from app.models import (
     CatalogTable,
     ConnectionTestResult,
     QueryResult,
+    StatementResult,
     TableRowsResult,
 )
 
@@ -20,16 +21,17 @@ class AdapterError(Exception):
 class ConnectionConfig:
     """Resolved connection settings (plaintext password ready for the driver)."""
 
-    host: str
-    port: int = 5432
-    database: str = ""
-    username: str = ""
+    host: str | None = None
+    port: int | None = 5432
+    database: str | None = None
+    username: str | None = None
     password: str | None = None
     sslmode: str | None = None
+    path: str | None = None
 
 
 class SourceAdapter(Protocol):
-    """Read-only adapter interface for a data source."""
+    """Adapter interface for a data source."""
 
     def test_connection(self) -> ConnectionTestResult: ...
 
@@ -49,3 +51,7 @@ class SourceAdapter(Protocol):
     ) -> TableRowsResult: ...
 
     def execute_query(self, sql: str, *, max_rows: int) -> QueryResult: ...
+
+    def execute_statement(
+        self, sql: str, *, max_rows: int = 500
+    ) -> StatementResult: ...

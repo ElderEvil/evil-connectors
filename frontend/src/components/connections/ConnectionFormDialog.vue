@@ -27,34 +27,73 @@ import useCustomToast from "@/composables/useCustomToast"
 import { useZodForm } from "@/lib/form"
 import { extractErrorMessage, handleError } from "@/utils"
 
+type ConnectionDriver = "postgres" | "sqlite" | "duckdb"
+
 const props = defineProps<{ connector?: ConnectorPublic | null }>()
 const open = defineModel<boolean>("open", { default: false })
 
-const schema = z.object({
-  name: z.string().min(1, { message: "Name is required" }),
-  driver: z.literal("postgres"),
-  host: z.string().min(1, { message: "Host is required" }),
-  port: z.coerce
-    .number()
-    .int()
-    .min(1, { message: "Port must be between 1 and 65535" })
-    .max(65535, { message: "Port must be between 1 and 65535" }),
-  database: z.string().min(1, { message: "Database is required" }),
-  username: z.string().min(1, { message: "Username is required" }),
-  sslmode: z.string().max(32).optional(),
-  password: z.string().optional(),
-})
+const schema = z
+  .object({
+    name: z.string().min(1, { message: "Name is required" }),
+    driver: z.enum(["postgres", "sqlite", "duckdb"]),
+    host: z.string(),
+    port: z.coerce
+      .number()
+      .int()
+      .min(1, { message: "Port must be between 1 and 65535" })
+      .max(65535, { message: "Port must be between 1 and 65535" }),
+    database: z.string(),
+    username: z.string(),
+    sslmode: z.string().max(32).optional(),
+    password: z.string().optional(),
+    path: z.string(),
+  })
+  .superRefine((values, ctx) => {
+    if (values.driver === "postgres") {
+      if (!values.host.trim()) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["host"],
+          message: "Host is required",
+        })
+      }
+      if (!values.database.trim()) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["database"],
+          message: "Database is required",
+        })
+      }
+      if (!values.username.trim()) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["username"],
+          message: "Username is required",
+        })
+      }
+      return
+    }
+    if (!values.path.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["path"],
+        message: "Database file is required",
+      })
+    }
+  })
 
 function initialValues(connector?: ConnectorPublic | null) {
+  const driver: ConnectionDriver = connector?.driver ?? "postgres"
   return {
     name: connector?.name ?? "",
-    driver: "postgres" as const,
+    driver,
     host: connector?.host ?? "localhost",
     port: String(connector?.port ?? 5432),
     database: connector?.database ?? "",
     username: connector?.username ?? "postgres",
     sslmode: connector?.sslmode ?? "",
     password: "",
+    path: connector?.path ?? "",
   }
 }
 
@@ -102,19 +141,36 @@ watch(open, (value) => {
   }
 })
 
-function buildTestBody(): ConnectorTest {
-  const body: ConnectorTest = {
-    driver: "postgres",
-    host: form.values.host.trim(),
-    port: Number(form.values.port),
-    database: form.values.database.trim(),
-    username: form.values.username.trim(),
-    sslmode: form.values.sslmode?.trim() || null,
+function buildConnectionFields() {
+  const driver = form.values.driver as ConnectionDriver
+  if (driver === "postgres") {
+    return {
+      driver,
+      host: form.values.host.trim(),
+      port: Number(form.values.port),
+      database: form.values.database.trim(),
+      username: form.values.username.trim(),
+      sslmode: form.values.sslmode?.trim() || null,
+      path: null,
+    }
   }
+  return {
+    driver,
+    host: null,
+    port: null,
+    database: null,
+    username: null,
+    sslmode: null,
+    path: form.values.path.trim(),
+  }
+}
+
+function buildTestBody(): ConnectorTest {
+  const body: ConnectorTest = { ...buildConnectionFields() }
   if (props.connector) {
     body.connector_id = props.connector.id
   }
-  if (form.values.password) {
+  if (form.values.driver === "postgres" && form.values.password) {
     body.password = form.values.password
   }
   return body
@@ -141,18 +197,11 @@ async function onTestConnection() {
 
 function onSubmit() {
   if (isPending.value || !form.validate()) return
-  const common = {
-    name: form.values.name.trim(),
-    driver: "postgres" as const,
-    host: form.values.host.trim(),
-    port: Number(form.values.port),
-    database: form.values.database.trim(),
-    username: form.values.username.trim(),
-    sslmode: form.values.sslmode?.trim() || null,
-  }
+  const fields = buildConnectionFields()
+  const name = form.values.name.trim()
   if (props.connector) {
-    const body: ConnectorUpdate = { ...common }
-    if (form.values.password) {
+    const body: ConnectorUpdate = { name, ...fields }
+    if (form.values.driver === "postgres" && form.values.password) {
       body.password = form.values.password
     }
     mutation.mutate({ id: props.connector.id, body })
@@ -160,8 +209,10 @@ function onSubmit() {
   }
   mutation.mutate({
     body: {
-      ...common,
-      password: form.values.password || null,
+      name,
+      ...fields,
+      password:
+        form.values.driver === "postgres" ? form.values.password || null : null,
     },
   })
 }
@@ -178,8 +229,8 @@ function onSubmit() {
           <DialogDescription>
             {{
               isEdit
-                ? "Update this PostgreSQL connection."
-                : "Connect to a PostgreSQL database."
+                ? "Update this connection."
+                : "Connect to PostgreSQL, SQLite or DuckDB."
             }}
           </DialogDescription>
         </DialogHeader>
@@ -209,94 +260,122 @@ function onSubmit() {
               class="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] dark:bg-input/30"
             >
               <option value="postgres">PostgreSQL</option>
+              <option value="sqlite">SQLite</option>
+              <option value="duckdb">DuckDB</option>
             </select>
           </div>
 
-          <div class="grid gap-4 sm:grid-cols-[1fr_120px]">
-            <div class="grid gap-2">
-              <Label for="connection-host">
-                Host <span class="text-destructive">*</span>
-              </Label>
-              <Input
-                id="connection-host"
-                v-model="form.values.host"
-                placeholder="localhost"
-                :aria-invalid="!!form.errors.host"
-                @blur="form.validateField('host')"
-              />
-              <p v-if="form.errors.host" class="text-sm text-destructive">
-                {{ form.errors.host }}
-              </p>
+          <template v-if="form.values.driver === 'postgres'">
+            <div class="grid gap-4 sm:grid-cols-[1fr_120px]">
+              <div class="grid gap-2">
+                <Label for="connection-host">
+                  Host <span class="text-destructive">*</span>
+                </Label>
+                <Input
+                  id="connection-host"
+                  v-model="form.values.host"
+                  placeholder="localhost"
+                  :aria-invalid="!!form.errors.host"
+                  @blur="form.validateField('host')"
+                />
+                <p v-if="form.errors.host" class="text-sm text-destructive">
+                  {{ form.errors.host }}
+                </p>
+              </div>
+              <div class="grid gap-2">
+                <Label for="connection-port">
+                  Port <span class="text-destructive">*</span>
+                </Label>
+                <Input
+                  id="connection-port"
+                  v-model="form.values.port"
+                  type="number"
+                  placeholder="5432"
+                  :aria-invalid="!!form.errors.port"
+                  @blur="form.validateField('port')"
+                />
+                <p v-if="form.errors.port" class="text-sm text-destructive">
+                  {{ form.errors.port }}
+                </p>
+              </div>
             </div>
-            <div class="grid gap-2">
-              <Label for="connection-port">
-                Port <span class="text-destructive">*</span>
-              </Label>
-              <Input
-                id="connection-port"
-                v-model="form.values.port"
-                type="number"
-                placeholder="5432"
-                :aria-invalid="!!form.errors.port"
-                @blur="form.validateField('port')"
-              />
-              <p v-if="form.errors.port" class="text-sm text-destructive">
-                {{ form.errors.port }}
-              </p>
-            </div>
-          </div>
 
-          <div class="grid gap-4 sm:grid-cols-2">
-            <div class="grid gap-2">
-              <Label for="connection-database">
-                Database <span class="text-destructive">*</span>
-              </Label>
-              <Input
-                id="connection-database"
-                v-model="form.values.database"
-                placeholder="app"
-                :aria-invalid="!!form.errors.database"
-                @blur="form.validateField('database')"
-              />
-              <p v-if="form.errors.database" class="text-sm text-destructive">
-                {{ form.errors.database }}
-              </p>
+            <div class="grid gap-4 sm:grid-cols-2">
+              <div class="grid gap-2">
+                <Label for="connection-database">
+                  Database <span class="text-destructive">*</span>
+                </Label>
+                <Input
+                  id="connection-database"
+                  v-model="form.values.database"
+                  placeholder="app"
+                  :aria-invalid="!!form.errors.database"
+                  @blur="form.validateField('database')"
+                />
+                <p v-if="form.errors.database" class="text-sm text-destructive">
+                  {{ form.errors.database }}
+                </p>
+              </div>
+              <div class="grid gap-2">
+                <Label for="connection-username">
+                  Username <span class="text-destructive">*</span>
+                </Label>
+                <Input
+                  id="connection-username"
+                  v-model="form.values.username"
+                  placeholder="postgres"
+                  :aria-invalid="!!form.errors.username"
+                  @blur="form.validateField('username')"
+                />
+                <p v-if="form.errors.username" class="text-sm text-destructive">
+                  {{ form.errors.username }}
+                </p>
+              </div>
             </div>
-            <div class="grid gap-2">
-              <Label for="connection-username">
-                Username <span class="text-destructive">*</span>
-              </Label>
-              <Input
-                id="connection-username"
-                v-model="form.values.username"
-                placeholder="postgres"
-                :aria-invalid="!!form.errors.username"
-                @blur="form.validateField('username')"
-              />
-              <p v-if="form.errors.username" class="text-sm text-destructive">
-                {{ form.errors.username }}
-              </p>
-            </div>
-          </div>
 
-          <div class="grid gap-4 sm:grid-cols-2">
-            <div class="grid gap-2">
-              <Label for="connection-password">Password</Label>
-              <Input
-                id="connection-password"
-                v-model="form.values.password"
-                type="password"
-                :placeholder="isEdit ? 'Leave blank to keep existing' : ''"
-              />
+            <div class="grid gap-4 sm:grid-cols-2">
+              <div class="grid gap-2">
+                <Label for="connection-password">Password</Label>
+                <Input
+                  id="connection-password"
+                  v-model="form.values.password"
+                  type="password"
+                  :placeholder="isEdit ? 'Leave blank to keep existing' : ''"
+                />
+              </div>
+              <div class="grid gap-2">
+                <Label for="connection-sslmode">SSL mode</Label>
+                <Input
+                  id="connection-sslmode"
+                  v-model="form.values.sslmode"
+                  placeholder="prefer (optional)"
+                />
+              </div>
             </div>
-            <div class="grid gap-2">
-              <Label for="connection-sslmode">SSL mode</Label>
-              <Input
-                id="connection-sslmode"
-                v-model="form.values.sslmode"
-                placeholder="prefer (optional)"
-              />
-            </div>
+          </template>
+
+          <div v-else class="grid gap-2">
+            <Label for="connection-path">
+              Database file <span class="text-destructive">*</span>
+            </Label>
+            <Input
+              id="connection-path"
+              v-model="form.values.path"
+              :placeholder="
+                form.values.driver === 'sqlite'
+                  ? 'data/app.sqlite'
+                  : 'data/analytics.duckdb'
+              "
+              :aria-invalid="!!form.errors.path"
+              @blur="form.validateField('path')"
+            />
+            <p v-if="form.errors.path" class="text-sm text-destructive">
+              {{ form.errors.path }}
+            </p>
+            <p class="text-xs text-muted-foreground">
+              File path on the Evil Connectors server. Test connection or Write
+              mode can create a new {{ form.values.driver }} database file.
+            </p>
           </div>
 
           <Alert
