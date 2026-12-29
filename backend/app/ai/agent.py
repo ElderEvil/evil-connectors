@@ -28,14 +28,15 @@ ai_agent = Agent(
 )
 
 
-@ai_agent.tool
+# Both tools may load ORM attributes through the same request session.
+@ai_agent.tool(sequential=True)
 def list_my_items(ctx: RunContext[AgentDeps]) -> list[str]:
     """List the titles of items owned by the authenticated user."""
     statement = select(Item).where(Item.owner_id == ctx.deps.user.id)
     return [item.title for item in ctx.deps.session.exec(statement).all()]
 
 
-@ai_agent.tool
+@ai_agent.tool(sequential=True)
 def my_account(ctx: RunContext[AgentDeps]) -> dict[str, str | bool]:
     """Return a profile summary for the authenticated user."""
     user = ctx.deps.user
