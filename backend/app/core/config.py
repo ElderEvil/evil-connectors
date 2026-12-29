@@ -1,4 +1,5 @@
 import warnings
+from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import (
@@ -29,6 +30,7 @@ class Settings(BaseSettings):
     PROJECT_NAME: str
     SENTRY_DSN: HttpUrl | None = None
     DATABASE_URL: PostgresDsn
+    CONNECTOR_FILE_ROOT: Path = Path("connector-data")
 
     # Optional Pydantic AI assistant. Disabled by default; requires the `ai`
     # optional dependency. Provider API keys (e.g. OPENAI_API_KEY) are read from

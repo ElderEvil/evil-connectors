@@ -5,7 +5,7 @@ Evil Connectors is a self-hosted SQL workspace for **PostgreSQL, SQLite and Duck
 The console starts in **Read-only** mode. Switch to **Read / Write** to edit data or change a schema. After a successful write, the workspace refreshes the catalog and table data.
 
 > [!IMPORTANT]
-> Run Evil Connectors in a trusted environment. File connections can use any path the backend process can access. The checked-in `.env` contains public development defaults. Override the secrets and passwords before deployment.
+> Run Evil Connectors in a trusted environment. Use dedicated source accounts with minimal privileges and restrict which PostgreSQL hosts the backend can reach. The checked-in `.env` contains public development defaults. Override the secrets and passwords before deployment.
 
 ## Quick start
 
@@ -33,10 +33,10 @@ Open **Connections → New connection** and choose a driver.
 | Driver | Connection details |
 | --- | --- |
 | PostgreSQL | Host, port (default `5432`), database, username and password if required. |
-| SQLite | A file path on the backend host, such as `/tmp/evil-demo.sqlite`. |
-| DuckDB | A file path on the backend host, such as `/tmp/evil-demo.duckdb`. |
+| SQLite | A filename such as `evil-demo.sqlite`. |
+| DuckDB | A filename such as `evil-demo.duckdb`. |
 
-Choose **Test connection**, then **Create connection**. For file databases, testing can create the file if the parent directory exists and is writable. Use a mounted volume in containers. Deleting a saved connection leaves the file intact.
+Choose **Test connection**, then **Create connection**. Testing can create a file in the owner’s database folder. [See storage and upgrade instructions](./docs/access.md#file-storage) for existing files and container mounts. Deleting a saved connection leaves the file intact.
 
 Open the connection and run this in the **SQL console** to check the connection. This query works on all three drivers.
 
@@ -45,6 +45,10 @@ SELECT 'Hello from Evil Connectors' AS message;
 ```
 
 The console accepts one statement at a time. **Read / Write** commits successful changes immediately. The 500-row display limit only affects what you see. A statement can change more rows than it returns.
+
+## Sharing and API keys
+
+Open **Manage access** in a connection to share it with another account or issue an expiring API key for a coding assistant. Both default to read-only. Enabling writes allows data and schema changes. See [access levels and an API example](./docs/access.md).
 
 ## Development
 

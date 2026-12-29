@@ -4,9 +4,10 @@ from typing import Any
 from uuid import UUID
 
 from evillab_kit import Pagination
-from sqlmodel import Session, col, func, select
+from sqlmodel import Session, col, func, or_, select
 
 from app.modules.connectors.models import Connector
+from app.modules.permissions.models import ConnectorGrant
 
 
 @dataclass
@@ -34,7 +35,12 @@ class ConnectorRepository:
     ) -> tuple[Sequence[Connector], int]:
         filters: list[Any] = [col(Connector.is_deleted).is_(False)]
         if owner_id is not None:
-            filters.append(Connector.owner_id == owner_id)
+            shared = select(ConnectorGrant.connector_id).where(
+                ConnectorGrant.user_id == owner_id
+            )
+            filters.append(
+                or_(Connector.owner_id == owner_id, col(Connector.id).in_(shared))
+            )
         count = self.session.exec(
             select(func.count()).select_from(Connector).where(*filters)
         ).one()
@@ -49,3 +55,6 @@ class ConnectorRepository:
 
     def save(self, connector: Connector) -> None:
         self.session.add(connector)
+
+    def grant(self, connector_id: UUID, user_id: UUID) -> ConnectorGrant | None:
+        return self.session.get(ConnectorGrant, (connector_id, user_id))

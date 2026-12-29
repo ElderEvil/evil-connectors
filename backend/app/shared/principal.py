@@ -6,3 +6,5 @@ from uuid import UUID
 class Principal:
     user_id: UUID
     is_superuser: bool = False
+    key_connector_id: UUID | None = None
+    key_can_write: bool = False
