@@ -8,7 +8,7 @@ from datetime import time as dt_time
 from decimal import Decimal
 from typing import Any
 
-from app.adapters.base import AdapterError
+from app.modules.connectors.adapters.base import AdapterError
 
 _READ_ONLY_KEYWORDS = frozenset(
     {"select", "with", "table", "values", "show", "explain"}

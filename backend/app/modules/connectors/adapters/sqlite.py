@@ -7,15 +7,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from app.adapters.base import AdapterError, ConnectionConfig
-from app.adapters.sql import (
+from app.modules.connectors.adapters.base import AdapterError, ConnectionConfig
+from app.modules.connectors.adapters.sql import (
     error_message,
     first_keyword,
     json_value,
     validate_read_only_sql,
     validate_single_statement,
 )
-from app.models import (
+from app.modules.connectors.schemas import (
     CatalogColumn,
     CatalogTable,
     ConnectionTestResult,
