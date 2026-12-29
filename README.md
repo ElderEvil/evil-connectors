@@ -1,0 +1,152 @@
+# FastAPI + Vue Starter
+
+A production-ready starter built on
+[fastapi/full-stack-fastapi-template](https://github.com/fastapi/full-stack-fastapi-template),
+with the frontend rewritten in **Vue 3** and an **optional Pydantic AI** integration.
+
+Backend, Docker Compose, Traefik, CI and deployment docs are identical to upstream,
+so upstream backend and infra fixes can be merged in without conflict. The Vue
+frontend is a maintained port, not a generated one.
+
+## Stack
+
+- ⚡ **FastAPI** backend: SQLModel, Pydantic, PostgreSQL, JWT auth, email password
+  recovery, Alembic migrations, pytest.
+- 🚀 **Vue 3** frontend (this fork): Vite, TypeScript, Vue Router, TanStack Query
+  for Vue, Tailwind CSS v4, hand-written shadcn-vue style primitives, lucide icons,
+  vue-sonner toasts, zod validation, generated OpenAPI client (`@hey-api/openapi-ts`).
+  Built into `backend/app/frontend` and served by FastAPI on the same domain.
+- 🧪 **Playwright** end-to-end tests (the upstream suite, passing against the Vue UI).
+- 🤖 **Pydantic AI** (optional): a chat agent with typed output, a streaming SSE
+  endpoint, two dependency-aware tools, and tests that run offline with
+  `TestModel`/`FunctionModel`. Off by default.
+- 🐋 Docker Compose with Traefik, Mailpit and PostgreSQL; GitHub Actions CI/CD.
+- ✉️ [React Email](https://react.email) for email templates
+  ([backend/README.md](./backend/README.md)).
+
+## Use it
+
+Click **Use this template** on GitHub, or:
+
+```bash
+git clone <your-repo-url> my-project && cd my-project
+```
+
+## Quick start (local)
+
+```bash
+docker compose up -d db mailpit          # Postgres + Mailpit
+
+cd backend
+uv sync
+uv run bash scripts/prestart.sh          # migrate + create first superuser
+uv run fastapi dev                       # API on :8000
+
+# in another terminal, from the repo root
+bun install
+bun run dev                              # Vite on :5173
+```
+
+Open <http://localhost:8000/docs> for the API and <http://localhost:8000> once the
+frontend is built (`cd frontend && bun run build`). Full details:
+[development.md](./development.md), [deployment.md](./deployment.md),
+[deployment-docker-compose.md](./deployment-docker-compose.md).
+
+## Optional Pydantic AI assistant
+
+The AI code is a self-contained module that the base install never imports:
+
+```bash
+cd backend
+uv sync --extra ai                       # installs pydantic-ai>=2.84,<3
+```
+
+Enable it in `.env`:
+
+```dotenv
+AI_ENABLED=true
+AI_MODEL=openai:gpt-6.1-sol              # any pydantic-ai model string
+```
+
+Provider credentials come from the provider's own environment variable (for example
+`OPENAI_API_KEY`) — not from `Settings`, not from committed `.env`.
+
+With `AI_ENABLED=true` two routes appear under `/api/v1/ai`:
+
+- `POST /ai/chat` — `{"message": "..."}` → typed `AIAnswer {answer, used_tool}`.
+- `POST /ai/chat/stream` — same body, SSE `text/event-stream` of text deltas.
+
+The agent (`backend/app/ai/agent.py`) receives the DB session and current user as
+`AgentDeps` via `RunContext` and ships two tools — `list_my_items`, `my_account` —
+that read the authenticated user's data. Tests live in `backend/tests/ai/` and run
+with no database, network or API keys:
+
+```bash
+cd backend
+env -u PYTHONPATH uv run --extra ai pytest tests/ai -q
+```
+
+Useful starting points: `backend/app/ai/deps.py`, `backend/app/ai/agent.py`,
+`backend/app/api/routes/ai.py`. To add a tool, decorate a function on the agent
+with `@ai_agent.tool` and take `ctx: RunContext[AgentDeps]`.
+
+## Agent skills
+
+`.agents/skills/` (mirrored in `.claude/skills/`) contains:
+
+- `pydantic-ai-backend` — this repo's conventions for the AI module.
+- Pydantic AI's own bundled skills (`building-pydantic-ai-agents`,
+  `advising-pydantic-ai-repos`, migration skills, …) vendored as real files.
+- `fastapi`, `sqlmodel`, `typer`, `library-skills` — framework skills from the
+  same install.
+
+Refresh the vendored skills after upgrading dependencies with
+`uvx library-skills --all --claude --yes` (then re-copy any symlinks as real
+files before committing). [AGENTS.md](./AGENTS.md) holds the repo commands and
+layout for coding agents.
+
+## Keeping in sync with upstream
+
+```bash
+git remote add upstream https://github.com/fastapi/full-stack-fastapi-template.git
+git fetch upstream
+git merge upstream/master                # resolve conflicts in frontend/ by keeping ours
+```
+
+Rules of thumb:
+
+- **Backend, compose, CI, docs**: take upstream changes as-is.
+- **Frontend**: keep this port. If upstream changes a frontend behavior you want,
+  port the change by hand. `git checkout --ours frontend/` on conflict is the
+  starting point, then port what matters.
+
+## Tests
+
+```bash
+# Backend (needs Postgres; `docker compose up -d db` first, or point DATABASE_URL at one)
+cd backend && uv run pytest -q
+
+# Frontend typecheck, lint and production build
+cd frontend && bun run build && bun run lint
+
+# End-to-end (needs the stack running; defaults to localhost:5173)
+cd frontend && bunx playwright test --project=chromium
+```
+
+## Frontend notes
+
+- Pages: login, signup, recover password, reset password, dashboard, items CRUD,
+  settings (profile / password / delete account), admin users, 404.
+- The generated API client in `frontend/src/client/` is framework-neutral and kept
+  as upstream generates it: `cd frontend && bun run generate-client`.
+- Theme: dark by default, light/system switchable, persisted in
+  `localStorage['vite-ui-theme']`.
+- Sign-in stores the JWT in `localStorage['access_token']` (same contract as
+  upstream, which the e2e setup relies on). Harden to httpOnly cookies if your
+  threat model needs it.
+
+## Credits and license
+
+Built on [fastapi/full-stack-fastapi-template](https://github.com/fastapi/full-stack-fastapi-template)
+(MIT). See [LICENSE](./LICENSE) and [release-notes.md](./release-notes.md) for
+upstream history.
