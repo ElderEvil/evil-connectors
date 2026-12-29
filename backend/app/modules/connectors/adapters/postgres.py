@@ -1,22 +1,26 @@
-"""DuckDB source adapter (file-backed)."""
+"""PostgreSQL source adapter.
+
+Read operations use read-only connections (`default_transaction_read_only=on`)
+with a bounded `statement_timeout`. Write/DDL operations are explicit and only
+allowed through `execute_statement`, always limited to a single statement.
+"""
 
 import time
-from contextlib import closing
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
-import duckdb
+import psycopg
+from psycopg import sql
 
-from app.adapters.base import AdapterError, ConnectionConfig
-from app.adapters.sql import (
+from app.modules.connectors.adapters.base import AdapterError, ConnectionConfig
+from app.modules.connectors.adapters.sql import (
     error_message,
     first_keyword,
     json_value,
     validate_read_only_sql,
     validate_single_statement,
 )
-from app.models import (
+from app.modules.connectors.schemas import (
     CatalogColumn,
     CatalogTable,
     ConnectionTestResult,
@@ -25,43 +29,56 @@ from app.models import (
     TableRowsResult,
 )
 
-
-def _quote_identifier(name: str) -> str:
-    return '"' + name.replace('"', '""') + '"'
+_CONNECT_TIMEOUT = 5
+_STATEMENT_TIMEOUT_MS = 15_000
 
 
 @dataclass(frozen=True)
-class DuckDBAdapter:
-    """DuckDB adapter backed by the duckdb Python package."""
+class PostgresAdapter:
+    """PostgreSQL adapter backed by psycopg."""
 
     config: ConnectionConfig
 
-    def _path(self) -> str:
-        raw = (self.config.path or "").strip()
-        if not raw:
-            raise AdapterError("DuckDB database file path is required")
-        if raw == ":memory:":
-            raise AdapterError("In-memory DuckDB databases are not supported")
-        return str(Path(raw).expanduser())
-
-    def _connect(self, *, read_only: bool = False) -> duckdb.DuckDBPyConnection:
-        path = self._path()
-        if read_only and not Path(path).is_file():
-            raise AdapterError(f"DuckDB database file not found: {path}")
-        return duckdb.connect(database=path, read_only=read_only)
+    def _connect(
+        self, *, read_only: bool = True
+    ) -> psycopg.Connection[tuple[Any, ...]]:
+        host = self.config.host
+        database = self.config.database
+        username = self.config.username
+        if not host or not database or not username:
+            raise AdapterError(
+                "PostgreSQL connection requires host, database and username"
+            )
+        options = f"-c statement_timeout={_STATEMENT_TIMEOUT_MS}"
+        if read_only:
+            options = f"-c default_transaction_read_only=on {options}"
+        kwargs: dict[str, Any] = {
+            "host": host,
+            "port": self.config.port or 5432,
+            "dbname": database,
+            "user": username,
+            "connect_timeout": _CONNECT_TIMEOUT,
+            "application_name": "evil-connectors",
+            "options": options,
+        }
+        if self.config.password is not None:
+            kwargs["password"] = self.config.password
+        if self.config.sslmode:
+            kwargs["sslmode"] = self.config.sslmode
+        return psycopg.connect(**kwargs)
 
     def test_connection(self) -> ConnectionTestResult:
         start = time.perf_counter()
         try:
-            with closing(self._connect()) as conn:
+            with self._connect() as conn:
                 row = conn.execute("SELECT version()").fetchone()
             latency_ms = round((time.perf_counter() - start) * 1000, 2)
-            version = str(row[0]) if row else "unknown"
+            version = str(row[0]) if row else None
             return ConnectionTestResult(
                 ok=True,
                 message="Connection successful",
                 latency_ms=latency_ms,
-                server_version=f"DuckDB {version}",
+                server_version=version,
             )
         except Exception as exc:
             latency_ms = round((time.perf_counter() - start) * 1000, 2)
@@ -73,24 +90,23 @@ class DuckDBAdapter:
 
     def _read_all(
         self,
-        query: str,
-        params: list[Any] | tuple[Any, ...] | None = None,
+        query: sql.Composed | str,
+        params: tuple[Any, ...] | None = None,
     ) -> list[tuple[Any, ...]]:
         try:
-            with closing(self._connect(read_only=True)) as conn:
-                cursor = conn.execute(query, params or [])
+            with self._connect() as conn:
+                cursor = conn.execute(query, params)
                 return list(cursor.fetchall())
-        except duckdb.Error as exc:
+        except psycopg.Error as exc:
             raise AdapterError(error_message(exc)) from exc
 
     def list_schemas(self) -> list[str]:
         rows = self._read_all(
             """
-            SELECT DISTINCT schema_name
+            SELECT schema_name
             FROM information_schema.schemata
             WHERE schema_name NOT LIKE 'pg\\_%%'
               AND schema_name <> 'information_schema'
-              AND schema_name <> 'temp'
             ORDER BY schema_name
             """
         )
@@ -101,18 +117,18 @@ class DuckDBAdapter:
             """
             SELECT table_schema, table_name, table_type
             FROM information_schema.tables
-            WHERE table_schema = ?
+            WHERE table_schema = %s
             ORDER BY table_name
             """,
-            [schema],
+            (schema,),
         )
         tables: list[CatalogTable] = []
         for schema_name, table_name, table_type in rows:
             kind = (
                 "view"
-                if str(table_type) == "VIEW"
+                if table_type == "VIEW"
                 else "table"
-                if str(table_type) == "BASE TABLE"
+                if table_type == "BASE TABLE"
                 else str(table_type).lower()
             )
             tables.append(
@@ -138,17 +154,17 @@ class DuckDBAdapter:
                     FROM information_schema.table_constraints tc
                     JOIN information_schema.key_column_usage kcu
                       ON tc.constraint_name = kcu.constraint_name
-                     AND tc.table_schema = kcu.table_schema
+                     AND tc.constraint_schema = kcu.constraint_schema
                     WHERE tc.table_schema = c.table_schema
                       AND tc.table_name = c.table_name
                       AND tc.constraint_type = 'PRIMARY KEY'
                       AND kcu.column_name = c.column_name
                 ) AS is_primary_key
             FROM information_schema.columns c
-            WHERE c.table_schema = ? AND c.table_name = ?
+            WHERE c.table_schema = %s AND c.table_name = %s
             ORDER BY c.ordinal_position
             """,
-            [schema, table],
+            (schema, table),
         )
         return [
             CatalogColumn(
@@ -177,20 +193,28 @@ class DuckDBAdapter:
         limit: int,
         offset: int,
     ) -> TableRowsResult:
-        statement = (
-            f"SELECT * FROM {_quote_identifier(schema)}.{_quote_identifier(table)} "
-            "LIMIT ? OFFSET ?"
+        statement = sql.SQL("SELECT * FROM {}.{} LIMIT %s OFFSET %s").format(
+            sql.Identifier(schema),
+            sql.Identifier(table),
         )
         start = time.perf_counter()
         try:
-            with closing(self._connect(read_only=True)) as conn:
-                cursor = conn.execute(statement, [limit + 1, offset])
-                columns = [desc[0] for desc in cursor.description or []]
-                rows = [
-                    [json_value(value) for value in row]
-                    for row in cursor.fetchmany(limit + 1)
-                ]
-        except duckdb.Error as exc:
+            with self._connect() as conn:
+                cursor = conn.execute(statement, (limit + 1, offset))
+                rows = (
+                    [
+                        [json_value(value) for value in row]
+                        for row in cursor.fetchmany(limit + 1)
+                    ]
+                    if cursor.description
+                    else []
+                )
+                columns = (
+                    [col.name for col in cursor.description]
+                    if cursor.description
+                    else []
+                )
+        except psycopg.Error as exc:
             raise AdapterError(error_message(exc)) from exc
         duration_ms = round((time.perf_counter() - start) * 1000, 2)
         truncated = len(rows) > limit
@@ -210,14 +234,18 @@ class DuckDBAdapter:
         statement = validate_read_only_sql(sql_text)
         start = time.perf_counter()
         try:
-            with closing(self._connect(read_only=True)) as conn:
+            with self._connect() as conn:
                 cursor = conn.execute(statement)
-                columns = [desc[0] for desc in cursor.description or []]
-                rows = [
-                    [json_value(value) for value in row]
-                    for row in cursor.fetchmany(max_rows + 1)
-                ]
-        except duckdb.Error as exc:
+                if cursor.description:
+                    columns = [col.name for col in cursor.description]
+                    rows = [
+                        [json_value(value) for value in row]
+                        for row in cursor.fetchmany(max_rows + 1)
+                    ]
+                else:
+                    columns = []
+                    rows = []
+        except psycopg.Error as exc:
             raise AdapterError(error_message(exc)) from exc
         duration_ms = round((time.perf_counter() - start) * 1000, 2)
         truncated = len(rows) > max_rows
@@ -237,10 +265,10 @@ class DuckDBAdapter:
         statement = validate_single_statement(sql_text)
         start = time.perf_counter()
         try:
-            with closing(self._connect()) as conn:
+            with self._connect(read_only=False) as conn:
                 cursor = conn.execute(statement)
                 if cursor.description:
-                    columns = [desc[0] for desc in cursor.description]
+                    columns = [col.name for col in cursor.description]
                     rows = [
                         [json_value(value) for value in row]
                         for row in cursor.fetchmany(max_rows + 1)
@@ -253,7 +281,7 @@ class DuckDBAdapter:
                     if cursor.rowcount is not None and cursor.rowcount >= 0
                     else None
                 )
-        except duckdb.Error as exc:
+        except psycopg.Error as exc:
             raise AdapterError(error_message(exc)) from exc
         duration_ms = round((time.perf_counter() - start) * 1000, 2)
         truncated = len(rows) > max_rows

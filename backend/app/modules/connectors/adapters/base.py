@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Protocol
 
-from app.models import (
+from app.modules.connectors.schemas import (
     CatalogColumn,
     CatalogTable,
     ConnectionTestResult,

@@ -1,11 +1,18 @@
 """Source adapter registry."""
 
-from app.adapters.base import AdapterError, ConnectionConfig, SourceAdapter
-from app.adapters.duckdb import DuckDBAdapter
-from app.adapters.postgres import PostgresAdapter
-from app.adapters.sql import validate_read_only_sql, validate_single_statement
-from app.adapters.sqlite import SQLiteAdapter
-from app.models import ConnectorDriver
+from app.modules.connectors.adapters.base import (
+    AdapterError,
+    ConnectionConfig,
+    SourceAdapter,
+)
+from app.modules.connectors.adapters.duckdb import DuckDBAdapter
+from app.modules.connectors.adapters.postgres import PostgresAdapter
+from app.modules.connectors.adapters.sql import (
+    validate_read_only_sql,
+    validate_single_statement,
+)
+from app.modules.connectors.adapters.sqlite import SQLiteAdapter
+from app.modules.connectors.models import ConnectorDriver
 
 ADAPTERS: dict[ConnectorDriver, type[SourceAdapter]] = {
     ConnectorDriver.POSTGRES: PostgresAdapter,

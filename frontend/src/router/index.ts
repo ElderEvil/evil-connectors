@@ -44,13 +44,15 @@ const router = createRouter({
         {
           path: "connections",
           name: "connections",
-          component: () => import("@/pages/ConnectionsPage.vue"),
+          component: () =>
+            import("@/features/connections/pages/ConnectionsPage.vue"),
           meta: { title: "Connections - Evil Connectors" },
         },
         {
           path: "connections/:id",
           name: "connection",
-          component: () => import("@/pages/ConnectionWorkspacePage.vue"),
+          component: () =>
+            import("@/features/workspace/pages/ConnectionWorkspacePage.vue"),
           meta: { title: "Connection - Evil Connectors" },
         },
         {

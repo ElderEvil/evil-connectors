@@ -1,6 +1,6 @@
 # Evil Connectors architecture
 
-**Decision** — Adopt a modular monolith with lightweight domain-driven design and a service layer. Slice 2.5 will introduce these boundaries incrementally. The paths below describe the target layout.
+**Decision** — Adopt a modular monolith with lightweight domain-driven design and a service layer. Slice 2.5 applies these boundaries to connectors and SQL execution. Other features can migrate incrementally.
 
 ## Why this fits
 
@@ -41,11 +41,11 @@ Group feature pages, components, composables and TanStack Query definitions unde
 
 Use TanStack Query for server state and Vue composables for feature-local state. Invalidate affected catalog and row queries after successful writes. Keep authorization in the backend even when the UI hides unavailable actions.
 
-## Slice 2.5 migration and verification
+## Slice 2.5 implementation and verification
 
-- Extract connector persistence and use cases from `app/api/routes/connectors.py`. Separate entities and schemas currently in `app/models.py`. Keep table registration visible to Alembic.
-- Introduce the principal and execution service using existing ownership rules. Route both SQL endpoints through it. Keep optional AI imports gated.
-- Move connector adapters and Vue features incrementally. Update imports, tests and the current paths in `AGENTS.md` with each move.
-- Preserve the database schema, OpenAPI contracts, URLs and UI behavior. Add service tests for denied access before adapter invocation, execution mode and row limits. Run the backend suite, frontend checks, build and connector Playwright tests.
+- `app/modules/connectors/routes.py` constructs a `Principal` from the authenticated user and binds it to a `ConnectorService`. Its repository handles SQLModel queries. The import in `app/models.py` registers the connector table for Alembic.
+- `app/modules/execution/service.py` exposes separate query and statement methods. Their typed requests distinguish read-only and write mode. The service resolves an authorized adapter through the bound connector service and validates SQL before dispatch.
+- `frontend/src/features/connections/` owns the list and dialogs. `frontend/src/features/workspace/` owns the console, result grid and catalog queries.
+- Check service behavior with `uv run pytest tests/services -q` from `backend/`. Run backend regression tests, frontend checks, the build and connector Playwright tests before merging. Preserve API contracts, schema and UI behavior during moves.
 
 Expanded permissions, API keys and filesystem restrictions belong to Slice 3. Execution history and auditing, AI chat and pipelines follow in later slices.
