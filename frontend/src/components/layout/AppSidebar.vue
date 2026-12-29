@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Briefcase, Home, Palette, Users } from "lucide-vue-next"
+import { Briefcase, Database, Home, Palette, Users } from "lucide-vue-next"
 import { computed } from "vue"
 import { RouterLink, useRoute } from "vue-router"
 
@@ -12,6 +12,7 @@ const { user } = useAuth()
 const items = computed(() => {
   const base = [
     { icon: Home, title: "Dashboard", path: "/" },
+    { icon: Database, title: "Connections", path: "/connections" },
     { icon: Briefcase, title: "Items", path: "/items" },
     { icon: Palette, title: "Styleguide", path: "/styleguide" },
   ]
@@ -20,6 +21,11 @@ const items = computed(() => {
   }
   return base
 })
+
+function isActive(path: string): boolean {
+  if (route.path === path) return true
+  return path !== "/" && route.path.startsWith(`${path}/`)
+}
 </script>
 
 <template>
@@ -32,10 +38,10 @@ const items = computed(() => {
         v-for="item in items"
         :key="item.title"
         :to="item.path"
-        :data-active="route.path === item.path"
+        :data-active="isActive(item.path)"
         :class="[
           'flex h-8 items-center gap-2 rounded-lg px-2 text-sm outline-none transition-colors',
-          route.path === item.path
+          isActive(item.path)
             ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
             : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
         ]"

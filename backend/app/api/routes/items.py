@@ -25,7 +25,10 @@ def read_items(
         count_statement = select(func.count()).select_from(Item)
         count = session.exec(count_statement).one()
         statement = (
-            select(Item).order_by(col(Item.created_at).desc()).offset(pagination.skip).limit(pagination.limit)
+            select(Item)
+            .order_by(col(Item.created_at).desc())
+            .offset(pagination.skip)
+            .limit(pagination.limit)
         )
         items = session.exec(statement).all()
     else:

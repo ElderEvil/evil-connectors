@@ -18,6 +18,8 @@ The backend is synced from upstream `fastapi/full-stack-fastapi-template`. The f
 - Backend uses `evillab-kit` primitives: `BaseUUIDModel` (UUIDv7), `TimeStampMixin` (aware UTC `created_at` / `updated_at` via `UTCDateTime`), `Pagination` as a query model, `MessageResponse`, `RequestIdMiddleware` (exposes `X-Request-ID`).
 - Frontend theme is **Catppuccin Mocha** (default dark; Catppuccin Latte is the light counterpart). Palette and semantic tokens live in `frontend/src/index.css`; `/styleguide` renders the palette and UI primitives.
 - UI primitives live in `frontend/src/components/ui` and consume only semantic tokens (`bg-background`, `text-foreground`, `bg-primary`, `border-border`, `text-mauve`, …).
+- Connector source adapters live in `backend/app/adapters/` (`SourceAdapter` protocol + registry; PostgreSQL in `postgres.py`). Credentials are Fernet-encrypted via `app/core/crypto.py` and never exposed in public models. Source SQL is read-only: single statement validation, `default_transaction_read_only=on`, 15s statement timeout, bounded rows.
+- Connector UI lives in `frontend/src/pages/ConnectionsPage.vue`, `frontend/src/pages/ConnectionWorkspacePage.vue` and `frontend/src/components/connections/`. Regenerate the typed client with `bash scripts/generate-client.sh` after backend API changes.
 
 ## Backend
 

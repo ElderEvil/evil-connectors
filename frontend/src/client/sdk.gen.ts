@@ -2,7 +2,7 @@
 
 import { type Client, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { itemsCreateItemData, itemsCreateItemErrors, itemsCreateItemResponses, itemsDeleteItemData, itemsDeleteItemErrors, itemsDeleteItemResponses, itemsReadItemData, itemsReadItemErrors, itemsReadItemResponses, itemsReadItemsData, itemsReadItemsErrors, itemsReadItemsResponses, itemsUpdateItemData, itemsUpdateItemErrors, itemsUpdateItemResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { connectorsCreateConnectorData, connectorsCreateConnectorErrors, connectorsCreateConnectorResponses, connectorsDeleteConnectorData, connectorsDeleteConnectorErrors, connectorsDeleteConnectorResponses, connectorsExecuteConnectorQueryData, connectorsExecuteConnectorQueryErrors, connectorsExecuteConnectorQueryResponses, connectorsReadCatalogColumnsData, connectorsReadCatalogColumnsErrors, connectorsReadCatalogColumnsResponses, connectorsReadCatalogSchemasData, connectorsReadCatalogSchemasErrors, connectorsReadCatalogSchemasResponses, connectorsReadCatalogTablesData, connectorsReadCatalogTablesErrors, connectorsReadCatalogTablesResponses, connectorsReadConnectorData, connectorsReadConnectorErrors, connectorsReadConnectorResponses, connectorsReadConnectorsData, connectorsReadConnectorsErrors, connectorsReadConnectorsResponses, connectorsReadTableRowsData, connectorsReadTableRowsErrors, connectorsReadTableRowsResponses, connectorsTestConnectorConnectionData, connectorsTestConnectorConnectionErrors, connectorsTestConnectorConnectionResponses, connectorsTestSavedConnectorData, connectorsTestSavedConnectorErrors, connectorsTestSavedConnectorResponses, connectorsUpdateConnectorData, connectorsUpdateConnectorErrors, connectorsUpdateConnectorResponses, itemsCreateItemData, itemsCreateItemErrors, itemsCreateItemResponses, itemsDeleteItemData, itemsDeleteItemErrors, itemsDeleteItemResponses, itemsReadItemData, itemsReadItemErrors, itemsReadItemResponses, itemsReadItemsData, itemsReadItemsErrors, itemsReadItemsResponses, itemsUpdateItemData, itemsUpdateItemErrors, itemsUpdateItemResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -355,6 +355,168 @@ export class ItemsService {
             responseType: 'json',
             security: [{ scheme: 'bearer', type: 'http' }],
             url: '/api/v1/items/{id}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class ConnectorsService {
+    /**
+     * Read Connectors
+     */
+    public static readConnectors<ThrowOnError extends boolean = true>(options?: Options<connectorsReadConnectorsData, ThrowOnError>) {
+        return (options?.client ?? client).get<connectorsReadConnectorsResponses, connectorsReadConnectorsErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connectors/',
+            ...options
+        });
+    }
+    
+    /**
+     * Create Connector
+     */
+    public static createConnector<ThrowOnError extends boolean = true>(options: Options<connectorsCreateConnectorData, ThrowOnError>) {
+        return (options.client ?? client).post<connectorsCreateConnectorResponses, connectorsCreateConnectorErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connectors/',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Test Connector Connection
+     */
+    public static testConnectorConnection<ThrowOnError extends boolean = true>(options: Options<connectorsTestConnectorConnectionData, ThrowOnError>) {
+        return (options.client ?? client).post<connectorsTestConnectorConnectionResponses, connectorsTestConnectorConnectionErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connectors/test',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete Connector
+     */
+    public static deleteConnector<ThrowOnError extends boolean = true>(options: Options<connectorsDeleteConnectorData, ThrowOnError>) {
+        return (options.client ?? client).delete<connectorsDeleteConnectorResponses, connectorsDeleteConnectorErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connectors/{connector_id}',
+            ...options
+        });
+    }
+    
+    /**
+     * Read Connector
+     */
+    public static readConnector<ThrowOnError extends boolean = true>(options: Options<connectorsReadConnectorData, ThrowOnError>) {
+        return (options.client ?? client).get<connectorsReadConnectorResponses, connectorsReadConnectorErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connectors/{connector_id}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update Connector
+     */
+    public static updateConnector<ThrowOnError extends boolean = true>(options: Options<connectorsUpdateConnectorData, ThrowOnError>) {
+        return (options.client ?? client).put<connectorsUpdateConnectorResponses, connectorsUpdateConnectorErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connectors/{connector_id}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Test Saved Connector
+     */
+    public static testSavedConnector<ThrowOnError extends boolean = true>(options: Options<connectorsTestSavedConnectorData, ThrowOnError>) {
+        return (options.client ?? client).post<connectorsTestSavedConnectorResponses, connectorsTestSavedConnectorErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connectors/{connector_id}/test',
+            ...options
+        });
+    }
+    
+    /**
+     * Read Catalog Schemas
+     */
+    public static readCatalogSchemas<ThrowOnError extends boolean = true>(options: Options<connectorsReadCatalogSchemasData, ThrowOnError>) {
+        return (options.client ?? client).get<connectorsReadCatalogSchemasResponses, connectorsReadCatalogSchemasErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connectors/{connector_id}/catalog/schemas',
+            ...options
+        });
+    }
+    
+    /**
+     * Read Catalog Tables
+     */
+    public static readCatalogTables<ThrowOnError extends boolean = true>(options: Options<connectorsReadCatalogTablesData, ThrowOnError>) {
+        return (options.client ?? client).get<connectorsReadCatalogTablesResponses, connectorsReadCatalogTablesErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connectors/{connector_id}/catalog/tables',
+            ...options
+        });
+    }
+    
+    /**
+     * Read Catalog Columns
+     */
+    public static readCatalogColumns<ThrowOnError extends boolean = true>(options: Options<connectorsReadCatalogColumnsData, ThrowOnError>) {
+        return (options.client ?? client).get<connectorsReadCatalogColumnsResponses, connectorsReadCatalogColumnsErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connectors/{connector_id}/catalog/tables/{schema}/{table}/columns',
+            ...options
+        });
+    }
+    
+    /**
+     * Read Table Rows
+     */
+    public static readTableRows<ThrowOnError extends boolean = true>(options: Options<connectorsReadTableRowsData, ThrowOnError>) {
+        return (options.client ?? client).get<connectorsReadTableRowsResponses, connectorsReadTableRowsErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connectors/{connector_id}/catalog/tables/{schema}/{table}/rows',
+            ...options
+        });
+    }
+    
+    /**
+     * Execute Connector Query
+     */
+    public static executeConnectorQuery<ThrowOnError extends boolean = true>(options: Options<connectorsExecuteConnectorQueryData, ThrowOnError>) {
+        return (options.client ?? client).post<connectorsExecuteConnectorQueryResponses, connectorsExecuteConnectorQueryErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connectors/{connector_id}/query',
             ...options,
             headers: {
                 'Content-Type': 'application/json',

@@ -42,6 +42,18 @@ const router = createRouter({
           meta: { title: "Dashboard - Evil Connectors" },
         },
         {
+          path: "connections",
+          name: "connections",
+          component: () => import("@/pages/ConnectionsPage.vue"),
+          meta: { title: "Connections - Evil Connectors" },
+        },
+        {
+          path: "connections/:id",
+          name: "connection",
+          component: () => import("@/pages/ConnectionWorkspacePage.vue"),
+          meta: { title: "Connection - Evil Connectors" },
+        },
+        {
           path: "items",
           name: "items",
           component: () => import("@/pages/ItemsPage.vue"),

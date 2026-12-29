@@ -1,0 +1,565 @@
+<script setup lang="ts">
+import { useQuery } from "@tanstack/vue-query"
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  Loader2,
+  Pencil,
+  Play,
+  Table2,
+  Trash2,
+} from "lucide-vue-next"
+import { computed, ref, watch } from "vue"
+import { RouterLink, useRoute, useRouter } from "vue-router"
+
+import {
+  type CatalogTable,
+  ConnectorsService,
+  type QueryResult,
+} from "@/client"
+import DeleteConnectionDialog from "@/components/connections/DeleteConnectionDialog.vue"
+import ConnectionFormDialog from "@/components/connections/ConnectionFormDialog.vue"
+import ResultGrid from "@/components/connections/ResultGrid.vue"
+import Alert from "@/components/ui/Alert.vue"
+import Badge from "@/components/ui/Badge.vue"
+import Button from "@/components/ui/Button.vue"
+import Input from "@/components/ui/Input.vue"
+import Label from "@/components/ui/Label.vue"
+import Skeleton from "@/components/ui/Skeleton.vue"
+import Tabs from "@/components/ui/Tabs.vue"
+import TabsContent from "@/components/ui/TabsContent.vue"
+import TabsList from "@/components/ui/TabsList.vue"
+import TabsTrigger from "@/components/ui/TabsTrigger.vue"
+import Textarea from "@/components/ui/Textarea.vue"
+import useCustomToast from "@/composables/useCustomToast"
+import { extractErrorMessage, handleError } from "@/utils"
+
+const route = useRoute()
+const router = useRouter()
+const connectorId = route.params.id as string
+const { showSuccessToast, showErrorToast } = useCustomToast()
+
+const formOpen = ref(false)
+const deleteOpen = ref(false)
+const testing = ref(false)
+
+const selectedSchema = ref("public")
+const selectedTable = ref<{ schema: string; table: CatalogTable } | null>(null)
+const tableSearch = ref("")
+const offset = ref(0)
+const limit = 100
+const activeTab = ref("data")
+
+const sql = ref("")
+const queryResult = ref<QueryResult | null>(null)
+const queryError = ref<string | null>(null)
+const queryRunning = ref(false)
+
+const connectorQuery = useQuery({
+  queryKey: ["connector", connectorId],
+  queryFn: async () =>
+    (
+      await ConnectorsService.readConnector({
+        path: { connector_id: connectorId },
+      })
+    ).data,
+})
+const connector = computed(() => connectorQuery.data.value ?? null)
+
+const schemasQuery = useQuery({
+  queryKey: ["catalog-schemas", connectorId],
+  queryFn: async () =>
+    (
+      await ConnectorsService.readCatalogSchemas({
+        path: { connector_id: connectorId },
+      })
+    ).data,
+})
+const schemas = computed(() => schemasQuery.data.value?.schemas ?? [])
+
+const tablesQuery = useQuery({
+  queryKey: computed(() => [
+    "catalog-tables",
+    connectorId,
+    selectedSchema.value,
+  ]),
+  queryFn: async () =>
+    (
+      await ConnectorsService.readCatalogTables({
+        path: { connector_id: connectorId },
+        query: { schema: selectedSchema.value },
+      })
+    ).data,
+  enabled: computed(() => Boolean(schemas.value.length)),
+})
+const tables = computed(() => tablesQuery.data.value?.tables ?? [])
+const tablesPending = computed(() => tablesQuery.isPending.value)
+const tablesError = computed(() => tablesQuery.isError.value)
+
+const filteredTables = computed(() => {
+  const term = tableSearch.value.trim().toLowerCase()
+  if (!term) return tables.value
+  return tables.value.filter((table) => table.name.toLowerCase().includes(term))
+})
+
+const columnsQuery = useQuery({
+  queryKey: computed(() => [
+    "catalog-columns",
+    connectorId,
+    selectedTable.value?.schema,
+    selectedTable.value?.table.name,
+  ]),
+  queryFn: async () => {
+    const selected = selectedTable.value
+    if (!selected) throw new Error("No table selected")
+    return (
+      await ConnectorsService.readCatalogColumns({
+        path: {
+          connector_id: connectorId,
+          schema: selected.schema,
+          table: selected.table.name,
+        },
+      })
+    ).data
+  },
+  enabled: computed(() => Boolean(selectedTable.value)),
+})
+const columnsData = computed(() => columnsQuery.data.value ?? null)
+
+const rowsQuery = useQuery({
+  queryKey: computed(() => [
+    "table-rows",
+    connectorId,
+    selectedTable.value?.schema,
+    selectedTable.value?.table.name,
+    offset.value,
+    limit,
+  ]),
+  queryFn: async () => {
+    const selected = selectedTable.value
+    if (!selected) throw new Error("No table selected")
+    return (
+      await ConnectorsService.readTableRows({
+        path: {
+          connector_id: connectorId,
+          schema: selected.schema,
+          table: selected.table.name,
+        },
+        query: { limit, offset: offset.value },
+      })
+    ).data
+  },
+  enabled: computed(
+    () => Boolean(selectedTable.value) && activeTab.value === "data",
+  ),
+})
+const rowsData = computed(() => rowsQuery.data.value ?? null)
+const rowsPending = computed(() => rowsQuery.isPending.value)
+const rowsError = computed(() => rowsQuery.isError.value)
+
+watch(schemas, (list) => {
+  if (list.length > 0 && !list.includes(selectedSchema.value)) {
+    selectedSchema.value = list[0] ?? "public"
+  }
+})
+
+watch(selectedSchema, () => {
+  selectedTable.value = null
+  tableSearch.value = ""
+  offset.value = 0
+})
+
+function selectTable(table: CatalogTable) {
+  selectedTable.value = { schema: selectedSchema.value, table }
+  offset.value = 0
+  activeTab.value = "data"
+}
+
+function previousPage() {
+  offset.value = Math.max(0, offset.value - limit)
+}
+
+function nextPage() {
+  if (rowsData.value?.truncated) {
+    offset.value += limit
+  }
+}
+
+async function testConnection() {
+  if (testing.value) return
+  testing.value = true
+  try {
+    const response = await ConnectorsService.testSavedConnector({
+      path: { connector_id: connectorId },
+    })
+    if (response.data.ok) {
+      showSuccessToast(
+        response.data.latency_ms != null
+          ? `Connected in ${response.data.latency_ms} ms`
+          : "Connection successful",
+      )
+    } else {
+      showErrorToast(response.data.message)
+    }
+  } catch (err) {
+    handleError(showErrorToast, err)
+  } finally {
+    testing.value = false
+  }
+}
+
+async function runQuery() {
+  if (queryRunning.value || !sql.value.trim()) return
+  queryRunning.value = true
+  queryError.value = null
+  try {
+    const response = await ConnectorsService.executeConnectorQuery({
+      path: { connector_id: connectorId },
+      body: { sql: sql.value, max_rows: 500 },
+    })
+    queryResult.value = response.data
+  } catch (err) {
+    queryResult.value = null
+    queryError.value = extractErrorMessage(err)
+  } finally {
+    queryRunning.value = false
+  }
+}
+
+function onSqlKeydown(event: KeyboardEvent) {
+  if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+    event.preventDefault()
+    void runQuery()
+  }
+}
+
+function onDeleted() {
+  void router.push("/connections")
+}
+</script>
+
+<template>
+  <div class="flex flex-col gap-6">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div class="flex min-w-0 flex-col gap-1">
+        <RouterLink
+          to="/connections"
+          class="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <ArrowLeft class="size-4" />
+          Connections
+        </RouterLink>
+        <div class="flex items-center gap-3">
+          <h1 class="truncate text-2xl font-bold tracking-tight">
+            {{ connector?.name ?? "Connection" }}
+          </h1>
+          <Badge v-if="connector" variant="secondary" class="font-mono">
+            {{ connector.driver }}
+          </Badge>
+        </div>
+        <p
+          v-if="connector"
+          class="truncate font-mono text-sm text-muted-foreground"
+        >
+          {{ connector.username }}@{{ connector.host }}:{{ connector.port }}/{{
+            connector.database
+          }}
+        </p>
+      </div>
+      <div v-if="connector" class="flex items-center gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="testing"
+          @click="testConnection"
+        >
+          <Loader2 v-if="testing" class="size-4 animate-spin" />
+          Test
+        </Button>
+        <Button variant="outline" size="sm" @click="formOpen = true">
+          <Pencil class="size-4" />
+          Edit
+        </Button>
+        <Button variant="outline" size="sm" @click="deleteOpen = true">
+          <Trash2 class="size-4" />
+          Delete
+        </Button>
+      </div>
+    </div>
+
+    <Alert v-if="connectorQuery.isError.value" variant="destructive">
+      Failed to load this connection.
+    </Alert>
+
+    <div
+      v-else-if="connectorQuery.isPending.value"
+      class="grid gap-6 lg:grid-cols-[260px_1fr]"
+    >
+      <Skeleton class="h-96 rounded-xl" />
+      <Skeleton class="h-96 rounded-xl" />
+    </div>
+
+    <div
+      v-else-if="connector"
+      class="grid items-start gap-6 lg:grid-cols-[260px_1fr]"
+    >
+      <aside class="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-semibold">Catalog</h2>
+          <Badge v-if="tables.length" variant="outline">
+            {{ tables.length }}
+          </Badge>
+        </div>
+
+        <div class="grid gap-1.5">
+          <Label for="catalog-schema" class="text-xs text-muted-foreground">
+            Schema
+          </Label>
+          <select
+            id="catalog-schema"
+            v-model="selectedSchema"
+            class="h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] dark:bg-input/30"
+          >
+            <option v-for="schema in schemas" :key="schema" :value="schema">
+              {{ schema }}
+            </option>
+          </select>
+        </div>
+
+        <Input
+          v-model="tableSearch"
+          placeholder="Filter tables…"
+          class="h-8 text-xs"
+          aria-label="Filter tables"
+        />
+
+        <div class="flex max-h-[55vh] min-h-40 flex-col gap-0.5 overflow-auto">
+          <p
+            v-if="schemasQuery.isPending.value"
+            class="p-2 text-xs text-muted-foreground"
+          >
+            Loading schemas…
+          </p>
+          <Alert v-else-if="schemasQuery.isError.value" variant="destructive">
+            Failed to load schemas.
+          </Alert>
+          <p
+            v-else-if="tablesPending"
+            class="p-2 text-xs text-muted-foreground"
+          >
+            Loading tables…
+          </p>
+          <Alert v-else-if="tablesError" variant="destructive">
+            Failed to load tables.
+          </Alert>
+          <p
+            v-else-if="filteredTables.length === 0"
+            class="p-2 text-xs text-muted-foreground"
+          >
+            No tables found.
+          </p>
+          <button
+            v-for="table in filteredTables"
+            :key="table.name"
+            type="button"
+            :class="[
+              'flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm outline-none transition-colors',
+              selectedTable?.table.name === table.name &&
+              selectedTable?.schema === selectedSchema
+                ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
+                : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+            ]"
+            @click="selectTable(table)"
+          >
+            <component
+              :is="table.kind === 'view' ? Eye : Table2"
+              class="size-4 shrink-0 text-muted-foreground"
+            />
+            <span class="truncate">{{ table.name }}</span>
+          </button>
+        </div>
+      </aside>
+
+      <section class="min-w-0">
+        <Tabs v-model="activeTab">
+          <TabsList>
+            <TabsTrigger value="data">Data</TabsTrigger>
+            <TabsTrigger value="sql">SQL console</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="data">
+            <div
+              v-if="!selectedTable"
+              class="flex flex-col items-center justify-center rounded-xl border border-dashed py-20 text-center"
+            >
+              <div class="mb-4 rounded-full bg-muted p-4">
+                <Table2 class="size-8 text-muted-foreground" />
+              </div>
+              <h3 class="text-lg font-semibold">Select a table</h3>
+              <p class="mt-1 text-sm text-muted-foreground">
+                Pick a table or view from the catalog to browse its rows.
+              </p>
+            </div>
+
+            <div v-else class="flex flex-col gap-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex min-w-0 items-center gap-2">
+                  <Table2 class="size-4 shrink-0 text-mauve" />
+                  <span class="truncate font-mono text-sm font-medium">
+                    {{ selectedTable.schema }}.{{ selectedTable.table.name }}
+                  </span>
+                </div>
+                <span v-if="rowsData" class="text-xs text-muted-foreground">
+                  {{ rowsData.row_count }} rows · {{ rowsData.duration_ms }} ms
+                </span>
+              </div>
+
+              <details
+                v-if="columnsData && columnsData.columns.length"
+                class="rounded-lg border bg-card px-3 py-2 text-sm"
+              >
+                <summary
+                  class="cursor-pointer text-xs font-medium text-muted-foreground"
+                >
+                  {{ columnsData.columns.length }} columns
+                </summary>
+                <div class="mt-2 flex flex-wrap gap-1.5">
+                  <div
+                    v-for="column in columnsData.columns"
+                    :key="column.name"
+                    class="flex items-center gap-1.5 rounded-md border bg-background px-2 py-1 font-mono text-xs"
+                  >
+                    <span class="font-semibold">{{ column.name }}</span>
+                    <span class="text-muted-foreground">
+                      {{ column.data_type }}
+                    </span>
+                    <Badge
+                      v-if="column.is_primary_key"
+                      variant="outline"
+                      class="px-1 py-0 text-[10px] text-yellow"
+                    >
+                      PK
+                    </Badge>
+                  </div>
+                </div>
+              </details>
+
+              <Alert v-if="rowsError" variant="destructive">
+                Failed to load rows for this table.
+              </Alert>
+
+              <div v-else-if="rowsPending" class="grid gap-2">
+                <Skeleton class="h-10 rounded-lg" />
+                <Skeleton class="h-64 rounded-lg" />
+              </div>
+
+              <template v-else-if="rowsData">
+                <ResultGrid
+                  :columns="rowsData.columns"
+                  :rows="rowsData.rows"
+                  empty-message="This table is empty."
+                />
+
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <p class="text-xs text-muted-foreground">
+                    Showing
+                    {{ rowsData.row_count === 0 ? 0 : offset + 1 }}–{{
+                      offset + rowsData.row_count
+                    }}
+                    rows
+                  </p>
+                  <div class="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      :disabled="offset === 0 || rowsPending"
+                      @click="previousPage"
+                    >
+                      <ChevronLeft class="size-4" />
+                      Previous
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      :disabled="!rowsData.truncated || rowsPending"
+                      @click="nextPage"
+                    >
+                      Next
+                      <ChevronRight class="size-4" />
+                    </Button>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="sql">
+            <div class="flex flex-col gap-4">
+              <div class="grid gap-2">
+                <Label for="sql-editor">SQL</Label>
+                <Textarea
+                  id="sql-editor"
+                  v-model="sql"
+                  :rows="7"
+                  placeholder="SELECT * FROM public.your_table LIMIT 100"
+                  class="font-mono text-xs"
+                  @keydown="onSqlKeydown"
+                />
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <p class="text-xs text-muted-foreground">
+                    Single statement · read-only · 15s timeout · up to 500 rows.
+                    Ctrl/⌘ + Enter to run.
+                  </p>
+                  <Button
+                    :disabled="queryRunning || !sql.trim()"
+                    @click="runQuery"
+                  >
+                    <Loader2 v-if="queryRunning" class="size-4 animate-spin" />
+                    <Play v-else class="size-4" />
+                    Run query
+                  </Button>
+                </div>
+              </div>
+
+              <Alert
+                v-if="queryError"
+                variant="destructive"
+                class="break-words"
+              >
+                {{ queryError }}
+              </Alert>
+
+              <div v-if="queryResult" class="flex flex-col gap-2">
+                <div
+                  class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"
+                >
+                  <span>{{ queryResult.row_count }} rows</span>
+                  <span>{{ queryResult.duration_ms }} ms</span>
+                  <span v-if="queryResult.truncated" class="text-peach">
+                    Truncated at 500 rows
+                  </span>
+                </div>
+                <ResultGrid
+                  :columns="queryResult.columns"
+                  :rows="queryResult.rows"
+                  empty-message="Query returned no rows."
+                />
+              </div>
+            </div>
+          </TabsContent>
+        </Tabs>
+      </section>
+    </div>
+
+    <ConnectionFormDialog v-model:open="formOpen" :connector="connector" />
+    <DeleteConnectionDialog
+      v-if="connector"
+      v-model:open="deleteOpen"
+      :connector-id="connector.id"
+      :name="connector.name"
+      @deleted="onDeleted"
+    />
+  </div>
+</template>
