@@ -265,13 +265,13 @@ async function download() {
       </button>
     </aside>
     <section v-if="bucket" class="min-w-0 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="space-y-2 lg:pt-[13px]">
         <nav
           aria-label="Storage path"
-          class="flex flex-wrap items-center gap-1 text-sm"
+          class="flex min-h-8 flex-wrap items-center gap-1 text-sm"
         >
           <button
-            class="font-semibold text-mauve hover:underline"
+            class="break-all font-semibold text-mauve hover:underline"
             @click="navigate('')"
           >
             {{ bucket }}
@@ -286,25 +286,37 @@ async function download() {
             </button>
           </template>
         </nav>
-        <Button v-if="connector.can_write" size="sm" @click="start('Upload')"
-          ><Upload class="size-4" />Upload</Button
+        <form
+          class="flex flex-col gap-2 sm:flex-row"
+          @submit.prevent="applySearch"
         >
+          <Input
+            v-model="search"
+            aria-label="Search by prefix"
+            placeholder="Search by prefix in this folder"
+          />
+          <div class="flex gap-2">
+            <Button
+              v-if="filter"
+              type="button"
+              variant="ghost"
+              @click="navigate(folder)"
+              >Clear</Button
+            >
+            <Button class="flex-1" type="submit" variant="secondary"
+              >Search</Button
+            >
+            <Button
+              v-if="connector.can_write"
+              class="flex-1"
+              type="button"
+              @click="start('Upload')"
+            >
+              <Upload class="size-4" />Upload
+            </Button>
+          </div>
+        </form>
       </div>
-      <form class="flex gap-2" @submit.prevent="applySearch">
-        <Input
-          v-model="search"
-          aria-label="Search by prefix"
-          placeholder="Search by prefix in this folder"
-        />
-        <Button type="submit" variant="secondary">Search</Button>
-        <Button
-          v-if="filter"
-          type="button"
-          variant="ghost"
-          @click="navigate(folder)"
-          >Clear</Button
-        >
-      </form>
       <Alert v-if="listing.error.value" variant="destructive">{{
         extractErrorMessage(listing.error.value)
       }}</Alert>
