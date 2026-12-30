@@ -10,6 +10,7 @@ from app.modules.connectors.adapters.base import (
     SQLAdapter,
 )
 from app.modules.connectors.adapters.duckdb import DuckDBAdapter
+from app.modules.connectors.adapters.mysql import MySQLAdapter
 from app.modules.connectors.adapters.postgres import PostgresAdapter
 from app.modules.connectors.adapters.s3 import S3Adapter
 from app.modules.connectors.adapters.sql import (
@@ -20,6 +21,8 @@ from app.modules.connectors.adapters.sqlite import SQLiteAdapter
 from app.modules.connectors.models import ConnectorDriver
 
 ADAPTERS: dict[ConnectorDriver, Callable[[ConnectionConfig], SourceAdapter]] = {
+    ConnectorDriver.MYSQL: MySQLAdapter,
+    ConnectorDriver.MARIADB: MySQLAdapter,
     ConnectorDriver.S3: S3Adapter,
     ConnectorDriver.POSTGRES: PostgresAdapter,
     ConnectorDriver.SQLITE: SQLiteAdapter,

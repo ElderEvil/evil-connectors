@@ -42,6 +42,8 @@ const names = computed(
 )
 const pins = computed(() => connections.value.filter((c) => c.pinned))
 const drivers = {
+  mysql: "MySQL",
+  mariadb: "MariaDB",
   postgres: "PostgreSQL",
   s3: "S3",
   sqlite: "SQLite",
@@ -217,7 +219,8 @@ function workspace(id: string, tab?: string, saved?: string) {
         <div>
           <h2 class="font-semibold">Connect your first data source</h2>
           <p class="mt-1 text-sm text-muted-foreground">
-            Choose PostgreSQL, SQLite, DuckDB or S3-compatible storage.
+            Choose PostgreSQL, MySQL, MariaDB, SQLite, DuckDB or S3-compatible
+            storage.
           </p>
         </div>
         <Button class="sm:ml-auto" variant="secondary" @click="create = true"

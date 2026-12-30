@@ -1,6 +1,6 @@
 # Evil Connectors
 
-Evil Connectors is a self-hosted workspace for **PostgreSQL, SQLite, DuckDB and S3-compatible storage**. Browse schemas, inspect columns and primary keys, page through table rows, and run SQL in your browser. Explore RustFS buckets and preview CSV, JSON and Parquet files.
+Evil Connectors is a self-hosted workspace for **PostgreSQL, MySQL, MariaDB, SQLite, DuckDB and S3-compatible storage**. Browse schemas, inspect columns and primary keys, page through table rows, and run SQL in your browser. Explore RustFS buckets and preview CSV, JSON and Parquet files.
 
 The console starts in **Read-only** mode. Switch to **Read / Write** to edit data or change a schema. After a successful write, the workspace refreshes the catalog and table data.
 
@@ -51,6 +51,7 @@ Open **Connections → New connection** and choose a driver.
 
 | Driver | Connection details |
 | --- | --- |
+| MySQL / MariaDB | Host, port (default `3306`), database, username and password. Choose `verify-full` for verified TLS. |
 | PostgreSQL | Host, port (default `5432`), database, username and password if required. |
 | SQLite | A filename such as `evil-demo.sqlite`. |
 | DuckDB | A filename such as `evil-demo.duckdb`. |

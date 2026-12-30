@@ -293,7 +293,7 @@ export type ConnectorCreate = {
  *
  * Supported source drivers.
  */
-export type ConnectorDriver = 'postgres' | 'sqlite' | 'duckdb' | 's3';
+export type ConnectorDriver = 'mysql' | 'mariadb' | 'postgres' | 'sqlite' | 'duckdb' | 's3';
 
 /**
  * ConnectorPublic
