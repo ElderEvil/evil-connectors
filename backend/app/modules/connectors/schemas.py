@@ -26,6 +26,7 @@ class ConnectorUpdate(SQLModel):
 
 
 class ConnectorPublic(ConnectorBase):
+    assistant_enabled: bool = False
     can_write: bool
     can_manage: bool
     id: uuid.UUID

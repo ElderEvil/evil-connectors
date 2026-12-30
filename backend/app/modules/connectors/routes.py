@@ -5,6 +5,11 @@ from evillab_kit import MessageResponse, Pagination
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.deps import SessionDep, TokenDep, get_current_user
+from app.modules.connectors.assistant import (
+    SchemaAnswer,
+    SchemaQuestion,
+    prepare_prompt,
+)
 from app.modules.connectors.repository import ConnectorRepository
 from app.modules.connectors.schemas import (
     CatalogColumnsPublic,
@@ -190,3 +195,17 @@ def execute_connector_statement(
     return execution.execute_connector_statement(
         connector_id=connector_id, execute_in=execute_in
     )
+
+
+@router.post("/{connector_id}/assistant")
+def ask_connector_schema(
+    connector_id: uuid.UUID, request: SchemaQuestion, connectors: Connectors
+) -> SchemaAnswer:
+    """Explain one table or suggest a draft. Never execute generated SQL."""
+    prompt = prepare_prompt(connectors, connector_id, request)
+    from app.ai.schema import AssistantUnavailable, ask_schema
+
+    try:
+        return ask_schema(prompt)
+    except AssistantUnavailable as exc:
+        raise HTTPException(503, "The schema assistant is unavailable") from exc

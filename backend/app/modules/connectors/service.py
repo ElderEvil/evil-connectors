@@ -4,6 +4,7 @@ from typing import Any
 
 from evillab_kit import MessageResponse, Pagination
 
+from app.core.config import settings
 from app.core.crypto import decrypt_secret, encrypt_secret
 from app.modules.connectors.adapters import (
     AdapterError,
@@ -136,6 +137,8 @@ class ConnectorService:
             connector,
             update={
                 "has_password": bool(connector.password_encrypted),
+                "assistant_enabled": settings.AI_ENABLED
+                and self.principal.key_connector_id is None,
                 "can_write": rights.write,
                 "can_manage": rights.manage,
             },

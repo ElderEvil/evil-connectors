@@ -121,7 +121,7 @@ export function useCatalog(connectorId: string) {
   function selectTable(table: CatalogTable) {
     selectedTable.value = { schema: selectedSchema.value, table }
     offset.value = 0
-    activeTab.value = "data"
+    if (activeTab.value !== "assistant") activeTab.value = "data"
   }
 
   function previousPage() {

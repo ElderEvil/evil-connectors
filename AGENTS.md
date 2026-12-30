@@ -56,6 +56,9 @@ uv run --extra ai ty check app
 
 ### Optional Pydantic AI integration
 
+- The workspace assistant accepts signed-in users only. Keep its prompt allowlist in `app/modules/connectors/assistant.py` and its tool-free agent in `app/ai/schema.py`. Never send rows, column defaults, connection details or earlier messages. SQL drafts require review in the read-only console.
+
+
 - The extra stays optional (`[project.optional-dependencies] ai = ["pydantic-ai>=2.84,<3"]`); base installs must import and collect tests without it.
 - Enable with `AI_ENABLED=true` in root `.env`; the router and `app.ai` import are gated on `settings.AI_ENABLED` (default `false`).
 - `AI_MODEL` defaults to `openai:gpt-6.1-sol`; override it in `.env` with any Pydantic AI model string.
