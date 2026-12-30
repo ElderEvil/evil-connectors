@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { expect, test } from "@playwright/test"
 
-test("Storage viewers can browse prefixes without SQL or write controls", async ({
+test("Storage viewers can browse prefixes and run read-only SQL", async ({
   page,
 }) => {
   const id = "00000000-0000-4000-8000-000000000005"
@@ -21,6 +21,21 @@ test("Storage viewers can browse prefixes without SQL or write controls", async 
           can_manage: false,
         },
       })
+    if (path === "/query") {
+      expect(route.request().postDataJSON()).toEqual({
+        sql: "SELECT count(*) FROM read_json('s3://reports/monthly/*.json')",
+        max_rows: 500,
+      })
+      return route.fulfill({
+        json: {
+          columns: ["count"],
+          rows: [[42]],
+          duration_ms: 3,
+          row_count: 1,
+          truncated: false,
+        },
+      })
+    }
     if (path === "/storage/buckets") return route.fulfill({ json: ["reports"] })
     if (path === "/storage/objects") {
       const next = url.searchParams.get("token")
@@ -39,7 +54,17 @@ test("Storage viewers can browse prefixes without SQL or write controls", async 
   await page.goto(`/connections/${id}`)
   await expect(page.getByRole("button", { name: "monthly/" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Upload" })).toHaveCount(0)
-  await expect(page.getByRole("tab", { name: "SQL console" })).toHaveCount(0)
+  await page.getByRole("tab", { name: "SQL console" }).click()
+  await expect(page.getByRole("button", { name: "Read / Write" })).toHaveCount(
+    0,
+  )
+  await expect(page.getByRole("button", { name: "Run query" })).toBeDisabled()
+  await page
+    .locator("#sql-editor")
+    .fill("SELECT count(*) FROM read_json('s3://reports/monthly/*.json')")
+  await page.getByRole("button", { name: "Run query" }).click()
+  await expect(page.getByRole("cell", { name: "42" })).toBeVisible()
+  await page.getByRole("tab", { name: "Objects" }).click()
   await page.getByRole("button", { name: "Next" }).click()
   await expect(page.getByRole("button", { name: "archive/" })).toBeVisible()
   await page.getByRole("button", { name: "Previous" }).click()
@@ -89,6 +114,14 @@ test("RustFS round trip with a real local bucket", async ({ page }) => {
   await button(name + "/").click()
   await page.getByRole("button", { name: /notes.csv/ }).click()
   await expect(page.getByRole("cell", { name: "hello" })).toBeVisible()
+  await button("Open in SQL").click()
+  await expect(page.locator("#sql-editor")).toHaveValue(
+    `SELECT *\nFROM read_csv('s3://${bucket}/${name}/notes.csv')\nLIMIT 100;`,
+  )
+  await expect(button("Read / Write")).toHaveCount(0)
+  await button("Run query").click()
+  await expect(page.getByRole("cell", { name: "hello" })).toBeVisible()
+  await page.getByRole("tab", { name: "Objects" }).click()
   await button("Rename").click()
   await dialog.getByLabel("Object key").fill(name + "/moved.csv")
   await dialog.getByRole("button", { name: "Rename" }).click()

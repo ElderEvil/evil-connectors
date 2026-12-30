@@ -37,11 +37,12 @@ def test_other_owner_denied_before_adapter_creation(write: bool) -> None:
 def test_execution_mode_and_limits() -> None:
     connectors = Mock(spec=ConnectorService)
     adapter = Mock(spec=SQLAdapter)
+    connectors.query_adapter_for.return_value = adapter
     connectors.adapter_for.return_value = adapter
     service = ExecutionService(connectors)
     key = uuid4()
     service.execute_connector_query(key, QueryRequest(sql="SELECT 1;", max_rows=7))
-    connectors.adapter_for.assert_called_once_with(key)
+    connectors.query_adapter_for.assert_called_once_with(key)
     adapter.execute_query.assert_called_once_with("SELECT 1", max_rows=7)
     adapter.execute_statement.assert_not_called()
     service.execute_connector_statement(key, ExecuteRequest(sql="DELETE FROM notes"))
@@ -51,6 +52,7 @@ def test_execution_mode_and_limits() -> None:
 def test_invalid_statements_never_reach_driver() -> None:
     connectors = Mock(spec=ConnectorService)
     adapter = Mock(spec=SQLAdapter)
+    connectors.query_adapter_for.return_value = adapter
     connectors.adapter_for.return_value = adapter
     service = ExecutionService(connectors)
     with pytest.raises(AdapterError):

@@ -166,7 +166,15 @@ def test_storage_permissions_and_objects(
     writer = key(True)
     second = create(client, owner)
     assert client.get(second + "/storage/buckets", headers=writer).status_code == 403
+    query = {"sql": "SELECT * FROM read_csv('s3://reports/2026/data #1.csv')"}
+    assert client.post(second + "/query", headers=read, json=query).status_code == 403
+    s3.get_object.assert_not_called()
+    assert client.post(base + "/execute", headers=writer, json=query).status_code == 422
     for actor in [read, other]:
+        result = client.post(base + "/query", headers=actor, json=query)
+        assert result.status_code == 200, result.text
+        assert result.json()["rows"] == [[1, "hello"]]
+
         assert (
             client.post(
                 url + "/upload", headers=actor, params=QUERY, files={"file": DATA}

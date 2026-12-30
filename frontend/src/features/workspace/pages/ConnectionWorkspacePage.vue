@@ -57,6 +57,7 @@ const connectorQuery = useQuery({
 })
 const connector = computed(() => connectorQuery.data.value ?? null)
 
+const storage = computed(() => connector.value?.driver === "s3")
 const accessOpen = ref(false)
 const formOpen = ref(false)
 const deleteOpen = ref(false)
@@ -148,7 +149,7 @@ async function runQuery() {
   queryRunning.value = true
   queryError.value = null
   try {
-    if (writeMode.value) {
+    if (!storage.value && writeMode.value) {
       const response = await ConnectorsService.executeConnectorStatement({
         path: { connector_id: connectorId },
         body: { sql: sql.value },
@@ -259,16 +260,18 @@ function onDeleted() {
       <Skeleton class="h-96 rounded-xl" />
     </div>
 
-    <StorageBrowser
-      v-else-if="connector?.driver === 's3'"
-      :key="connector.updated_at ?? connector.id"
-      :connector="connector"
-    />
     <div
       v-else-if="connector"
-      class="grid items-start gap-6 lg:grid-cols-[260px_1fr]"
+      :class="
+        storage
+          ? 'min-w-0'
+          : 'grid items-start gap-6 lg:grid-cols-[260px_minmax(0,1fr)]'
+      "
     >
-      <aside class="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4">
+      <aside
+        v-if="!storage"
+        class="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4"
+      >
         <div class="flex items-center justify-between gap-2">
           <h2 class="text-sm font-semibold">Catalog</h2>
           <Badge v-if="tables.length" variant="outline">
@@ -348,7 +351,9 @@ function onDeleted() {
       <section class="min-w-0">
         <Tabs v-model="activeTab">
           <TabsList>
-            <TabsTrigger value="data">Data</TabsTrigger>
+            <TabsTrigger value="data">{{
+              storage ? "Objects" : "Data"
+            }}</TabsTrigger>
             <TabsTrigger value="sql">SQL console</TabsTrigger>
             <TabsTrigger v-if="connector?.assistant_enabled" value="assistant"
               >Assistant</TabsTrigger
@@ -375,7 +380,14 @@ function onDeleted() {
             </p>
           </div>
 
-          <TabsContent value="data">
+          <div v-if="storage" v-show="activeTab === 'data'" role="tabpanel">
+            <StorageBrowser
+              :key="connector.updated_at ?? connector.id"
+              :connector="connector"
+              @open-sql="reviewDraft"
+            />
+          </div>
+          <TabsContent v-else value="data">
             <div
               v-if="!selectedTable"
               class="flex flex-col items-center justify-center rounded-xl border border-dashed py-20 text-center"
@@ -502,7 +514,7 @@ function onDeleted() {
                       Read-only
                     </button>
                     <button
-                      v-if="connector?.can_write"
+                      v-if="!storage && connector?.can_write"
                       type="button"
                       :class="[
                         'rounded-md px-2 py-1 font-medium transition-colors',
@@ -520,11 +532,20 @@ function onDeleted() {
                   Write mode is on — statements are committed to the database.
                   DDL and DML are allowed.
                 </Alert>
+                <p v-if="storage" class="text-xs text-muted-foreground">
+                  DuckDB · Up to 32 files and 32 MiB total per query. Use a
+                  filename pattern like
+                  <code>sales-*.parquet</code> to combine files in one folder.
+                </p>
                 <Textarea
                   id="sql-editor"
                   v-model="sql"
                   :rows="7"
-                  placeholder="SELECT * FROM public.your_table LIMIT 100"
+                  :placeholder="
+                    storage
+                      ? 'Open a CSV, JSON or Parquet file from Objects to start a query'
+                      : 'SELECT * FROM public.your_table LIMIT 100'
+                  "
                   class="font-mono text-xs"
                   @keydown="onSqlKeydown"
                 />
