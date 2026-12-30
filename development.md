@@ -54,6 +54,8 @@ Check the API at [localhost:8000/health](http://localhost:8000/health). The back
 
 ### Start from Zed
 
+Use **Evil Connectors: Start PostgreSQL** in Zed or run `bash scripts/start-db.sh` to start just the database. **Evil Connectors: Start dev servers** waits for PostgreSQL before launching FastAPI and Vue. Both tasks leave the database running. They reuse the standalone `evil-connectors-db` Podman container when present, otherwise they use Docker Compose or Podman Compose. Run the usual migrations on first setup. Start Mailpit separately for email testing.
+
 After installing dependencies and preparing the database, open the repository root in Zed. Open the command palette, run `task: spawn`, and select **Evil Connectors: Start dev servers**. This runs [the development script](./scripts/dev.sh) with Bash 4.3+ and curl. Open [Vue](http://localhost:5173) or the [FastAPI docs](http://localhost:8000/docs).
 
 Press **Ctrl+C** in the task terminal to stop the servers it started. If the API health check on port 8000 already returns `true`, the task reuses that server and leaves it running. The [project tasks](./.zed/tasks.json) also include **Start FastAPI** and **Start Vue** for separate terminals.
