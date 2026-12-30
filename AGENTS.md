@@ -47,7 +47,7 @@ uv run bash scripts/test.sh              # full test suite (requires Postgres)
 env -u PYTHONPATH uv run --extra ai pytest tests/ai -q   # AI tests: no DB, no network, no keys
 uv run --extra ai ruff check app tests
 uv run --extra ai ruff format app tests
-uv run --extra ai mypy app/ai app/api/routes/ai.py
+uv run --extra ai ty check app
 ```
 
 ### Optional Pydantic AI integration
