@@ -16,6 +16,8 @@ git clone https://github.com/ElderEvil/evil-connectors.git
 cd evil-connectors
 ```
 
+New setups use PostgreSQL 19. [Upgrading from PostgreSQL 18?](./deployment-docker-compose.md#upgrading-postgresql-18-to-19) Back up and migrate your database first.
+
 Start PostgreSQL and Mailpit with the command for your runtime.
 
 - **Docker** — `docker compose up -d --wait db mailpit`
