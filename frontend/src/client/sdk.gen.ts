@@ -2,7 +2,7 @@
 
 import { type Client, formDataBodySerializer, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { accessCreateKeyData, accessCreateKeyErrors, accessCreateKeyResponses, accessGrantAccessData, accessGrantAccessErrors, accessGrantAccessResponses, accessListAccessData, accessListAccessErrors, accessListAccessResponses, accessRevokeAccessData, accessRevokeAccessErrors, accessRevokeAccessResponses, accessRevokeKeyData, accessRevokeKeyErrors, accessRevokeKeyResponses, connectorsAskConnectorSchemaData, connectorsAskConnectorSchemaErrors, connectorsAskConnectorSchemaResponses, connectorsCreateConnectorData, connectorsCreateConnectorErrors, connectorsCreateConnectorResponses, connectorsDeleteConnectorData, connectorsDeleteConnectorErrors, connectorsDeleteConnectorResponses, connectorsExecuteConnectorQueryData, connectorsExecuteConnectorQueryErrors, connectorsExecuteConnectorQueryResponses, connectorsExecuteConnectorStatementData, connectorsExecuteConnectorStatementErrors, connectorsExecuteConnectorStatementResponses, connectorsReadCatalogColumnsData, connectorsReadCatalogColumnsErrors, connectorsReadCatalogColumnsResponses, connectorsReadCatalogSchemasData, connectorsReadCatalogSchemasErrors, connectorsReadCatalogSchemasResponses, connectorsReadCatalogTablesData, connectorsReadCatalogTablesErrors, connectorsReadCatalogTablesResponses, connectorsReadConnectorData, connectorsReadConnectorErrors, connectorsReadConnectorResponses, connectorsReadConnectorsData, connectorsReadConnectorsErrors, connectorsReadConnectorsResponses, connectorsReadRelationshipsData, connectorsReadRelationshipsErrors, connectorsReadRelationshipsResponses, connectorsReadTableRowsData, connectorsReadTableRowsErrors, connectorsReadTableRowsResponses, connectorsTestConnectorConnectionData, connectorsTestConnectorConnectionErrors, connectorsTestConnectorConnectionResponses, connectorsTestSavedConnectorData, connectorsTestSavedConnectorErrors, connectorsTestSavedConnectorResponses, connectorsUpdateConnectorData, connectorsUpdateConnectorErrors, connectorsUpdateConnectorResponses, dashboardClearHistoryData, dashboardClearHistoryResponses, dashboardDeleteQueryData, dashboardDeleteQueryErrors, dashboardDeleteQueryResponses, dashboardEditQueryData, dashboardEditQueryErrors, dashboardEditQueryResponses, dashboardLoadQueryData, dashboardLoadQueryErrors, dashboardLoadQueryResponses, dashboardPinConnectionData, dashboardPinConnectionErrors, dashboardPinConnectionResponses, dashboardReadDashboardData, dashboardReadDashboardResponses, dashboardSaveQueryData, dashboardSaveQueryErrors, dashboardSaveQueryResponses, dashboardVisitConnectionData, dashboardVisitConnectionErrors, dashboardVisitConnectionResponses, itemsCreateItemData, itemsCreateItemErrors, itemsCreateItemResponses, itemsDeleteItemData, itemsDeleteItemErrors, itemsDeleteItemResponses, itemsReadItemData, itemsReadItemErrors, itemsReadItemResponses, itemsReadItemsData, itemsReadItemsErrors, itemsReadItemsResponses, itemsUpdateItemData, itemsUpdateItemErrors, itemsUpdateItemResponses, joinsRunJoinData, joinsRunJoinErrors, joinsRunJoinResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, pipelinesCreatePipelineData, pipelinesCreatePipelineErrors, pipelinesCreatePipelineResponses, pipelinesDeletePipelineData, pipelinesDeletePipelineErrors, pipelinesDeletePipelineResponses, pipelinesListPipelinesData, pipelinesListPipelinesResponses, pipelinesPipelineHistoryData, pipelinesPipelineHistoryErrors, pipelinesPipelineHistoryResponses, pipelinesPipelineOverviewData, pipelinesPipelineOverviewResponses, pipelinesReviewPipelineData, pipelinesReviewPipelineErrors, pipelinesReviewPipelineResponses, pipelinesRunPipelineData, pipelinesRunPipelineErrors, pipelinesRunPipelineResponses, pipelinesSchedulePipelineData, pipelinesSchedulePipelineErrors, pipelinesSchedulePipelineResponses, pipelinesUpdatePipelineData, pipelinesUpdatePipelineErrors, pipelinesUpdatePipelineResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, redisPreviewKeyData, redisPreviewKeyErrors, redisPreviewKeyResponses, redisScanKeysData, redisScanKeysErrors, redisScanKeysResponses, redisSetExpiryData, redisSetExpiryErrors, redisSetExpiryResponses, storageDeleteObjectData, storageDeleteObjectErrors, storageDeleteObjectResponses, storageDownloadObjectData, storageDownloadObjectErrors, storageDownloadObjectResponses, storageListBucketsData, storageListBucketsErrors, storageListBucketsResponses, storageListObjectsData, storageListObjectsErrors, storageListObjectsResponses, storageObjectMetadataData, storageObjectMetadataErrors, storageObjectMetadataResponses, storagePreviewData, storagePreviewErrors, storagePreviewResponses, storageRenameObjectData, storageRenameObjectErrors, storageRenameObjectResponses, storageUploadObjectData, storageUploadObjectErrors, storageUploadObjectResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { accessCreateKeyData, accessCreateKeyErrors, accessCreateKeyResponses, accessGrantAccessData, accessGrantAccessErrors, accessGrantAccessResponses, accessListAccessData, accessListAccessErrors, accessListAccessResponses, accessRevokeAccessData, accessRevokeAccessErrors, accessRevokeAccessResponses, accessRevokeKeyData, accessRevokeKeyErrors, accessRevokeKeyResponses, connectorsAskConnectorSchemaData, connectorsAskConnectorSchemaErrors, connectorsAskConnectorSchemaResponses, connectorsCreateConnectorData, connectorsCreateConnectorErrors, connectorsCreateConnectorResponses, connectorsDeleteConnectorData, connectorsDeleteConnectorErrors, connectorsDeleteConnectorResponses, connectorsExecuteConnectorQueryData, connectorsExecuteConnectorQueryErrors, connectorsExecuteConnectorQueryResponses, connectorsExecuteConnectorStatementData, connectorsExecuteConnectorStatementErrors, connectorsExecuteConnectorStatementResponses, connectorsReadCatalogColumnsData, connectorsReadCatalogColumnsErrors, connectorsReadCatalogColumnsResponses, connectorsReadCatalogSchemasData, connectorsReadCatalogSchemasErrors, connectorsReadCatalogSchemasResponses, connectorsReadCatalogTablesData, connectorsReadCatalogTablesErrors, connectorsReadCatalogTablesResponses, connectorsReadConnectorData, connectorsReadConnectorErrors, connectorsReadConnectorResponses, connectorsReadConnectorsData, connectorsReadConnectorsErrors, connectorsReadConnectorsResponses, connectorsReadRelationshipsData, connectorsReadRelationshipsErrors, connectorsReadRelationshipsResponses, connectorsReadTableRowsData, connectorsReadTableRowsErrors, connectorsReadTableRowsResponses, connectorsTestConnectorConnectionData, connectorsTestConnectorConnectionErrors, connectorsTestConnectorConnectionResponses, connectorsTestSavedConnectorData, connectorsTestSavedConnectorErrors, connectorsTestSavedConnectorResponses, connectorsUpdateConnectorData, connectorsUpdateConnectorErrors, connectorsUpdateConnectorResponses, dashboardClearHistoryData, dashboardClearHistoryResponses, dashboardDeleteQueryData, dashboardDeleteQueryErrors, dashboardDeleteQueryResponses, dashboardEditQueryData, dashboardEditQueryErrors, dashboardEditQueryResponses, dashboardLoadQueryData, dashboardLoadQueryErrors, dashboardLoadQueryResponses, dashboardPinConnectionData, dashboardPinConnectionErrors, dashboardPinConnectionResponses, dashboardReadDashboardData, dashboardReadDashboardResponses, dashboardSaveQueryData, dashboardSaveQueryErrors, dashboardSaveQueryResponses, dashboardVisitConnectionData, dashboardVisitConnectionErrors, dashboardVisitConnectionResponses, joinsRunJoinData, joinsRunJoinErrors, joinsRunJoinResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, pipelinesCreatePipelineData, pipelinesCreatePipelineErrors, pipelinesCreatePipelineResponses, pipelinesDeletePipelineData, pipelinesDeletePipelineErrors, pipelinesDeletePipelineResponses, pipelinesListPipelinesData, pipelinesListPipelinesResponses, pipelinesPipelineHistoryData, pipelinesPipelineHistoryErrors, pipelinesPipelineHistoryResponses, pipelinesPipelineOverviewData, pipelinesPipelineOverviewResponses, pipelinesReviewPipelineData, pipelinesReviewPipelineErrors, pipelinesReviewPipelineResponses, pipelinesRunPipelineData, pipelinesRunPipelineErrors, pipelinesRunPipelineResponses, pipelinesSchedulePipelineData, pipelinesSchedulePipelineErrors, pipelinesSchedulePipelineResponses, pipelinesUpdatePipelineData, pipelinesUpdatePipelineErrors, pipelinesUpdatePipelineResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, redisPreviewKeyData, redisPreviewKeyErrors, redisPreviewKeyResponses, redisScanKeysData, redisScanKeysErrors, redisScanKeysResponses, redisSetExpiryData, redisSetExpiryErrors, redisSetExpiryResponses, storageDeleteObjectData, storageDeleteObjectErrors, storageDeleteObjectResponses, storageDownloadObjectData, storageDownloadObjectErrors, storageDownloadObjectResponses, storageListBucketsData, storageListBucketsErrors, storageListBucketsResponses, storageListObjectsData, storageListObjectsErrors, storageListObjectsResponses, storageObjectMetadataData, storageObjectMetadataErrors, storageObjectMetadataResponses, storagePreviewData, storagePreviewErrors, storagePreviewResponses, storageRenameObjectData, storageRenameObjectErrors, storageRenameObjectResponses, storageUploadObjectData, storageUploadObjectErrors, storageUploadObjectResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -280,86 +280,6 @@ export class UtilsService {
             responseType: 'json',
             url: '/api/v1/utils/health-check/',
             ...options
-        });
-    }
-}
-
-export class ItemsService {
-    /**
-     * Read Items
-     *
-     * Retrieve items.
-     */
-    public static readItems<ThrowOnError extends boolean = true>(options?: Options<itemsReadItemsData, ThrowOnError>) {
-        return (options?.client ?? client).get<itemsReadItemsResponses, itemsReadItemsErrors, ThrowOnError>({
-            responseType: 'json',
-            security: [{ scheme: 'bearer', type: 'http' }],
-            url: '/api/v1/items/',
-            ...options
-        });
-    }
-
-    /**
-     * Create Item
-     *
-     * Create new item.
-     */
-    public static createItem<ThrowOnError extends boolean = true>(options: Options<itemsCreateItemData, ThrowOnError>) {
-        return (options.client ?? client).post<itemsCreateItemResponses, itemsCreateItemErrors, ThrowOnError>({
-            responseType: 'json',
-            security: [{ scheme: 'bearer', type: 'http' }],
-            url: '/api/v1/items/',
-            ...options,
-            headers: {
-                'Content-Type': 'application/json',
-                ...options.headers
-            }
-        });
-    }
-
-    /**
-     * Delete Item
-     *
-     * Delete an item.
-     */
-    public static deleteItem<ThrowOnError extends boolean = true>(options: Options<itemsDeleteItemData, ThrowOnError>) {
-        return (options.client ?? client).delete<itemsDeleteItemResponses, itemsDeleteItemErrors, ThrowOnError>({
-            responseType: 'json',
-            security: [{ scheme: 'bearer', type: 'http' }],
-            url: '/api/v1/items/{id}',
-            ...options
-        });
-    }
-
-    /**
-     * Read Item
-     *
-     * Get item by ID.
-     */
-    public static readItem<ThrowOnError extends boolean = true>(options: Options<itemsReadItemData, ThrowOnError>) {
-        return (options.client ?? client).get<itemsReadItemResponses, itemsReadItemErrors, ThrowOnError>({
-            responseType: 'json',
-            security: [{ scheme: 'bearer', type: 'http' }],
-            url: '/api/v1/items/{id}',
-            ...options
-        });
-    }
-
-    /**
-     * Update Item
-     *
-     * Update an item.
-     */
-    public static updateItem<ThrowOnError extends boolean = true>(options: Options<itemsUpdateItemData, ThrowOnError>) {
-        return (options.client ?? client).put<itemsUpdateItemResponses, itemsUpdateItemErrors, ThrowOnError>({
-            responseType: 'json',
-            security: [{ scheme: 'bearer', type: 'http' }],
-            url: '/api/v1/items/{id}',
-            ...options,
-            headers: {
-                'Content-Type': 'application/json',
-                ...options.headers
-            }
         });
     }
 }

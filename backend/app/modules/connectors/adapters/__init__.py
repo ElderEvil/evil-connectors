@@ -34,6 +34,7 @@ class DriverSpec:
     form: Literal["server", "file", "storage", "redis", "turso"]
     port: int | None = None
     tls_port: int | None = None
+    short_label: str | None = None
 
     @property
     def catalog(self) -> bool:
@@ -49,7 +50,9 @@ class DriverSpec:
 
 
 DRIVERS = {
-    ConnectorDriver.S3: DriverSpec("RustFS / S3", S3Adapter, "storage"),
+    ConnectorDriver.S3: DriverSpec(
+        "RustFS / S3", S3Adapter, "storage", short_label="S3"
+    ),
     ConnectorDriver.REDIS: DriverSpec("Redis", RedisAdapter, "redis", 6379),
     ConnectorDriver.CLICKHOUSE: DriverSpec(
         "ClickHouse", ClickHouseAdapter, "server", 8123, 8443
@@ -57,7 +60,9 @@ DRIVERS = {
     ConnectorDriver.MYSQL: DriverSpec("MySQL", MySQLAdapter, "server", 3306),
     ConnectorDriver.MARIADB: DriverSpec("MariaDB", MySQLAdapter, "server", 3306),
     ConnectorDriver.POSTGRES: DriverSpec("PostgreSQL", PostgresAdapter, "server", 5432),
-    ConnectorDriver.TURSO: DriverSpec("Turso / libSQL", TursoAdapter, "turso"),
+    ConnectorDriver.TURSO: DriverSpec(
+        "Turso / libSQL", TursoAdapter, "turso", short_label="Turso"
+    ),
     ConnectorDriver.SQLITE: DriverSpec("SQLite", SQLiteAdapter, "file"),
     ConnectorDriver.DUCKDB: DriverSpec("DuckDB", DuckDBAdapter, "file"),
 }

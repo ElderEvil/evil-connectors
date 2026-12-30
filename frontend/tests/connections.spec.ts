@@ -234,3 +234,23 @@ test("mixed connection cards align actions and contain long names", async ({
       expect(new Set(positions.map((p) => p.top)).size).toBe(1)
   }
 })
+
+test("switching drivers resets credentials and applies server defaults", async ({
+  page,
+}) => {
+  await page.goto("/connections")
+  await page.getByRole("button", { name: "New connection" }).click()
+  const driver = page.locator("#connection-driver")
+  const port = page.locator("#connection-port")
+  await page.locator("#connection-password").fill("unused")
+  await driver.selectOption("mysql")
+  await expect(page.locator("#connection-password")).toHaveValue("")
+  await expect(port).toHaveValue("3306")
+  await driver.selectOption("clickhouse")
+  await expect(port).toHaveValue("8123")
+  await page.locator("#connection-sslmode").selectOption("verify-full")
+  await expect(port).toHaveValue("8443")
+  await port.fill("9440")
+  await page.locator("#connection-sslmode").selectOption("")
+  await expect(port).toHaveValue("9440")
+})

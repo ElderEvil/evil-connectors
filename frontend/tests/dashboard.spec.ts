@@ -79,3 +79,8 @@ test("pin a connection, save a query and review private history", async ({
     rmSync(join("../backend/connector-data", id, file), { force: true })
   }
 })
+
+test("the retired Items route shows the not-found page", async ({ page }) => {
+  await page.goto("/items")
+  await expect(page.getByTestId("not-found")).toBeVisible()
+})

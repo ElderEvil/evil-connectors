@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { drivers } from "../drivers.gen"
+import { connectionSummary } from "@/features/connections/connectionSummary"
 import { useQuery } from "@tanstack/vue-query"
 import {
   ArrowRight,
@@ -87,17 +89,6 @@ function formatDate(value?: string | null): string {
   if (!value) return "—"
   return new Date(value).toLocaleString()
 }
-
-function connectionSummary(connector: ConnectorPublic): string {
-  if (connector.driver === "s3") return connector.endpoint ?? "S3"
-  if (connector.driver === "turso") return connector.endpoint ?? "Turso"
-  if (connector.driver === "redis")
-    return `${connector.host}:${connector.port} · DB ${connector.database}`
-  if (connector.host) {
-    return `${connector.host}:${connector.port} / ${connector.database}`
-  }
-  return connector.path ?? "—"
-}
 </script>
 
 <template>
@@ -141,8 +132,7 @@ function connectionSummary(connector: ConnectorPublic): string {
       </div>
       <h3 class="text-lg font-semibold">No connections yet</h3>
       <p class="mt-1 mb-4 text-sm text-muted-foreground">
-        Connect PostgreSQL, MySQL, MariaDB, ClickHouse, Redis, SQLite, DuckDB or
-        S3-compatible storage.
+        Connect a database, a key-value store or S3-compatible storage.
       </p>
       <Button @click="openCreate">
         <Plus class="size-4" />
@@ -157,7 +147,10 @@ function connectionSummary(connector: ConnectorPublic): string {
       <Card v-for="connector in connectors" :key="connector.id" class="min-w-0">
         <CardHeader class="flex items-center gap-3">
           <div class="shrink-0 rounded-lg bg-muted p-2 text-mauve">
-            <Cloud v-if="connector.driver === 's3'" class="size-5" />
+            <Cloud
+              v-if="drivers[connector.driver ?? 'postgres'].form === 'storage'"
+              class="size-5"
+            />
             <Database v-else class="size-5" />
           </div>
           <div class="min-w-0 flex-1">
@@ -185,7 +178,11 @@ function connectionSummary(connector: ConnectorPublic): string {
               <dt class="text-muted-foreground">User</dt>
               <dd class="truncate font-mono">{{ connector.username }}</dd>
             </template>
-            <template v-else-if="connector.driver === 's3'">
+            <template
+              v-else-if="
+                drivers[connector.driver ?? 'postgres'].form === 'storage'
+              "
+            >
               <dt class="text-muted-foreground">Region</dt>
               <dd class="truncate font-mono">{{ connector.region }}</dd>
             </template>
