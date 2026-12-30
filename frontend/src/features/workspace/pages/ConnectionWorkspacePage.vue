@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AccessDialog from "@/features/permissions/AccessDialog.vue"
 import { useCatalog } from "@/features/workspace/queries"
 import { useQuery } from "@tanstack/vue-query"
 import {
@@ -43,6 +44,7 @@ const router = useRouter()
 const connectorId = route.params.id as string
 const { showSuccessToast, showErrorToast } = useCustomToast()
 
+const accessOpen = ref(false)
 const formOpen = ref(false)
 const deleteOpen = ref(false)
 const testing = ref(false)
@@ -110,6 +112,12 @@ async function testConnection() {
   }
 }
 
+watch(
+  () => connector.value?.can_write,
+  (allowed) => {
+    if (!allowed) writeMode.value = false
+  },
+)
 watch(writeMode, () => {
   queryError.value = null
   queryResult.value = null
@@ -191,7 +199,13 @@ function onDeleted() {
           {{ connectionSummary(connector) }}
         </p>
       </div>
-      <div v-if="connector" class="flex items-center gap-2">
+      <div
+        v-if="connector?.can_manage"
+        class="flex flex-wrap items-center gap-2"
+      >
+        <Button variant="outline" size="sm" @click="accessOpen = true"
+          >Manage access</Button
+        >
         <Button
           variant="outline"
           size="sm"
@@ -439,6 +453,7 @@ function onDeleted() {
                       Read-only
                     </button>
                     <button
+                      v-if="connector?.can_write"
                       type="button"
                       :class="[
                         'rounded-md px-2 py-1 font-medium transition-colors',
@@ -549,6 +564,12 @@ function onDeleted() {
       </section>
     </div>
 
+    <AccessDialog
+      v-if="accessOpen && connector?.can_manage"
+      v-model:open="accessOpen"
+      :connector-id="connectorId"
+      :name="connector.name"
+    />
     <ConnectionFormDialog v-model:open="formOpen" :connector="connector" />
     <DeleteConnectionDialog
       v-if="connector"
