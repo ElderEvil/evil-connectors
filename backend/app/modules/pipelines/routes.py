@@ -1,0 +1,53 @@
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Response
+
+from app.modules.connectors.routes import Connectors
+from app.modules.pipelines.schemas import PipelineCreate, PipelinePublic
+from app.modules.pipelines.service import PipelineService
+
+router = APIRouter(prefix="/pipelines", tags=["pipelines"])
+
+
+def service(connectors: Connectors, response: Response) -> PipelineService:
+    response.headers["Cache-Control"] = "no-store"
+    return PipelineService(connectors)
+
+
+Pipelines = Annotated[PipelineService, Depends(service)]
+
+
+@router.get("/")
+def list_pipelines(service: Pipelines) -> list[PipelinePublic]:
+    return [
+        PipelinePublic.model_validate(item, from_attributes=True)
+        for item in service.all()
+    ]
+
+
+@router.post("/", status_code=201)
+def create_pipeline(service: Pipelines, body: PipelineCreate) -> PipelinePublic:
+    return PipelinePublic.model_validate(service.create(body), from_attributes=True)
+
+
+@router.post("/{pid}/run")
+def run_pipeline(service: Pipelines, pid: UUID) -> PipelinePublic:
+    return PipelinePublic.model_validate(service.run(pid), from_attributes=True)
+
+
+@router.put("/{pid}/schedule")
+def schedule_pipeline(service: Pipelines, pid: UUID, enabled: bool) -> PipelinePublic:
+    return PipelinePublic.model_validate(
+        service.schedule(pid, enabled), from_attributes=True
+    )
+
+
+@router.delete("/{pid}", status_code=204)
+def delete_pipeline(service: Pipelines, pid: UUID) -> None:
+    service.remove(pid)
+
+
+@router.get("/{pid}/sql")
+def review_pipeline(service: Pipelines, pid: UUID) -> str:
+    return service.review(pid)

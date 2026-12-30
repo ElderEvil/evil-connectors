@@ -69,6 +69,12 @@ SELECT 'Hello from Evil Connectors' AS message;
 
 The console accepts one statement at a time. **Read / Write** commits successful changes immediately. The 500-row display limit only affects what you see. A statement can change more rows than it returns.
 
+## Transfer data
+
+In **Pipelines**, choose a read-only query and a writable destination. Each run appends matching columns to an existing table or creates a new JSON Lines object in an S3 folder. Runs copy the full result, so repeated appends can duplicate rows. The same input limits apply as for joins.
+
+Choose **Run now** for a manual transfer. For recurring transfers, start **Evil Connectors: Start pipeline worker** in Zed or run `uv run python -m app.modules.pipelines.worker` from `backend/`. Enable the schedule on the pipeline. A failed run pauses it. [Operations and recovery](docs/pipelines.md).
+
 ## Try RustFS locally
 
 Run `bash scripts/start-rustfs.sh` or **Evil Connectors: Start RustFS** in Zed. The script uses Podman or Docker and prints the path to the local credentials. Create a bucket in the [RustFS console](http://127.0.0.1:9001).

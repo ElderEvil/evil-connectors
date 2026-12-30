@@ -12,6 +12,7 @@ from app.modules.connectors.adapters.base import AdapterError, ConnectionConfig
 from app.modules.connectors.adapters.sql import (
     error_message,
     first_keyword,
+    insert_sql,
     json_value,
     validate_read_only_sql,
     validate_single_statement,
@@ -272,3 +273,9 @@ class DuckDBAdapter:
             truncated=truncated,
             duration_ms=duration_ms,
         )
+
+    def append_rows(self, target: str, data: QueryResult) -> None:
+        with closing(self._connect()) as conn:
+            conn.begin()
+            conn.executemany(insert_sql(target, data.columns, "?"), data.rows)
+            conn.commit()

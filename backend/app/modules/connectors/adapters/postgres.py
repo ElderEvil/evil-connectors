@@ -1,7 +1,7 @@
 """PostgreSQL source adapter.
 
 Read operations use read-only connections (`default_transaction_read_only=on`)
-with a bounded `statement_timeout`. Write/DDL operations are explicit and only
+with a bounded `statement_timeout`. Console writes are explicit and only
 allowed through `execute_statement`, always limited to a single statement.
 """
 
@@ -16,6 +16,7 @@ from app.modules.connectors.adapters.base import AdapterError, ConnectionConfig
 from app.modules.connectors.adapters.sql import (
     error_message,
     first_keyword,
+    insert_sql,
     json_value,
     validate_read_only_sql,
     validate_single_statement,
@@ -300,3 +301,9 @@ class PostgresAdapter:
             truncated=truncated,
             duration_ms=duration_ms,
         )
+
+    def append_rows(self, target: str, data: QueryResult) -> None:
+        with self._connect(read_only=False) as conn:
+            conn.cursor().executemany(
+                insert_sql(target, data.columns, "%s").encode(), data.rows
+            )

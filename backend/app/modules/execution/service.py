@@ -1,7 +1,10 @@
+import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from uuid import UUID
+from uuid import UUID, uuid4
+
+from evillab_kit import InvalidInput
 
 from app.modules.connectors.adapters import (
     ObjectStorageAdapter,
@@ -100,3 +103,25 @@ class ExecutionService:
             for source in request.sources
         }
         return join_results(sql, sources, request.max_rows, started)
+
+    def transfer(
+        self, source: UUID, sql: str, destination: UUID, target: str, bucket: str | None
+    ) -> tuple[int, str | None]:
+        """Recheck destination authorization after reading the source."""
+        result = self.snapshot(source, sql)
+        if bucket:
+            storage = self.connectors.storage_for(destination, write=True)
+            key = f"{target}/{uuid4()}.jsonl"
+            lines = [
+                json.dumps(dict(zip(result.columns, row, strict=True)), allow_nan=False)
+                for row in result.rows
+            ]
+            payload = "".join(line + "\n" for line in lines).encode()
+            if len(payload) > 8 * 1024**2:
+                raise InvalidInput("JSON Lines output exceeds 8 MiB")
+            storage.upload(bucket, key, payload)
+            return result.row_count, key
+        adapter = self.connectors.adapter_for(destination, write=True)
+        if result.rows:
+            adapter.append_rows(target, result)
+        return result.row_count, target

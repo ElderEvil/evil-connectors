@@ -140,3 +140,32 @@ def validate_read_only_sql(sql_text: str) -> str:
         if keyword not in _READ_ONLY_KEYWORDS:
             raise AdapterError("Only read-only SELECT queries are allowed")
     return statement
+
+
+def insert_target(target: str, columns: list[str], *, mysql: bool = False) -> str:
+    """Only portable identifiers enter SQL. Values are bound separately."""
+    parts = target.split(".")
+    if (
+        not columns
+        or len(parts) > 2
+        or any(
+            not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,62}", part)
+            for part in [*parts, *columns]
+        )
+    ):
+        raise AdapterError("Use simple table and column names of up to 63 characters")
+    quote = "`" if mysql else '"'
+    table = ".".join(quote + part + quote for part in parts)
+    fields = ",".join(quote + part + quote for part in columns)
+    return f"INSERT INTO {table} ({fields})"
+
+
+def insert_sql(
+    target: str, columns: list[str], marker: str, *, mysql: bool = False
+) -> str:
+    return (
+        insert_target(target, columns, mysql=mysql)
+        + " VALUES ("
+        + ",".join([marker] * len(columns))
+        + ")"
+    )

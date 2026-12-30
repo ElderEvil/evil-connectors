@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { Merge, Library, Database, Home, Palette, Users } from "lucide-vue-next"
+import {
+  Workflow,
+  Merge,
+  Library,
+  Database,
+  Home,
+  Palette,
+  Users,
+} from "lucide-vue-next"
 import { computed } from "vue"
 import { RouterLink, useRoute } from "vue-router"
 
@@ -15,6 +23,7 @@ const items = computed(() => {
     { icon: Database, title: "Connections", path: "/connections" },
     { icon: Library, title: "Query library", path: "/queries" },
     { icon: Merge, title: "Cross-connector joins", path: "/joins" },
+    { icon: Workflow, title: "Pipelines", path: "/pipelines" },
     { icon: Palette, title: "Styleguide", path: "/styleguide" },
   ]
   if (user.value?.is_superuser) {
