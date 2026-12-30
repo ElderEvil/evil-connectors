@@ -28,7 +28,7 @@ The AI assistant is optional and gated behind `settings.AI_ENABLED`, which defau
 - Use `pydantic_ai.models.test.TestModel` and `pydantic_ai.models.function.FunctionModel`, plus `ai_agent.override(model=...)` and dependency overrides for `get_db` / `get_current_user`. Set `models.ALLOW_MODEL_REQUESTS = False`.
 - Use an in-memory SQLModel SQLite engine with `connect_args={"check_same_thread": False}` and `StaticPool`; `tests/ai/conftest.py` overrides the root autouse `db` fixture so Postgres is never touched.
 - Guard AI test modules with `pytest.importorskip("pydantic_ai")`.
-- Run from `backend/`: `env -u PYTHONPATH uv run --extra ai pytest tests/ai -q`, `uv run --extra ai ruff check app tests`, `uv run --extra ai mypy app/ai app/api/routes/ai.py`.
+- Run from `backend/`: `env -u PYTHONPATH uv run --extra ai pytest tests/ai -q`, `uv run --extra ai ruff check app tests`, `uv run --extra ai ty check app`.
 
 ## Bundled skills
 

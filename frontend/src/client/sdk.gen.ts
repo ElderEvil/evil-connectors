@@ -2,7 +2,7 @@
 
 import { type Client, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { connectorsCreateConnectorData, connectorsCreateConnectorErrors, connectorsCreateConnectorResponses, connectorsDeleteConnectorData, connectorsDeleteConnectorErrors, connectorsDeleteConnectorResponses, connectorsExecuteConnectorQueryData, connectorsExecuteConnectorQueryErrors, connectorsExecuteConnectorQueryResponses, connectorsExecuteConnectorStatementData, connectorsExecuteConnectorStatementErrors, connectorsExecuteConnectorStatementResponses, connectorsReadCatalogColumnsData, connectorsReadCatalogColumnsErrors, connectorsReadCatalogColumnsResponses, connectorsReadCatalogSchemasData, connectorsReadCatalogSchemasErrors, connectorsReadCatalogSchemasResponses, connectorsReadCatalogTablesData, connectorsReadCatalogTablesErrors, connectorsReadCatalogTablesResponses, connectorsReadConnectorData, connectorsReadConnectorErrors, connectorsReadConnectorResponses, connectorsReadConnectorsData, connectorsReadConnectorsErrors, connectorsReadConnectorsResponses, connectorsReadTableRowsData, connectorsReadTableRowsErrors, connectorsReadTableRowsResponses, connectorsTestConnectorConnectionData, connectorsTestConnectorConnectionErrors, connectorsTestConnectorConnectionResponses, connectorsTestSavedConnectorData, connectorsTestSavedConnectorErrors, connectorsTestSavedConnectorResponses, connectorsUpdateConnectorData, connectorsUpdateConnectorErrors, connectorsUpdateConnectorResponses, itemsCreateItemData, itemsCreateItemErrors, itemsCreateItemResponses, itemsDeleteItemData, itemsDeleteItemErrors, itemsDeleteItemResponses, itemsReadItemData, itemsReadItemErrors, itemsReadItemResponses, itemsReadItemsData, itemsReadItemsErrors, itemsReadItemsResponses, itemsUpdateItemData, itemsUpdateItemErrors, itemsUpdateItemResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { accessCreateKeyData, accessCreateKeyErrors, accessCreateKeyResponses, accessGrantAccessData, accessGrantAccessErrors, accessGrantAccessResponses, accessListAccessData, accessListAccessErrors, accessListAccessResponses, accessRevokeAccessData, accessRevokeAccessErrors, accessRevokeAccessResponses, accessRevokeKeyData, accessRevokeKeyErrors, accessRevokeKeyResponses, connectorsCreateConnectorData, connectorsCreateConnectorErrors, connectorsCreateConnectorResponses, connectorsDeleteConnectorData, connectorsDeleteConnectorErrors, connectorsDeleteConnectorResponses, connectorsExecuteConnectorQueryData, connectorsExecuteConnectorQueryErrors, connectorsExecuteConnectorQueryResponses, connectorsExecuteConnectorStatementData, connectorsExecuteConnectorStatementErrors, connectorsExecuteConnectorStatementResponses, connectorsReadCatalogColumnsData, connectorsReadCatalogColumnsErrors, connectorsReadCatalogColumnsResponses, connectorsReadCatalogSchemasData, connectorsReadCatalogSchemasErrors, connectorsReadCatalogSchemasResponses, connectorsReadCatalogTablesData, connectorsReadCatalogTablesErrors, connectorsReadCatalogTablesResponses, connectorsReadConnectorData, connectorsReadConnectorErrors, connectorsReadConnectorResponses, connectorsReadConnectorsData, connectorsReadConnectorsErrors, connectorsReadConnectorsResponses, connectorsReadTableRowsData, connectorsReadTableRowsErrors, connectorsReadTableRowsResponses, connectorsTestConnectorConnectionData, connectorsTestConnectorConnectionErrors, connectorsTestConnectorConnectionResponses, connectorsTestSavedConnectorData, connectorsTestSavedConnectorErrors, connectorsTestSavedConnectorResponses, connectorsUpdateConnectorData, connectorsUpdateConnectorErrors, connectorsUpdateConnectorResponses, itemsCreateItemData, itemsCreateItemErrors, itemsCreateItemResponses, itemsDeleteItemData, itemsDeleteItemErrors, itemsDeleteItemResponses, itemsReadItemData, itemsReadItemErrors, itemsReadItemResponses, itemsReadItemsData, itemsReadItemsErrors, itemsReadItemsResponses, itemsUpdateItemData, itemsUpdateItemErrors, itemsUpdateItemResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -36,7 +36,7 @@ export class LoginService {
             }
         });
     }
-    
+
     /**
      * Test Token
      *
@@ -50,7 +50,7 @@ export class LoginService {
             ...options
         });
     }
-    
+
     /**
      * Recover Password
      *
@@ -63,7 +63,7 @@ export class LoginService {
             ...options
         });
     }
-    
+
     /**
      * Reset Password
      *
@@ -80,7 +80,7 @@ export class LoginService {
             }
         });
     }
-    
+
     /**
      * Recover Password Html Content
      *
@@ -110,7 +110,7 @@ export class UsersService {
             ...options
         });
     }
-    
+
     /**
      * Create User
      *
@@ -128,7 +128,7 @@ export class UsersService {
             }
         });
     }
-    
+
     /**
      * Delete User Me
      *
@@ -142,7 +142,7 @@ export class UsersService {
             ...options
         });
     }
-    
+
     /**
      * Read User Me
      *
@@ -156,7 +156,7 @@ export class UsersService {
             ...options
         });
     }
-    
+
     /**
      * Update User Me
      *
@@ -174,7 +174,7 @@ export class UsersService {
             }
         });
     }
-    
+
     /**
      * Update Password Me
      *
@@ -192,7 +192,7 @@ export class UsersService {
             }
         });
     }
-    
+
     /**
      * Register User
      *
@@ -209,7 +209,7 @@ export class UsersService {
             }
         });
     }
-    
+
     /**
      * Delete User
      *
@@ -223,7 +223,7 @@ export class UsersService {
             ...options
         });
     }
-    
+
     /**
      * Read User By Id
      *
@@ -237,7 +237,7 @@ export class UsersService {
             ...options
         });
     }
-    
+
     /**
      * Update User
      *
@@ -271,7 +271,7 @@ export class UtilsService {
             ...options
         });
     }
-    
+
     /**
      * Health Check
      */
@@ -298,7 +298,7 @@ export class ItemsService {
             ...options
         });
     }
-    
+
     /**
      * Create Item
      *
@@ -316,7 +316,7 @@ export class ItemsService {
             }
         });
     }
-    
+
     /**
      * Delete Item
      *
@@ -330,7 +330,7 @@ export class ItemsService {
             ...options
         });
     }
-    
+
     /**
      * Read Item
      *
@@ -344,7 +344,7 @@ export class ItemsService {
             ...options
         });
     }
-    
+
     /**
      * Update Item
      *
@@ -376,7 +376,7 @@ export class ConnectorsService {
             ...options
         });
     }
-    
+
     /**
      * Create Connector
      */
@@ -392,7 +392,7 @@ export class ConnectorsService {
             }
         });
     }
-    
+
     /**
      * Test Connector Connection
      */
@@ -408,7 +408,7 @@ export class ConnectorsService {
             }
         });
     }
-    
+
     /**
      * Delete Connector
      */
@@ -420,7 +420,7 @@ export class ConnectorsService {
             ...options
         });
     }
-    
+
     /**
      * Read Connector
      */
@@ -432,7 +432,7 @@ export class ConnectorsService {
             ...options
         });
     }
-    
+
     /**
      * Update Connector
      */
@@ -448,7 +448,7 @@ export class ConnectorsService {
             }
         });
     }
-    
+
     /**
      * Test Saved Connector
      */
@@ -460,7 +460,7 @@ export class ConnectorsService {
             ...options
         });
     }
-    
+
     /**
      * Read Catalog Schemas
      */
@@ -472,7 +472,7 @@ export class ConnectorsService {
             ...options
         });
     }
-    
+
     /**
      * Read Catalog Tables
      */
@@ -484,7 +484,7 @@ export class ConnectorsService {
             ...options
         });
     }
-    
+
     /**
      * Read Catalog Columns
      */
@@ -496,7 +496,7 @@ export class ConnectorsService {
             ...options
         });
     }
-    
+
     /**
      * Read Table Rows
      */
@@ -508,7 +508,7 @@ export class ConnectorsService {
             ...options
         });
     }
-    
+
     /**
      * Execute Connector Query
      */
@@ -538,6 +538,74 @@ export class ConnectorsService {
                 'Content-Type': 'application/json',
                 ...options.headers
             }
+        });
+    }
+}
+
+export class AccessService {
+    /**
+     * List Access
+     */
+    public static listAccess<ThrowOnError extends boolean = true>(options: Options<accessListAccessData, ThrowOnError>) {
+        return (options.client ?? client).get<accessListAccessResponses, accessListAccessErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connectors/{connector_id}/access',
+            ...options
+        });
+    }
+
+    /**
+     * Grant Access
+     */
+    public static grantAccess<ThrowOnError extends boolean = true>(options: Options<accessGrantAccessData, ThrowOnError>) {
+        return (options.client ?? client).put<accessGrantAccessResponses, accessGrantAccessErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connectors/{connector_id}/grants',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
+     * Revoke Access
+     */
+    public static revokeAccess<ThrowOnError extends boolean = true>(options: Options<accessRevokeAccessData, ThrowOnError>) {
+        return (options.client ?? client).delete<accessRevokeAccessResponses, accessRevokeAccessErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connectors/{connector_id}/grants/{user_id}',
+            ...options
+        });
+    }
+
+    /**
+     * Create Key
+     */
+    public static createKey<ThrowOnError extends boolean = true>(options: Options<accessCreateKeyData, ThrowOnError>) {
+        return (options.client ?? client).post<accessCreateKeyResponses, accessCreateKeyErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connectors/{connector_id}/keys',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
+     * Revoke Key
+     */
+    public static revokeKey<ThrowOnError extends boolean = true>(options: Options<accessRevokeKeyData, ThrowOnError>) {
+        return (options.client ?? client).delete<accessRevokeKeyResponses, accessRevokeKeyErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/connectors/{connector_id}/keys/{key_id}',
+            ...options
         });
     }
 }

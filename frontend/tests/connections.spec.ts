@@ -1,5 +1,4 @@
 import { rmSync } from "node:fs"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
 import { createUser } from "./utils/privateApi"
@@ -9,11 +8,12 @@ import { logInUser } from "./utils/user"
 test.describe("Connections", () => {
   test.use({ storageState: { cookies: [], origins: [] } })
   let email: string
+  let owner: string
   const password = randomPassword()
 
   test.beforeAll(async () => {
     email = randomEmail()
-    await createUser({ email, password })
+    owner = (await createUser({ email, password })).id
   })
 
   test.beforeEach(async ({ page }) => {
@@ -29,7 +29,9 @@ test.describe("Connections", () => {
     await page.getByRole("button", { name: "New connection" }).click()
     const dialog = page.getByRole("dialog")
     await dialog.locator("#connection-name").fill(name)
-    await dialog.locator("#connection-host").fill("localhost")
+    await dialog
+      .locator("#connection-host")
+      .fill(process.env.CONNECTOR_TEST_HOST ?? "localhost")
     await dialog.locator("#connection-port").fill("5432")
     await dialog.locator("#connection-database").fill("app")
     await dialog.locator("#connection-username").fill("postgres")
@@ -67,14 +69,15 @@ test.describe("Connections", () => {
     const deleteDialog = page.getByRole("dialog")
     await deleteDialog.getByRole("button", { name: "Delete" }).click()
     await page.waitForURL("/connections")
-    await expect(page.getByText(name)).not.toBeVisible()
+    await expect(page.getByText(name, { exact: true })).not.toBeVisible()
   })
 
   test("create a SQLite connection and run DDL/DML in write mode", async ({
     page,
   }) => {
     const name = `sqlite-${Math.random().toString(36).slice(2, 8)}`
-    const file = join(tmpdir(), `evil-connectors-e2e-${Date.now()}.sqlite`)
+    const file = `${name}.sqlite`
+    expect(owner).toMatch(/^[0-9a-f-]{36}$/)
 
     try {
       await page.getByRole("button", { name: "New connection" }).click()
@@ -121,13 +124,48 @@ test.describe("Connections", () => {
       ).toBeVisible()
       await expect(page.getByRole("cell", { name: "hello" })).toBeVisible()
 
+      await page.getByRole("button", { name: "Manage access" }).click()
+      const colleague = randomEmail()
+      await createUser({ email: colleague, password: randomPassword() })
+      await dialog.getByLabel("Account email").fill(colleague)
+      await dialog
+        .getByRole("button", { name: "Grant or update access" })
+        .click()
+      await expect(dialog.getByText(colleague)).toBeVisible()
+      await dialog.getByRole("button", { name: "Remove", exact: true }).click()
+      await dialog.getByRole("button", { name: "Confirm removal" }).click()
+      await expect(dialog.getByText(colleague)).not.toBeVisible()
+      await dialog.getByLabel("Key name").fill("Editor")
+      await dialog.getByRole("button", { name: "Create key" }).click()
+      const input = dialog.getByLabel("New API key")
+      await expect(input).toHaveValue(/^ec_/)
+      const token = await input.inputValue()
+      await dialog.getByRole("button", { name: "Done" }).click()
+      await expect(input).not.toBeVisible()
+      const query = () =>
+        page.request.post(
+          `${process.env.VITE_API_URL}/api/v1/connectors/${page.url().split("/").pop()}/query`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            data: { sql: "SELECT 1" },
+          },
+        )
+      expect((await query()).status()).toBe(200)
+      await dialog.getByRole("button", { name: "Revoke" }).click()
+      await dialog.getByRole("button", { name: "Confirm revoke" }).click()
+      await expect(
+        dialog.getByText("Editor", { exact: true }),
+      ).not.toBeVisible()
+      expect((await query()).status()).toBe(401)
+      await page.keyboard.press("Escape")
+
       await page.getByRole("button", { name: "Delete" }).click()
       const deleteDialog = page.getByRole("dialog")
       await deleteDialog.getByRole("button", { name: "Delete" }).click()
       await page.waitForURL("/connections")
-      await expect(page.getByText(name)).not.toBeVisible()
+      await expect(page.getByText(name, { exact: true })).not.toBeVisible()
     } finally {
-      rmSync(file, { force: true })
+      rmSync(join("../backend/connector-data", owner, file), { force: true })
     }
   })
 })

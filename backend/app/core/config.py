@@ -1,8 +1,10 @@
 import warnings
+from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import (
     EmailStr,
+    Field,
     HttpUrl,
     PostgresDsn,
     computed_field,
@@ -15,12 +17,18 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         # Use top level .env file (one level above ./backend/)
-        env_file="../.env",
+        env_file=("../.env", "../.env.local"),
         env_ignore_empty=True,
         extra="ignore",
     )
     API_V1_STR: str = "/api/v1"
     SECRET_KEY: str
+    JWT_SECRET_KEY: str | None = Field(default=None, min_length=32, repr=False)
+
+    @property
+    def jwt_signing_key(self) -> str:
+        return self.JWT_SECRET_KEY or self.SECRET_KEY
+
     # 60 minutes * 24 hours * 8 days = 8 days
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 8
     FRONTEND_HOST: str = "http://localhost:5173"
@@ -29,6 +37,7 @@ class Settings(BaseSettings):
     PROJECT_NAME: str
     SENTRY_DSN: HttpUrl | None = None
     DATABASE_URL: PostgresDsn
+    CONNECTOR_FILE_ROOT: Path = Path("connector-data")
 
     # Optional Pydantic AI assistant. Disabled by default; requires the `ai`
     # optional dependency. Provider API keys (e.g. OPENAI_API_KEY) are read from
