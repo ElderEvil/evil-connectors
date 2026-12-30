@@ -106,7 +106,26 @@ def test_transfers(client, db, normal_user_token_headers):
         tick()
         failed = client.get(P, headers=owner).json()[0]
         assert failed["status"] == "failed" and not failed["next_run"]
-        assert execute(f"SELECT count(*) FROM {target}").json()["rows"] == [[2]]
+        log = client.get(url + "/history", headers=owner).json()
+        assert [r["trigger"] for r in log] == ["scheduled", "scheduled", "manual"]
+        assert log[0]["phase"] == "checking access" and log[0]["error"]
+        assert log[1]["rows"] == 1 and log[1]["duration_ms"] >= 0
+        assert client.get(url + "/history", headers=other).json() == []
+        assert client.get(P + "overview", headers=owner).json()["failed"] >= 1
+        from app.modules.pipelines.service import heartbeat
+
+        with Session(engine) as s:
+            heartbeat(s)
+        assert client.get(P + "overview", headers=owner).json()["online"]
+        grant(True)
+        assert client.post(url + "/run", headers=owner).json()["status"] == "succeeded"
+        assert (
+            client.get(url + "/history", headers=owner).json()[0]["trigger"] == "retry"
+        )
+        assert client.put(url, headers=other, json=body).status_code == 404
+        edited = client.put(url, headers=owner, json={**body, "name": "Updated"}).json()
+        assert edited["name"] == "Updated" and not edited["next_run"]
+        assert execute(f"SELECT count(*) FROM {target}").json()["rows"] == [[3]]
         assert client.delete(url, headers=owner).status_code == 204
     finally:
         execute(f"DROP TABLE {target}")

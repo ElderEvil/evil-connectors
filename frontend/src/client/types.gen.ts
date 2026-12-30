@@ -867,6 +867,32 @@ export type PipelineCreate = {
 };
 
 /**
+ * PipelineOverview
+ */
+export type PipelineOverview = {
+    /**
+     * Online
+     */
+    online: boolean;
+    /**
+     * Heartbeat
+     */
+    heartbeat: string | null;
+    /**
+     * Running
+     */
+    running: number;
+    /**
+     * Failed
+     */
+    failed: number;
+    /**
+     * Scheduled
+     */
+    scheduled: number;
+};
+
+/**
  * PipelinePublic
  */
 export type PipelinePublic = {
@@ -1020,6 +1046,48 @@ export type RenameRequest = {
      * Etag
      */
     etag: string;
+};
+
+/**
+ * RunPublic
+ */
+export type RunPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * Trigger
+     */
+    trigger: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Phase
+     */
+    phase: string;
+    /**
+     * Duration Ms
+     */
+    duration_ms: number | null;
+    /**
+     * Rows
+     */
+    rows: number | null;
+    /**
+     * Output
+     */
+    output: string | null;
+    /**
+     * Error
+     */
+    error: string | null;
 };
 
 /**
@@ -2945,6 +3013,36 @@ export type pipelinesDeletePipelineResponses = {
 
 export type pipelinesDeletePipelineResponse = pipelinesDeletePipelineResponses[keyof pipelinesDeletePipelineResponses];
 
+export type pipelinesUpdatePipelineData = {
+    body: PipelineCreate;
+    path: {
+        /**
+         * Pid
+         */
+        pid: string;
+    };
+    query?: never;
+    url: '/api/v1/pipelines/{pid}';
+};
+
+export type pipelinesUpdatePipelineErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type pipelinesUpdatePipelineError = pipelinesUpdatePipelineErrors[keyof pipelinesUpdatePipelineErrors];
+
+export type pipelinesUpdatePipelineResponses = {
+    /**
+     * Successful Response
+     */
+    200: PipelinePublic;
+};
+
+export type pipelinesUpdatePipelineResponse = pipelinesUpdatePipelineResponses[keyof pipelinesUpdatePipelineResponses];
+
 export type pipelinesReviewPipelineData = {
     body?: never;
     path: {
@@ -2976,6 +3074,54 @@ export type pipelinesReviewPipelineResponses = {
 };
 
 export type pipelinesReviewPipelineResponse = pipelinesReviewPipelineResponses[keyof pipelinesReviewPipelineResponses];
+
+export type pipelinesPipelineOverviewData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/pipelines/overview';
+};
+
+export type pipelinesPipelineOverviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: PipelineOverview;
+};
+
+export type pipelinesPipelineOverviewResponse = pipelinesPipelineOverviewResponses[keyof pipelinesPipelineOverviewResponses];
+
+export type pipelinesPipelineHistoryData = {
+    body?: never;
+    path: {
+        /**
+         * Pid
+         */
+        pid: string;
+    };
+    query?: never;
+    url: '/api/v1/pipelines/{pid}/history';
+};
+
+export type pipelinesPipelineHistoryErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type pipelinesPipelineHistoryError = pipelinesPipelineHistoryErrors[keyof pipelinesPipelineHistoryErrors];
+
+export type pipelinesPipelineHistoryResponses = {
+    /**
+     * Response Pipelines-Pipeline History
+     *
+     * Successful Response
+     */
+    200: Array<RunPublic>;
+};
+
+export type pipelinesPipelineHistoryResponse = pipelinesPipelineHistoryResponses[keyof pipelinesPipelineHistoryResponses];
 
 export type storageListBucketsData = {
     body?: never;

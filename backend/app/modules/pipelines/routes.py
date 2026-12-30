@@ -4,7 +4,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Response
 
 from app.modules.connectors.routes import Connectors
-from app.modules.pipelines.schemas import PipelineCreate, PipelinePublic
+from app.modules.pipelines.schemas import (
+    PipelineCreate,
+    PipelineOverview,
+    PipelinePublic,
+    RunPublic,
+)
 from app.modules.pipelines.service import PipelineService
 
 router = APIRouter(prefix="/pipelines", tags=["pipelines"])
@@ -51,3 +56,25 @@ def delete_pipeline(service: Pipelines, pid: UUID) -> None:
 @router.get("/{pid}/sql")
 def review_pipeline(service: Pipelines, pid: UUID) -> str:
     return service.review(pid)
+
+
+@router.get("/overview")
+def pipeline_overview(service: Pipelines) -> PipelineOverview:
+    return service.overview()
+
+
+@router.get("/{pid}/history")
+def pipeline_history(service: Pipelines, pid: UUID) -> list[RunPublic]:
+    return [
+        RunPublic.model_validate(run, from_attributes=True)
+        for run in service.history(pid)
+    ]
+
+
+@router.put("/{pid}")
+def update_pipeline(
+    service: Pipelines, pid: UUID, body: PipelineCreate
+) -> PipelinePublic:
+    return PipelinePublic.model_validate(
+        service.create(body, pid), from_attributes=True
+    )

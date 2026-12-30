@@ -27,3 +27,23 @@ class PipelinePublic(Definition):
     last_error: str | None
     last_output: str | None
     status: str
+
+
+class RunPublic(BaseModel):
+    id: UUID
+    started_at: datetime
+    trigger: str
+    status: str
+    phase: str
+    duration_ms: int | None
+    rows: int | None
+    output: str | None
+    error: str | None
+
+
+class PipelineOverview(BaseModel):
+    online: bool
+    heartbeat: datetime | None
+    running: int
+    failed: int
+    scheduled: int

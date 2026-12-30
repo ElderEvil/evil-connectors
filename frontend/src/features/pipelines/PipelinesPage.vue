@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from "vue"
-import { useQuery } from "@tanstack/vue-query"
+import PipelineHealth from "./PipelineHealth.vue"
+import { type PipelinePublic } from "@/client"
+import { useQuery, useQueryClient } from "@tanstack/vue-query"
 import { ArrowRight, Play, Plus, Trash2, Workflow } from "lucide-vue-next"
 import { ConnectorsService, PipelinesService as api } from "@/client"
 import { useAuth } from "@/stores/auth"
@@ -37,6 +39,33 @@ const { data, isError, isPending, refetch } = useQuery({
 const names = computed(
   () => new Map(connections.value?.map((c) => [c.id, c.name])),
 )
+const cache = useQueryClient()
+const editing = ref("")
+const history = ref("")
+const runs = useQuery({
+  queryKey: computed(() => ["pipeline-history", user.value?.id, history.value]),
+  enabled: computed(() => !!history.value),
+  queryFn: async () =>
+    (await api.pipelineHistory({ path: { pid: history.value } })).data,
+  gcTime: 0,
+  refetchInterval: 5000,
+})
+function edit(job: PipelinePublic, copy = false) {
+  void act(async () => {
+    const sql = (await api.reviewPipeline({ path: { pid: job.id } })).data
+    editing.value = copy ? "" : job.id
+    draft.value = {
+      name: copy ? job.name.slice(0, 73) + " (copy)" : job.name,
+      source_id: job.source_id,
+      destination_id: job.destination_id,
+      target: job.target,
+      bucket: job.bucket ?? "",
+      minutes: job.interval_minutes ?? 0,
+      sql,
+    }
+    creating.value = true
+  })
+}
 const busy = ref(false),
   creating = ref(false)
 function blank() {
@@ -65,6 +94,7 @@ async function act(fn: () => Promise<unknown>) {
   try {
     await fn()
     await refetch()
+    await cache.invalidateQueries({ queryKey: ["pipeline-health"] })
   } catch (e) {
     handleError(showErrorToast, e)
   } finally {
@@ -74,13 +104,14 @@ async function act(fn: () => Promise<unknown>) {
 function create() {
   void act(async () => {
     const { minutes, bucket, ...fields } = draft.value
-    await api.createPipeline({
-      body: {
-        ...fields,
-        interval_minutes: minutes || null,
-        bucket: storage.value ? bucket : null,
-      },
-    })
+    const body = {
+      ...fields,
+      interval_minutes: minutes || null,
+      bucket: storage.value ? bucket : null,
+    }
+    if (editing.value)
+      await api.updatePipeline({ path: { pid: editing.value }, body })
+    else await api.createPipeline({ body })
     creating.value = false
     draft.value = blank()
   })
@@ -126,8 +157,16 @@ function run(pid: string) {
           Transfer query results on demand or on a schedule.
         </p>
       </div>
-      <Button @click="creating = true"><Plus />New pipeline</Button>
+      <Button
+        @click="
+          editing = '';
+          draft = blank();
+          creating = true
+        "
+        ><Plus />New pipeline</Button
+      >
     </header>
+    <PipelineHealth />
     <p v-if="isError || unavailable" role="alert" class="text-red">
       Could not load pipelines or connections.
     </p>
@@ -189,7 +228,7 @@ function run(pid: string) {
           size="sm"
           :disabled="busy || job.status === 'running'"
           @click="run(job.id)"
-          ><Play />Run now</Button
+          ><Play />{{ job.status === "failed" ? "Retry" : "Run now" }}</Button
         >
         <Button
           size="sm"
@@ -204,6 +243,23 @@ function run(pid: string) {
           :disabled="busy || job.status === 'running'"
           @click="toggle(job.id, !job.next_run)"
           >{{ job.next_run ? "Pause" : "Enable schedule" }}</Button
+        >
+        <Button variant="outline" size="sm" @click="history = job.id"
+          >History</Button
+        >
+        <Button
+          variant="ghost"
+          size="sm"
+          :disabled="busy || job.status === 'running'"
+          @click="edit(job)"
+          >Edit</Button
+        >
+        <Button
+          variant="ghost"
+          size="sm"
+          :disabled="busy"
+          @click="edit(job, true)"
+          >Duplicate</Button
         >
         <Button
           class="ml-auto"
@@ -228,9 +284,38 @@ function run(pid: string) {
           >{{ review }}</pre>
       </DialogContent></Dialog
     >
+    <Dialog :open="!!history" @update:open="history = ''"
+      ><DialogContent class="max-h-[85vh] overflow-auto">
+        <DialogTitle>Run history</DialogTitle>
+        <p v-if="runs.isPending.value">Loading…</p>
+        <p v-else-if="runs.isError.value">Unable to load runs.</p>
+        <p v-else-if="!runs.data.value?.length">No runs yet.</p>
+        <div
+          v-for="r in runs.data.value"
+          :key="r.id"
+          class="space-y-1 border-t pt-3 text-sm"
+        >
+          <div class="flex justify-between">
+            <strong class="capitalize" :class="{ 'text-red': r.error }">{{
+              r.status
+            }}</strong><span>{{ r.trigger }}</span>
+          </div>
+          <p>
+            {{ new Date(r.started_at).toLocaleString() }} ·
+            {{ r.duration_ms == null ? r.phase : r.duration_ms + " ms"
+            }}<span v-if="r.rows != null"> · {{ r.rows }} rows</span>
+          </p>
+          <p class="break-all text-muted-foreground">
+            {{ r.error || r.output }}
+          </p>
+        </div>
+      </DialogContent></Dialog
+    >
     <Dialog v-model:open="creating"
       ><DialogContent class="max-h-[90vh] overflow-y-auto">
-        <DialogTitle>New pipeline</DialogTitle>
+        <DialogTitle>{{
+          editing ? "Edit pipeline" : "New pipeline"
+        }}</DialogTitle>
         <form class="grid gap-4 text-sm" @submit.prevent="create">
           <label
             >Pipeline name<Input v-model="draft.name" maxlength="80" required
@@ -296,9 +381,11 @@ function run(pid: string) {
                 ? "Each run creates a new JSON Lines file."
                 : "Each run appends rows by column name. Use compatible target columns."
             }}
-            Schedules start paused.
+            New and edited schedules start paused.
           </p>
-          <Button type="submit" :disabled="busy">Create pipeline</Button>
+          <Button type="submit" :disabled="busy">{{
+            editing ? "Save changes" : "Create pipeline"
+          }}</Button>
         </form></DialogContent
       ></Dialog
     >
