@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { drivers } from "@/features/connections/drivers.gen"
 import { useProgress } from "@/features/execution/useProgress"
-import { computed, ref, shallowRef, watch } from "vue"
+import { defineAsyncComponent, computed, ref, shallowRef, watch } from "vue"
 import StreamOptions from "./StreamOptions.vue"
 import TransferOptions from "./TransferOptions.vue"
 import PipelineConfirmation from "./PipelineConfirmation.vue"
@@ -11,6 +11,8 @@ import PipelineHealth from "./PipelineHealth.vue"
 import { type PipelinePublic, type StreamSource } from "@/client"
 import { useQuery, useQueryClient } from "@tanstack/vue-query"
 import {
+  List,
+  Network,
   ChevronDown,
   ArrowRight,
   Play,
@@ -28,6 +30,10 @@ import DialogContent from "@/components/ui/DialogContent.vue"
 import DialogTitle from "@/components/ui/DialogTitle.vue"
 import useCustomToast from "@/composables/useCustomToast"
 import { handleError } from "@/utils"
+const PipelineCanvas = defineAsyncComponent(
+  () => import("./PipelineCanvas.vue"),
+)
+const canvas = ref(false)
 const { user } = useAuth()
 const { showErrorToast } = useCustomToast()
 const { data: connections, isError: unavailable } = useQuery({
@@ -277,7 +283,28 @@ function toggle(job: PipelinePublic) {
       >
     </header>
     <PipelineHealth />
-    <PipelineMetrics v-if="data?.length" />
+    <div v-if="data?.length" class="flex items-center justify-between gap-2">
+      <h2 class="text-sm font-semibold">
+        {{ data.length }} {{ data.length === 1 ? "pipeline" : "pipelines" }}
+      </h2>
+      <div class="flex gap-1 rounded-lg border bg-card p-1">
+        <Button
+          size="sm"
+          :variant="canvas ? 'ghost' : 'secondary'"
+          :aria-pressed="!canvas"
+          @click="canvas = false"
+          ><List />List</Button
+        >
+        <Button
+          size="sm"
+          :variant="canvas ? 'secondary' : 'ghost'"
+          :aria-pressed="canvas"
+          @click="canvas = true"
+          ><Network />Canvas</Button
+        >
+      </div>
+    </div>
+    <PipelineMetrics v-if="data?.length && !canvas" />
     <p v-if="isError || unavailable" role="alert" class="text-red">
       Could not load pipelines or connections.
     </p>
@@ -292,8 +319,15 @@ function toggle(job: PipelinePublic) {
         Append rows to an existing table or export JSON Lines to RustFS or S3.
       </p>
     </div>
+    <PipelineCanvas
+      v-if="canvas && data?.length && connections"
+      :jobs="data"
+      :connections="connections"
+      :live="live"
+      @inspect="history = $event"
+    />
     <article
-      v-for="job in data"
+      v-for="job in canvas ? [] : data"
       :key="job.id"
       class="space-y-3 rounded-xl border bg-card p-5"
     >
@@ -370,7 +404,9 @@ function toggle(job: PipelinePublic) {
           <span v-if="job.last_output">· {{ job.last_output }}</span></template
         >
       </p>
-      <p v-if="job.last_error" class="text-sm text-red">{{ job.last_error }}</p>
+      <p v-if="job.last_error" class="text-sm text-red">
+        {{ job.last_error }}
+      </p>
       <div class="flex flex-wrap items-center gap-2">
         <Button
           size="sm"
@@ -481,6 +517,9 @@ function toggle(job: PipelinePublic) {
     <Dialog :open="!!history" @update:open="history = ''"
       ><DialogContent class="max-h-[85vh] max-w-3xl overflow-auto">
         <DialogTitle>Run history</DialogTitle>
+        <p v-if="canvas" class="break-all text-sm text-muted-foreground">
+          {{ data?.find((job) => job.id === history)?.name }}
+        </p>
         <PipelineMetrics v-if="history" :pid="history" />
         <p v-if="runs.isPending.value">Loading…</p>
         <p v-else-if="runs.isError.value">Unable to load runs.</p>
