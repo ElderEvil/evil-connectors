@@ -28,6 +28,7 @@ import { useZodForm } from "@/lib/form"
 import { extractErrorMessage, handleError } from "@/utils"
 
 type ConnectionDriver =
+  | "clickhouse"
   | "mysql"
   | "mariadb"
   | "postgres"
@@ -41,7 +42,15 @@ const open = defineModel<boolean>("open", { default: false })
 const schema = z
   .object({
     name: z.string().min(1, { message: "Name is required" }),
-    driver: z.enum(["mysql", "mariadb", "postgres", "sqlite", "duckdb", "s3"]),
+    driver: z.enum([
+      "clickhouse",
+      "mysql",
+      "mariadb",
+      "postgres",
+      "sqlite",
+      "duckdb",
+      "s3",
+    ]),
     endpoint: z.string(),
     region: z.string(),
     accessKey: z.string(),
@@ -180,11 +189,22 @@ watch(open, (value) => {
 })
 
 function isServer(driver: string) {
-  return ["mysql", "mariadb", "postgres"].includes(driver)
+  return ["clickhouse", "mysql", "mariadb", "postgres"].includes(driver)
 }
+watch(
+  () => form.values.sslmode,
+  (tls, previous) => {
+    if (
+      form.values.driver === "clickhouse" &&
+      form.values.port === (previous === "verify-full" ? "8443" : "8123")
+    )
+      form.values.port = tls === "verify-full" ? "8443" : "8123"
+  },
+)
 function changeDriver(event: Event) {
   const driver = (event.target as HTMLSelectElement).value
-  form.values.port = driver === "postgres" ? "5432" : "3306"
+  form.values.port =
+    driver === "postgres" ? "5432" : driver === "clickhouse" ? "8123" : "3306"
   form.values.sslmode = ""
   form.values.username = driver === "postgres" ? "postgres" : ""
 }
@@ -225,7 +245,9 @@ function buildTestBody(): ConnectorTest {
     body.connector_id = props.connector.id
   }
   if (
-    ["mysql", "mariadb", "postgres", "s3"].includes(form.values.driver) &&
+    ["clickhouse", "mysql", "mariadb", "postgres", "s3"].includes(
+      form.values.driver,
+    ) &&
     form.values.password
   ) {
     body.password = form.values.password
@@ -259,7 +281,9 @@ function onSubmit() {
   if (props.connector) {
     const body: ConnectorUpdate = { name, ...fields }
     if (
-      ["mysql", "mariadb", "postgres", "s3"].includes(form.values.driver) &&
+      ["clickhouse", "mysql", "mariadb", "postgres", "s3"].includes(
+        form.values.driver,
+      ) &&
       form.values.password
     ) {
       body.password = form.values.password
@@ -271,7 +295,7 @@ function onSubmit() {
     body: {
       name,
       ...fields,
-      password: ["mysql", "mariadb", "postgres", "s3"].includes(
+      password: ["clickhouse", "mysql", "mariadb", "postgres", "s3"].includes(
         form.values.driver,
       )
         ? form.values.password || null
@@ -332,6 +356,7 @@ function onSubmit() {
               <option v-if="!isEdit || connector?.driver === 's3'" value="s3">
                 RustFS / S3
               </option>
+              <option value="clickhouse">ClickHouse</option>
               <option value="mysql">MySQL</option>
               <option value="mariadb">MariaDB</option>
               <option value="postgres">PostgreSQL</option>

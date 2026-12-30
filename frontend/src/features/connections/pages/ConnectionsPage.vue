@@ -138,8 +138,8 @@ function connectionSummary(connector: ConnectorPublic): string {
       </div>
       <h3 class="text-lg font-semibold">No connections yet</h3>
       <p class="mt-1 mb-4 text-sm text-muted-foreground">
-        Connect PostgreSQL, MySQL, MariaDB, SQLite, DuckDB or S3-compatible
-        storage.
+        Connect PostgreSQL, MySQL, MariaDB, ClickHouse, SQLite, DuckDB or
+        S3-compatible storage.
       </p>
       <Button @click="openCreate">
         <Plus class="size-4" />

@@ -96,6 +96,7 @@ def _normalize_connection(
     no_storage = {"endpoint": None, "region": None, "access_key_id": None}
     ports = {
         ConnectorDriver.POSTGRES: 5432,
+        ConnectorDriver.CLICKHOUSE: 8443 if sslmode == "verify-full" else 8123,
         ConnectorDriver.MYSQL: 3306,
         ConnectorDriver.MARIADB: 3306,
     }
