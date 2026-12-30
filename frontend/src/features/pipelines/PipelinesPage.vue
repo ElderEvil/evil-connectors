@@ -2,6 +2,7 @@
 import { drivers } from "@/features/connections/drivers.gen"
 import { useProgress } from "@/features/execution/useProgress"
 import { computed, ref, watch } from "vue"
+import TransferOptions from "./TransferOptions.vue"
 import PipelineHealth from "./PipelineHealth.vue"
 import { type PipelinePublic } from "@/client"
 import { useQuery, useQueryClient } from "@tanstack/vue-query"
@@ -76,6 +77,8 @@ function edit(job: PipelinePublic, copy = false) {
     editing.value = copy ? "" : job.id
     draft.value = {
       name: copy ? job.name.slice(0, 73) + " (copy)" : job.name,
+      watermark_column: job.watermark_column ?? null,
+      upsert_key: job.upsert_key ?? null,
       source_id: job.source_id,
       destination_id: job.destination_id,
       target: job.target,
@@ -91,6 +94,8 @@ const busy = ref(false),
 function blank() {
   return {
     name: "",
+    watermark_column: null as string | null,
+    upsert_key: null as string | null,
     source_id: "",
     destination_id: "",
     sql: "",
@@ -103,14 +108,15 @@ const draft = ref(blank())
 const destinations = computed(() =>
   connections.value?.filter((c) => c.can_write),
 )
-const storage = computed(() => {
-  const destination = destinations.value?.find(
-    (c) => c.id === draft.value.destination_id,
-  )
-  return (
-    destination && drivers[destination.driver ?? "postgres"].form === "storage"
-  )
-})
+function driverOf(id: string) {
+  const connection = connections.value?.find((c) => c.id === id)
+  return connection && drivers[connection.driver ?? "postgres"]
+}
+const storage = computed(
+  () => driverOf(draft.value.destination_id)?.form === "storage",
+)
+const incremental = computed(() => !!driverOf(draft.value.source_id)?.catalog)
+const upsert = computed(() => !!driverOf(draft.value.destination_id)?.upsert)
 async function act(fn: () => Promise<unknown>) {
   if (busy.value) return
   busy.value = true
@@ -129,6 +135,8 @@ function create() {
     const { minutes, bucket, ...fields } = draft.value
     const body = {
       ...fields,
+      watermark_column: incremental.value ? fields.watermark_column : null,
+      upsert_key: upsert.value ? fields.upsert_key : null,
       interval_minutes: minutes || null,
       bucket: storage.value ? bucket : null,
     }
@@ -156,16 +164,25 @@ function inspect(pid: string) {
 function toggle(pid: string, enabled: boolean) {
   if (
     !enabled ||
-    window.confirm(
-      "Enable recurring writes? Each run transfers the full query result.",
-    )
+    window.confirm("Enable recurring writes using these transfer settings?")
   )
     void act(() => api.schedulePipeline({ path: { pid }, query: { enabled } }))
 }
-function run(pid: string) {
+function resetWatermark(pid: string) {
   if (
     window.confirm(
-      "Run this transfer now? Repeating an append can duplicate rows.",
+      "Reset the watermark and pause scheduling? The next run will start from the beginning. Existing destination rows will remain.",
+    )
+  )
+    void act(() => api.resetWatermark({ path: { pid } }))
+}
+function run(job: PipelinePublic) {
+  const pid = job.id
+  if (
+    window.confirm(
+      job.upsert_key
+        ? "Run now? Matching destination rows will be updated."
+        : "Run this transfer now? Repeating an append can duplicate rows.",
     )
   )
     void act(() => api.runPipeline({ path: { pid } }))
@@ -246,10 +263,23 @@ function run(pid: string) {
             : "Manual only"
         }}
       </p>
+      <div
+        v-if="job.watermark_column || job.upsert_key"
+        class="flex flex-wrap gap-2 text-xs"
+      >
+        <span v-if="job.watermark_column" class="rounded-md bg-muted px-2 py-1"
+          >Watermark · {{ job.watermark_column }} ·
+          {{ job.watermark ?? "Start" }}</span
+        >
+        <span v-if="job.upsert_key" class="rounded-md bg-muted px-2 py-1"
+          >Upsert · {{ job.upsert_key }}</span
+        >
+      </div>
       <p v-if="job.last_run" class="break-all text-sm text-muted-foreground">
         Last run {{ new Date(job.last_run).toLocaleString()
         }}<template v-if="job.last_rows != null">
-          · {{ job.last_rows }} rows · {{ job.last_output }}</template
+          · {{ job.last_rows }} rows
+          <span v-if="job.last_output">· {{ job.last_output }}</span></template
         >
       </p>
       <p v-if="job.last_error" class="text-sm text-red">{{ job.last_error }}</p>
@@ -257,7 +287,7 @@ function run(pid: string) {
         <Button
           size="sm"
           :disabled="busy || job.status === 'running'"
-          @click="run(job.id)"
+          @click="run(job)"
           ><Play />{{ job.status === "failed" ? "Retry" : "Run now" }}</Button
         >
         <Button
@@ -273,6 +303,14 @@ function run(pid: string) {
           :disabled="busy || job.status === 'running'"
           @click="toggle(job.id, !job.next_run)"
           >{{ job.next_run ? "Pause" : "Enable schedule" }}</Button
+        >
+        <Button
+          v-if="job.watermark != null"
+          variant="outline"
+          size="sm"
+          :disabled="busy || job.status === 'running'"
+          @click="resetWatermark(job.id)"
+          >Reset watermark</Button
         >
         <Button variant="outline" size="sm" @click="history = job.id"
           >History</Button
@@ -303,8 +341,8 @@ function run(pid: string) {
       </div>
     </article>
     <p class="text-xs text-muted-foreground">
-      Scheduled transfers require a running pipeline worker. Each run copies the
-      full result and may repeat rows.
+      Scheduled transfers require a running pipeline worker. Full append runs
+      can repeat rows.
     </p>
     <Dialog :open="!!review" @update:open="review = ''"
       ><DialogContent
@@ -335,6 +373,7 @@ function run(pid: string) {
             {{ r.duration_ms == null ? r.phase : r.duration_ms + " ms"
             }}<span v-if="r.rows != null"> · {{ r.rows }} rows</span>
           </p>
+          <p v-if="r.watermark != null">Watermark · {{ r.watermark }}</p>
           <p class="break-all text-muted-foreground">
             {{ r.error || r.output }}
           </p>
@@ -342,26 +381,52 @@ function run(pid: string) {
       </DialogContent></Dialog
     >
     <Dialog v-model:open="creating"
-      ><DialogContent class="max-h-[90vh] overflow-y-auto">
+      ><DialogContent class="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogTitle>{{
           editing ? "Edit pipeline" : "New pipeline"
         }}</DialogTitle>
-        <form class="grid gap-4 text-sm" @submit.prevent="create">
-          <label
-            >Pipeline name<Input v-model="draft.name" maxlength="80" required
-          /></label>
-          <label class="grid gap-1"
-            >Source connection<select
-              v-model="draft.source_id"
-              required
-              class="h-9 min-w-0 rounded-md border bg-background px-2"
+        <form class="grid min-w-0 gap-3 text-sm" @submit.prevent="create">
+          <div class="grid gap-3 sm:grid-cols-2 items-end">
+            <label
+              >Pipeline name<Input v-model="draft.name" maxlength="80" required
+            /></label>
+            <label class="grid gap-1"
+              >Schedule<select
+                v-model="draft.minutes"
+                class="h-9 rounded-md border bg-background px-2"
+              >
+                <option :value="0">Manual only</option>
+                <option :value="15">Every 15 minutes</option>
+                <option :value="60">Hourly</option>
+                <option :value="1440">Daily</option>
+              </select></label
             >
-              <option value="" disabled>Select connection</option>
-              <option v-for="c in connections" :key="c.id" :value="c.id">
-                {{ c.name }}
-              </option>
-            </select></label
-          >
+
+            <label class="grid gap-1"
+              >Source connection<select
+                v-model="draft.source_id"
+                required
+                class="h-9 min-w-0 rounded-md border bg-background px-2"
+              >
+                <option value="" disabled>Select connection</option>
+                <option v-for="c in connections" :key="c.id" :value="c.id">
+                  {{ c.name }}
+                </option>
+              </select></label
+            >
+            <label class="grid gap-1"
+              >Destination connection<select
+                v-model="draft.destination_id"
+                required
+                class="h-9 min-w-0 rounded-md border bg-background px-2"
+              >
+                <option value="" disabled>Select writable connection</option>
+                <option v-for="c in destinations" :key="c.id" :value="c.id">
+                  {{ c.name }}
+                </option>
+              </select></label
+            >
+          </div>
           <label
             >Read-only SQL<Textarea
               v-model="draft.sql"
@@ -370,46 +435,48 @@ function run(pid: string) {
               class="font-mono text-xs"
               placeholder="SELECT id, total FROM orders"
           /></label>
-          <label class="grid gap-1"
-            >Destination connection<select
-              v-model="draft.destination_id"
-              required
-              class="h-9 min-w-0 rounded-md border bg-background px-2"
-            >
-              <option value="" disabled>Select writable connection</option>
-              <option v-for="c in destinations" :key="c.id" :value="c.id">
-                {{ c.name }}
-              </option>
-            </select></label
+          <div class="grid gap-3" :class="{ 'sm:grid-cols-2': storage }">
+            <label v-if="storage"
+              >Bucket<Input v-model="draft.bucket" required
+            /></label>
+            <label
+              >{{ storage ? "Folder prefix" : "Existing table"
+              }}<Input
+                v-model="draft.target"
+                maxlength="127"
+                required
+                :placeholder="storage ? 'reports/orders' : 'orders_archive'"
+            /></label>
+          </div>
+          <TransferOptions
+            :incremental="incremental"
+            :upsert="upsert"
+            v-model:watermark="draft.watermark_column"
+            v-model:key-column="draft.upsert_key"
+          />
+          <p
+            v-if="
+              editing &&
+              data?.some((j) => j.id === editing && j.watermark != null)
+            "
+            class="text-xs text-yellow"
           >
-          <label v-if="storage"
-            >Bucket<Input v-model="draft.bucket" required
-          /></label>
-          <label
-            >{{ storage ? "Folder prefix" : "Existing table"
-            }}<Input
-              v-model="draft.target"
-              maxlength="127"
-              required
-              :placeholder="storage ? 'reports/orders' : 'orders_archive'"
-          /></label>
-          <label class="grid gap-1"
-            >Schedule<select
-              v-model="draft.minutes"
-              class="h-9 rounded-md border bg-background px-2"
-            >
-              <option :value="0">Manual only</option>
-              <option :value="15">Every 15 minutes</option>
-              <option :value="60">Hourly</option>
-              <option :value="1440">Daily</option>
-            </select></label
-          >
+            Changing SQL, connections, target or transfer options resets the
+            watermark. Renaming and schedule changes preserve it.
+          </p>
           <p class="text-xs text-muted-foreground">
-            Up to 2,000 rows and 8 MiB.
+            {{
+              incremental && draft.watermark_column !== null
+                ? "Incremental batches"
+                : "Up to 2,000 rows"
+            }}
+            · 8 MiB maximum.
             {{
               storage
-                ? "Each run creates a new JSON Lines file."
-                : "Each run appends rows by column name. Use compatible target columns."
+                ? "Exports create new JSON Lines files."
+                : upsert && draft.upsert_key !== null
+                  ? "New keys insert rows."
+                  : "Each run appends rows by column name. Use compatible target columns."
             }}
             New and edited schedules start paused.
           </p>

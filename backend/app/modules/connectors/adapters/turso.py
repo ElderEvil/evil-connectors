@@ -7,12 +7,18 @@ from typing import Any
 
 import httpx
 
-from app.modules.connectors.adapters.base import AdapterError, ConnectionConfig
+from app.modules.connectors.adapters.base import (
+    AdapterError,
+    ConnectionConfig,
+    ReadWindow,
+)
 from app.modules.connectors.adapters.sql import (
+    conflict_clause,
     first_keyword,
     insert_target,
     validate_read_only_sql,
     validate_single_statement,
+    window_sql,
 )
 from app.modules.connectors.adapters.sqlite import SQLiteCatalog, _quote_identifier
 from app.modules.connectors.schemas import (
@@ -116,9 +122,11 @@ class TursoAdapter(SQLiteCatalog):
     def _read_all(self, query: str) -> list[tuple[Any, ...]]:
         return [tuple(row) for row in self._execute(query)["rows"]]
 
-    def _query(self, sql: str, limit: int) -> QueryResult:
+    def _query(
+        self, sql: str, limit: int, args: list[Any] | None = None
+    ) -> QueryResult:
         start = perf_counter()
-        data = self._execute(sql)
+        data = self._execute(sql, args)
         rows = data["rows"]
         return QueryResult(
             columns=data["columns"],
@@ -128,8 +136,12 @@ class TursoAdapter(SQLiteCatalog):
             duration_ms=(perf_counter() - start) * 1000,
         )
 
-    def execute_query(self, sql_text: str, *, max_rows: int) -> QueryResult:
+    def execute_query(
+        self, sql_text: str, *, max_rows: int, window: ReadWindow | None = None
+    ) -> QueryResult:
         sql = validate_read_only_sql(sql_text)
+        if window:
+            return self._query(window_sql(sql, window), max_rows, list(window.params))
         # libSQL does not allow PRAGMA query_only. A SELECT subquery also
         # excludes data-changing WITH statements and bounds rows at the server.
         return self._query(f"SELECT * FROM (\n{sql}\n) LIMIT {max_rows + 1}", max_rows)
@@ -159,7 +171,9 @@ class TursoAdapter(SQLiteCatalog):
             duration_ms=(perf_counter() - start) * 1000,
         )
 
-    def append_rows(self, target: str, data: QueryResult) -> None:
+    def append_rows(
+        self, target: str, data: QueryResult, *, upsert_key: str | None = None
+    ) -> None:
         prefix = insert_target(target, data.columns)
         if not data.rows:
             return
@@ -169,6 +183,9 @@ class TursoAdapter(SQLiteCatalog):
             )
         markers = "(" + ",".join("?" for _ in data.columns) + ")"
         self._execute(
-            prefix + " VALUES " + ",".join([markers] * len(data.rows)),
+            prefix
+            + " VALUES "
+            + ",".join([markers] * len(data.rows))
+            + conflict_clause(data.columns, upsert_key),
             [v for row in data.rows for v in row],
         )

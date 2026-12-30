@@ -81,3 +81,80 @@ test("run and pause a SQLite to DuckDB pipeline", async ({ page }) => {
       })
   }
 })
+
+test("incremental upserts advance, skip empty runs and replay on reset", async ({
+  page,
+}) => {
+  const email = randomEmail(),
+    password = randomPassword()
+  const { id } = await createUser({ email, password })
+  await logInUser(page, email, password)
+  const headers = {
+    Authorization:
+      "Bearer " +
+      (await page.evaluate(() => localStorage.getItem("access_token"))),
+  }
+  const root = process.env.VITE_API_URL + "/api/v1/connectors/"
+  const dialog = page.getByRole("dialog")
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true })
+  async function sql(cid: string, sql: string) {
+    const r = await page.request.post(root + cid + "/execute", {
+      headers,
+      data: { sql },
+    })
+    expect(r.ok()).toBeTruthy()
+    return (await r.json()).rows
+  }
+  async function connect(driver: string, ddl: string) {
+    const res = await page.request.post(root, {
+      headers,
+      data: { name: driver, path: "events." + driver, driver },
+    })
+    const cid = (await res.json()).id
+    await sql(cid, ddl)
+    return cid
+  }
+  try {
+    const source = await connect(
+      "sqlite",
+      "CREATE TABLE events(seq INT, id INT, label TEXT)",
+    )
+    const dest = await connect(
+      "duckdb",
+      "CREATE TABLE latest(seq INT, id INT PRIMARY KEY, label TEXT)",
+    )
+    await sql(source, "INSERT INTO events VALUES(1, 17, 'old')")
+    await page.goto("/pipelines")
+    await button("New pipeline").click()
+    await dialog.getByLabel("Pipeline name").fill("Sync")
+    await dialog.getByLabel("Source connection").selectOption(source)
+    await dialog.getByLabel("Read-only SQL").fill("SELECT * FROM events")
+    await dialog.getByLabel("Destination connection").selectOption(dest)
+    await dialog.getByLabel("Existing table").fill("latest")
+    await dialog.getByLabel("Incremental reads").check()
+    await dialog.getByLabel("Watermark column").fill("seq")
+    await dialog.getByLabel("Upsert matching rows").check()
+    await dialog.getByLabel("Upsert key").fill("id")
+    await button("Create pipeline").click()
+    page.on("dialog", (d) => d.accept())
+    await button("Run now").click()
+    await expect(page.getByText("Watermark · seq · 1")).toBeVisible()
+    await button("Run now").click()
+    await expect(page.getByText(/· 0 rows/)).toBeVisible()
+    await sql(source, "INSERT INTO events VALUES (2, 17, 'new')")
+    await button("Run now").click()
+    await expect(page.getByText("Watermark · seq · 2")).toBeVisible()
+    expect(await sql(dest, "SELECT * FROM latest")).toEqual([[2, 17, "new"]])
+    await button("Reset watermark").click()
+    await expect(page.getByText("Watermark · seq · Start")).toBeVisible()
+    await button("Run now").click()
+    await expect(page.getByText(/· 2 rows/)).toBeVisible()
+    expect(await sql(dest, "SELECT * FROM latest")).toEqual([[2, 17, "new"]])
+  } finally {
+    for (const driver of ["sqlite", "duckdb"])
+      rmSync(join("../backend/connector-data", id, "events." + driver), {
+        force: true,
+      })
+  }
+})

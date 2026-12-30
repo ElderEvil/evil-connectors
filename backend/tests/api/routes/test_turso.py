@@ -6,7 +6,11 @@ import httpx
 import pytest
 
 from app.core.config import settings
-from app.modules.connectors.adapters.base import AdapterError, ConnectionConfig
+from app.modules.connectors.adapters.base import (
+    AdapterError,
+    ConnectionConfig,
+    ReadWindow,
+)
 from app.modules.connectors.adapters.turso import TursoAdapter
 from app.modules.connectors.schemas import QueryResult
 
@@ -132,6 +136,14 @@ def test_live_turso():
             adapter.execute_query(
                 f"WITH v AS (SELECT 1) DELETE FROM {name}", max_rows=5
             )
+        assert adapter.execute_query(
+            f"SELECT id FROM {name}", max_rows=5, window=ReadWindow("id", 1)
+        ).rows == [[2]]
+        update = adapter.execute_query("SELECT 1 AS id, 'updated' AS note", max_rows=5)
+        adapter.append_rows(name, update, upsert_key="id")
+        assert adapter.execute_query(
+            f"SELECT note FROM {name} WHERE id=1", max_rows=1
+        ).rows == [["updated"]]
         assert adapter.fetch_rows("main", name, limit=1, offset=0).truncated
         assert adapter.execute_query(
             f"SELECT note FROM {name} WHERE id=2", max_rows=2

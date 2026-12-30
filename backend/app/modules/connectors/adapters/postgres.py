@@ -12,15 +12,21 @@ from typing import Any, LiteralString
 import psycopg
 from psycopg import sql
 
-from app.modules.connectors.adapters.base import AdapterError, ConnectionConfig
+from app.modules.connectors.adapters.base import (
+    AdapterError,
+    ConnectionConfig,
+    ReadWindow,
+)
 from app.modules.connectors.adapters.relationships import relationships
 from app.modules.connectors.adapters.sql import (
+    conflict_clause,
     error_message,
     first_keyword,
     insert_sql,
     json_value,
     validate_read_only_sql,
     validate_single_statement,
+    window_sql,
 )
 from app.modules.connectors.schemas import (
     CatalogColumn,
@@ -233,13 +239,19 @@ class PostgresAdapter:
             offset=offset,
         )
 
-    def execute_query(self, sql_text: str, *, max_rows: int) -> QueryResult:
+    def execute_query(
+        self, sql_text: str, *, max_rows: int, window: ReadWindow | None = None
+    ) -> QueryResult:
         statement = validate_read_only_sql(sql_text)
+        params = ()
+        if window:
+            statement = window_sql(statement, window, "%s")
+            params = window.params
         start = time.perf_counter()
         try:
             with self._connect() as conn:
                 cursor = conn.execute(
-                    statement.encode(conn.info.encoding), prepare=True
+                    statement.encode(conn.info.encoding), params or None, prepare=True
                 )
                 if cursor.description:
                     columns = [col.name for col in cursor.description]
@@ -304,10 +316,16 @@ class PostgresAdapter:
             duration_ms=duration_ms,
         )
 
-    def append_rows(self, target: str, data: QueryResult) -> None:
+    def append_rows(
+        self, target: str, data: QueryResult, *, upsert_key: str | None = None
+    ) -> None:
         with self._connect(read_only=False) as conn:
             conn.cursor().executemany(
-                insert_sql(target, data.columns, "%s").encode(), data.rows
+                (
+                    insert_sql(target, data.columns, "%s")
+                    + conflict_clause(data.columns, upsert_key)
+                ).encode(),
+                data.rows,
             )
 
     def foreign_keys(self, schema: str) -> list[ForeignKey]:

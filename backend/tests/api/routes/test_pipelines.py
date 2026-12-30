@@ -164,3 +164,146 @@ def test_export_jsonl(client, normal_user_token_headers):
         upload.assert_called_once_with(
             "exports", result["last_output"], b'{"id": 42}\n'
         )
+
+    url = P + job["id"]
+    body = {**job, "sql": "SELECT 42 AS id", "watermark_column": "id"}
+    assert (
+        client.put(url, headers=h, json={**body, "upsert_key": "id"}).status_code == 422
+    )
+    assert client.put(url, headers=h, json=body).is_success
+    with patch("app.modules.connectors.adapters.s3.S3Adapter.upload") as upload:
+        assert client.post(url + "/run", headers=h).json()["watermark"] == "42"
+        empty = client.post(url + "/run", headers=h).json()
+        assert empty["last_rows"] == 0 and empty["last_output"] is None
+        upload.assert_called_once()
+
+
+def test_incremental_upsert_and_retry(client, normal_user_token_headers):
+    h = normal_user_token_headers
+    cid = client.post(C, headers=h, json=_db_payload(name=str(uuid4()))).json()["id"]
+    target = "sync_" + uuid4().hex
+    source = "events_" + uuid4().hex
+
+    def execute(sql):
+        res = client.post(C + cid + "/execute", headers=h, json={"sql": sql})
+        assert res.is_success, res.text
+        return res.json()["rows"]
+
+    body = {
+        "source_id": cid,
+        "destination_id": cid,
+        "name": "Changes",
+        "sql": f"SELECT seq, id, label FROM {source} WHERE label LIKE '%ok%'",
+        "watermark_column": "seq",
+        "upsert_key": "id",
+        "target": target,
+        "interval_minutes": 5,
+    }
+    for field in ("upsert_key", "watermark_column"):
+        assert (
+            client.post(P, headers=h, json={**body, field: 'id" OR true'}).status_code
+            == 422
+        )
+    execute(f"CREATE TABLE {source}(seq bigint,id int,label text)")
+    try:
+        execute(f"INSERT INTO {source} VALUES (0,1,'ok'),(-1,2,'ok')")
+        execute(f"CREATE TABLE {target}(seq bigint,id int primary key,label text)")
+        created = client.post(P, headers=h, json=body)
+        assert created.status_code == 201, created.text
+        url = P + created.json()["id"]
+
+        def run():
+            return client.post(url + "/run", headers=h).json()
+
+        assert run()["watermark"] == "0"
+        empty = run()
+        assert empty["watermark"] == "0" and empty["last_rows"] == 0
+        assert (
+            client.put(url, headers=h, json={**body, "name": "Renamed"}).json()[
+                "watermark"
+            ]
+            == "0"
+        )
+        execute(f"INSERT INTO {source} VALUES (9007199254740993,1,'ok updated')")
+        execute(f"ALTER TABLE {target} RENAME COLUMN label TO old_label")
+        failed = run()
+        assert failed["status"] == "failed" and failed["watermark"] == "0"
+        execute(f"ALTER TABLE {target} RENAME COLUMN old_label TO label")
+        retried = run()
+        assert retried["watermark"] == "9007199254740993" and retried["last_rows"] == 1
+        assert execute(f"SELECT id,label FROM {target} ORDER BY id") == [
+            [1, "ok updated"],
+            [2, "ok"],
+        ]
+        log = client.get(url + "/history", headers=h).json()
+        assert (
+            log[0]["watermark"] == retried["watermark"] and log[1]["watermark"] == "0"
+        )
+        assert client.put(url + "/schedule?enabled=true", headers=h).json()["next_run"]
+        reset = client.post(url + "/reset-watermark", headers=h).json()
+        assert reset["watermark"] is None and not reset["next_run"]
+        assert run()["last_rows"] == 3
+        assert client.put(url + "/schedule?enabled=true", headers=h).is_success
+        with Session(engine) as session:
+            pipeline = session.get(Pipeline, UUID(created.json()["id"]))
+            pipeline.next_run = datetime.now(UTC) - timedelta(seconds=1)
+            session.commit()
+            assert run_due(session)
+            session.refresh(pipeline)
+            assert (
+                pipeline.watermark == "9007199254740993"
+                and pipeline.last_rows == 0
+                and pipeline.next_run
+            )
+
+        changed = client.put(
+            url, headers=h, json={**body, "sql": body["sql"] + " AND id=1"}
+        ).json()
+        assert changed["watermark"] is None
+    finally:
+        execute(f"DROP TABLE IF EXISTS {target}")
+        execute(f"DROP TABLE {source}")
+
+
+def test_incremental_boundary(client, normal_user_token_headers):
+    h = normal_user_token_headers
+    cid = client.post(C, headers=h, json=_db_payload(name=str(uuid4()))).json()["id"]
+    target = "sync_" + uuid4().hex
+
+    def execute(sql):
+        res = client.post(C + cid + "/execute", headers=h, json={"sql": sql})
+        assert res.is_success
+        return res.json()["rows"]
+
+    body = {
+        "source_id": cid,
+        "destination_id": cid,
+        "name": "Backfill",
+        "watermark_column": "id",
+        "target": target,
+    }
+
+    def job(sql):
+        pid = client.post(P, headers=h, json={**body, "sql": sql}).json()["id"]
+        return lambda: client.post(P + pid + "/run", headers=h).json()
+
+    execute(f"CREATE TABLE {target} (id bigint)")
+    try:
+        for sql in (
+            "SELECT generate_series(1,1000) AS id UNION ALL SELECT 1000",
+            "SELECT NULL::int AS id",
+            "SELECT '42' AS id",
+        ):
+            failed = job(sql)()
+            assert failed["status"] == "failed" and failed["watermark"] is None
+            assert "unique" in failed["last_error"]
+        assert execute(f"SELECT count(*) FROM {target}") == [[0]]
+        run = job("SELECT generate_series(1,1002) AS id")
+        assert run()["watermark"] == "1000"
+        assert run()["last_rows"] == 2
+        assert run()["last_rows"] == 0
+        assert execute(f"SELECT count(distinct id), count(*) FROM {target}") == [
+            [1002, 1002]
+        ]
+    finally:
+        execute(f"DROP TABLE {target}")

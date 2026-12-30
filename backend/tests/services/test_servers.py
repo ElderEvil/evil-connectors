@@ -9,6 +9,7 @@ from app.modules.connectors.adapters import (
     SQLAdapter,
     build_adapter,
 )
+from app.modules.connectors.adapters.base import ReadWindow
 from app.modules.connectors.models import ConnectorDriver
 
 
@@ -90,6 +91,9 @@ def test_live_server(driver: str, port: int) -> None:
         adapter.append_rows(
             "ec_check", adapter.execute_query("SELECT 3 AS id", max_rows=1)
         )
+        assert adapter.execute_query(
+            "SELECT id FROM ec_check", max_rows=5, window=ReadWindow("id", 1)
+        ).rows == [[2], [3]]
         assert adapter.fetch_rows("warehouse", "ec_check", limit=1, offset=0).truncated
         assert adapter.execute_query(
             "SELECT count(*) FROM ec_check", max_rows=2

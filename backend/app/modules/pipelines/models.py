@@ -15,6 +15,10 @@ class Pipeline(BaseUUIDModel, table=True):
     target: str = Field(max_length=127)
     bucket: str | None = Field(default=None, max_length=63)
     sql_encrypted: str = Field(sa_type=Text)
+    watermark_column: str | None = Field(default=None, max_length=63)
+    upsert_key: str | None = Field(default=None, max_length=63)
+    # Keep signed 64-bit values exact when round-tripping through JavaScript.
+    watermark: str | None = Field(default=None, max_length=20)
     interval_minutes: int | None = None
     next_run: datetime | None = Field(
         default=None, sa_type=UTCDateTime(timezone=True), index=True
@@ -30,6 +34,7 @@ class PipelineRun(BaseUUIDModel, table=True):
     pipeline_id: UUID = Field(foreign_key="pipeline.id", ondelete="CASCADE", index=True)
     started_at: datetime = Field(sa_type=UTCDateTime(timezone=True))
     trigger: str
+    watermark: str | None = Field(default=None, max_length=20)
     status: str = "running"
     phase: str = "checking access"
     duration_ms: int | None = None

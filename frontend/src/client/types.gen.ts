@@ -901,6 +901,14 @@ export type ObjectPage = {
  */
 export type PipelineCreate = {
     /**
+     * Watermark Column
+     */
+    watermark_column?: string | null;
+    /**
+     * Upsert Key
+     */
+    upsert_key?: string | null;
+    /**
      * Name
      */
     name: string;
@@ -961,6 +969,14 @@ export type PipelineOverview = {
  */
 export type PipelinePublic = {
     /**
+     * Watermark Column
+     */
+    watermark_column?: string | null;
+    /**
+     * Upsert Key
+     */
+    upsert_key?: string | null;
+    /**
      * Name
      */
     name: string;
@@ -984,6 +1000,10 @@ export type PipelinePublic = {
      * Interval Minutes
      */
     interval_minutes?: number | null;
+    /**
+     * Watermark
+     */
+    watermark?: string | null;
     /**
      * Id
      */
@@ -1130,6 +1150,10 @@ export type RenameRequest = {
  * RunPublic
  */
 export type RunPublic = {
+    /**
+     * Watermark
+     */
+    watermark?: string | null;
     /**
      * Id
      */
@@ -3185,6 +3209,36 @@ export type pipelinesPipelineHistoryResponses = {
 };
 
 export type pipelinesPipelineHistoryResponse = pipelinesPipelineHistoryResponses[keyof pipelinesPipelineHistoryResponses];
+
+export type pipelinesResetWatermarkData = {
+    body?: never;
+    path: {
+        /**
+         * Pid
+         */
+        pid: string;
+    };
+    query?: never;
+    url: '/api/v1/pipelines/{pid}/reset-watermark';
+};
+
+export type pipelinesResetWatermarkErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type pipelinesResetWatermarkError = pipelinesResetWatermarkErrors[keyof pipelinesResetWatermarkErrors];
+
+export type pipelinesResetWatermarkResponses = {
+    /**
+     * Successful Response
+     */
+    200: PipelinePublic;
+};
+
+export type pipelinesResetWatermarkResponse = pipelinesResetWatermarkResponses[keyof pipelinesResetWatermarkResponses];
 
 export type storageListBucketsData = {
     body?: never;

@@ -39,6 +39,19 @@ class ConnectionConfig:
     access_key_id: str | None = None
 
 
+@dataclass(frozen=True)
+class ReadWindow:
+    column: str
+    after: int | None
+
+    # Fetch one extra row to detect a duplicate at the page boundary.
+    page_size = 1000
+
+    @property
+    def params(self) -> tuple[int, ...]:
+        return () if self.after is None else (self.after,)
+
+
 class SourceAdapter(Protocol):
     """Adapter interface for a data source."""
 
@@ -48,7 +61,9 @@ class SourceAdapter(Protocol):
 @runtime_checkable
 class SQLAdapter(SourceAdapter, Protocol):
     def foreign_keys(self, schema: str) -> list[ForeignKey]: ...
-    def append_rows(self, target: str, data: QueryResult) -> None: ...
+    def append_rows(
+        self, target: str, data: QueryResult, *, upsert_key: str | None = None
+    ) -> None: ...
     def list_schemas(self) -> list[str]: ...
 
     def list_tables(self, schema: str) -> list[CatalogTable]: ...
@@ -64,7 +79,9 @@ class SQLAdapter(SourceAdapter, Protocol):
         offset: int,
     ) -> TableRowsResult: ...
 
-    def execute_query(self, sql_text: str, *, max_rows: int) -> QueryResult: ...
+    def execute_query(
+        self, sql_text: str, *, max_rows: int, window: ReadWindow | None = None
+    ) -> QueryResult: ...
 
     def execute_statement(
         self, sql_text: str, *, max_rows: int = 500

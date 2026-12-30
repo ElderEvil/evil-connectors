@@ -12,6 +12,7 @@ from app.modules.connectors.schemas import ForeignKey, QueryResult, StatementRes
 
 
 class ClickHouseAdapter(ServerAdapter):
+    watermark_marker = "{ec_mark:Int64}"
     schemas_sql = """SELECT name FROM system.databases WHERE lower(name) NOT IN ('information_schema','system')
       ORDER BY name=currentDatabase() DESC,name"""
     tables_sql = """SELECT name,if(endsWith(engine,'View'),'view','table')
@@ -23,7 +24,7 @@ class ClickHouseAdapter(ServerAdapter):
         self,
         statement: str,
         limit: int,
-        params: dict[str, str] | None = None,
+        params: dict[str, str | int] | None = None,
         *,
         write: bool = False,
     ) -> StatementResult:
@@ -42,7 +43,7 @@ class ClickHouseAdapter(ServerAdapter):
         if not write:
             options["readonly"] = "1"
         for key, value in (params or {}).items():
-            options["param_" + key] = value
+            options["param_" + key] = str(value)
         try:
             url = httpx.URL(
                 scheme="https" if tls else "http",
@@ -97,7 +98,11 @@ class ClickHouseAdapter(ServerAdapter):
             duration_ms=(perf_counter() - start) * 1000,
         )
 
-    def append_rows(self, target: str, data: QueryResult) -> None:
+    def append_rows(
+        self, target: str, data: QueryResult, *, upsert_key: str | None = None
+    ) -> None:
+        if upsert_key is not None:
+            raise AdapterError("This destination does not support targeted upserts")
         statement = (
             insert_target(target, data.columns, mysql=True)
             + " FORMAT JSONCompactEachRow\n"
