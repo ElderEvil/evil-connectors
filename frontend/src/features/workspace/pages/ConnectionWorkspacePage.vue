@@ -24,6 +24,7 @@ import {
 } from "@/client"
 import DeleteConnectionDialog from "@/features/connections/components/DeleteConnectionDialog.vue"
 import ConnectionFormDialog from "@/features/connections/components/ConnectionFormDialog.vue"
+import SchemaAssistant from "@/features/workspace/components/SchemaAssistant.vue"
 import ResultGrid from "@/features/workspace/components/ResultGrid.vue"
 import Alert from "@/components/ui/Alert.vue"
 import Badge from "@/components/ui/Badge.vue"
@@ -123,6 +124,21 @@ watch(writeMode, () => {
   queryResult.value = null
   statementResult.value = null
 })
+
+function reviewDraft(draft: string) {
+  if (queryRunning.value) return
+  if (
+    sql.value.trim() &&
+    !window.confirm("Replace the current SQL with this draft?")
+  )
+    return
+  writeMode.value = false
+  queryError.value = null
+  queryResult.value = null
+  statementResult.value = null
+  sql.value = draft
+  activeTab.value = "sql"
+}
 
 async function runQuery() {
   if (queryRunning.value || !sql.value.trim()) return
@@ -324,7 +340,30 @@ function onDeleted() {
           <TabsList>
             <TabsTrigger value="data">Data</TabsTrigger>
             <TabsTrigger value="sql">SQL console</TabsTrigger>
+            <TabsTrigger v-if="connector?.assistant_enabled" value="assistant"
+              >Assistant</TabsTrigger
+            >
           </TabsList>
+
+          <div
+            v-if="connector?.assistant_enabled"
+            v-show="activeTab === 'assistant'"
+            role="tabpanel"
+          >
+            <SchemaAssistant
+              v-if="selectedTable"
+              :key="
+                JSON.stringify([selectedTable.schema, selectedTable.table.name])
+              "
+              :connector-id="connectorId"
+              :schema-name="selectedTable.schema"
+              :table="selectedTable.table.name"
+              @review="reviewDraft"
+            />
+            <p v-else class="py-8 text-muted-foreground">
+              Select a table to ask about its schema or draft a query.
+            </p>
+          </div>
 
           <TabsContent value="data">
             <div

@@ -63,6 +63,12 @@ The console accepts one statement at a time. **Read / Write** commits successful
 
 Open **Manage access** in a connection to share it with another account or issue an expiring API key for a coding assistant. Both default to read-only. Enabling writes allows data and schema changes. See [access levels and an API example](./docs/access.md).
 
+## Optional schema assistant
+
+Set `AI_ENABLED=true` and `AI_MODEL` in `.env.local`, export your provider key in the shell and start the backend with `uv run --extra ai fastapi dev` from `backend/`. The assistant is off by default.
+
+Sign in, open a connection and select **Assistant**. Choose a table and ask a self-contained question. Each request shares your question, database dialect, schema, table and column metadata with the provider. Keep sensitive values out of the prompt. The assistant has no data access tools. **Review in SQL console** opens a draft in read-only mode. Check the SQL before running it.
+
 ## Development
 
 The backend uses FastAPI and SQLModel. The Vue 3 frontend uses TypeScript, TanStack Query and Vite+. For live frontend updates, run `pnpm dev` from the repository root while the API is running, then open [localhost:5173](http://localhost:5173).

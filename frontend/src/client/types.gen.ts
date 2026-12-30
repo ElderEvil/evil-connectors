@@ -240,6 +240,10 @@ export type ConnectorPublic = {
      */
     path?: string | null;
     /**
+     * Assistant Enabled
+     */
+    assistant_enabled?: boolean;
+    /**
      * Can Write
      */
     can_write: boolean;
@@ -643,6 +647,38 @@ export type QueryResult = {
      * Duration Ms
      */
     duration_ms: number;
+};
+
+/**
+ * SchemaAnswer
+ */
+export type SchemaAnswer = {
+    /**
+     * Answer
+     */
+    answer: string;
+    /**
+     * Sql
+     */
+    sql?: string | null;
+};
+
+/**
+ * SchemaQuestion
+ */
+export type SchemaQuestion = {
+    /**
+     * Schema Name
+     */
+    schema_name: string;
+    /**
+     * Table
+     */
+    table: string;
+    /**
+     * Question
+     */
+    question: string;
 };
 
 /**
@@ -1889,6 +1925,36 @@ export type connectorsExecuteConnectorStatementResponses = {
 };
 
 export type connectorsExecuteConnectorStatementResponse = connectorsExecuteConnectorStatementResponses[keyof connectorsExecuteConnectorStatementResponses];
+
+export type connectorsAskConnectorSchemaData = {
+    body: SchemaQuestion;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: never;
+    url: '/api/v1/connectors/{connector_id}/assistant';
+};
+
+export type connectorsAskConnectorSchemaErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type connectorsAskConnectorSchemaError = connectorsAskConnectorSchemaErrors[keyof connectorsAskConnectorSchemaErrors];
+
+export type connectorsAskConnectorSchemaResponses = {
+    /**
+     * Successful Response
+     */
+    200: SchemaAnswer;
+};
+
+export type connectorsAskConnectorSchemaResponse = connectorsAskConnectorSchemaResponses[keyof connectorsAskConnectorSchemaResponses];
 
 export type accessListAccessData = {
     body?: never;
