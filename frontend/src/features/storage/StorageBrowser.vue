@@ -265,10 +265,10 @@ async function download() {
       </button>
     </aside>
     <section v-if="bucket" class="min-w-0 space-y-4">
-      <div class="space-y-2 lg:pt-[13px]">
+      <div class="space-y-2">
         <nav
           aria-label="Storage path"
-          class="flex min-h-8 flex-wrap items-center gap-1 text-sm"
+          class="flex flex-wrap items-center gap-1 text-sm"
         >
           <button
             class="break-all font-semibold text-mauve hover:underline"
