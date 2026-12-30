@@ -27,7 +27,13 @@ import useCustomToast from "@/composables/useCustomToast"
 import { useZodForm } from "@/lib/form"
 import { extractErrorMessage, handleError } from "@/utils"
 
-type ConnectionDriver = "postgres" | "sqlite" | "duckdb" | "s3"
+type ConnectionDriver =
+  | "mysql"
+  | "mariadb"
+  | "postgres"
+  | "sqlite"
+  | "duckdb"
+  | "s3"
 
 const props = defineProps<{ connector?: ConnectorPublic | null }>()
 const open = defineModel<boolean>("open", { default: false })
@@ -35,7 +41,7 @@ const open = defineModel<boolean>("open", { default: false })
 const schema = z
   .object({
     name: z.string().min(1, { message: "Name is required" }),
-    driver: z.enum(["postgres", "sqlite", "duckdb", "s3"]),
+    driver: z.enum(["mysql", "mariadb", "postgres", "sqlite", "duckdb", "s3"]),
     endpoint: z.string(),
     region: z.string(),
     accessKey: z.string(),
@@ -77,7 +83,7 @@ const schema = z
         })
       return
     }
-    if (values.driver === "postgres") {
+    if (isServer(values.driver)) {
       if (!values.host.trim()) {
         ctx.addIssue({
           code: "custom",
@@ -173,6 +179,15 @@ watch(open, (value) => {
   }
 })
 
+function isServer(driver: string) {
+  return ["mysql", "mariadb", "postgres"].includes(driver)
+}
+function changeDriver(event: Event) {
+  const driver = (event.target as HTMLSelectElement).value
+  form.values.port = driver === "postgres" ? "5432" : "3306"
+  form.values.sslmode = ""
+  form.values.username = driver === "postgres" ? "postgres" : ""
+}
 function buildConnectionFields() {
   const driver = form.values.driver as ConnectionDriver
   if (driver === "s3")
@@ -182,7 +197,7 @@ function buildConnectionFields() {
       region: form.values.region.trim() || "us-east-1",
       access_key_id: form.values.accessKey.trim(),
     }
-  if (driver === "postgres") {
+  if (isServer(driver)) {
     return {
       driver,
       host: form.values.host.trim(),
@@ -209,7 +224,10 @@ function buildTestBody(): ConnectorTest {
   if (props.connector) {
     body.connector_id = props.connector.id
   }
-  if (["postgres", "s3"].includes(form.values.driver) && form.values.password) {
+  if (
+    ["mysql", "mariadb", "postgres", "s3"].includes(form.values.driver) &&
+    form.values.password
+  ) {
     body.password = form.values.password
   }
   return body
@@ -241,7 +259,7 @@ function onSubmit() {
   if (props.connector) {
     const body: ConnectorUpdate = { name, ...fields }
     if (
-      ["postgres", "s3"].includes(form.values.driver) &&
+      ["mysql", "mariadb", "postgres", "s3"].includes(form.values.driver) &&
       form.values.password
     ) {
       body.password = form.values.password
@@ -253,7 +271,9 @@ function onSubmit() {
     body: {
       name,
       ...fields,
-      password: ["postgres", "s3"].includes(form.values.driver)
+      password: ["mysql", "mariadb", "postgres", "s3"].includes(
+        form.values.driver,
+      )
         ? form.values.password || null
         : null,
     },
@@ -301,6 +321,7 @@ function onSubmit() {
               id="connection-driver"
               :disabled="connector?.driver === 's3'"
               @change="
+                changeDriver($event);
                 form.values.password = '';
                 testResult = null;
                 form.clearErrors()
@@ -311,13 +332,15 @@ function onSubmit() {
               <option v-if="!isEdit || connector?.driver === 's3'" value="s3">
                 RustFS / S3
               </option>
+              <option value="mysql">MySQL</option>
+              <option value="mariadb">MariaDB</option>
               <option value="postgres">PostgreSQL</option>
               <option value="sqlite">SQLite</option>
               <option value="duckdb">DuckDB</option>
             </select>
           </div>
 
-          <template v-if="form.values.driver === 'postgres'">
+          <template v-if="isServer(form.values.driver)">
             <div class="grid gap-4 sm:grid-cols-[1fr_120px]">
               <div class="grid gap-2">
                 <Label for="connection-host">
@@ -392,12 +415,24 @@ function onSubmit() {
                   id="connection-password"
                   v-model="form.values.password"
                   type="password"
-                  :placeholder="isEdit ? 'Leave blank to keep existing' : ''"
+                  :placeholder="isEdit ? 'Re-enter if changing servers' : ''"
                 />
               </div>
               <div class="grid gap-2">
                 <Label for="connection-sslmode">SSL mode</Label>
+                <select
+                  v-if="form.values.driver !== 'postgres'"
+                  id="connection-sslmode"
+                  v-model="form.values.sslmode"
+                  class="rounded-md border bg-background px-3 text-sm"
+                >
+                  <option value="">Disabled</option>
+                  <option value="verify-full">
+                    Verify certificate and host
+                  </option>
+                </select>
                 <Input
+                  v-else
                   id="connection-sslmode"
                   v-model="form.values.sslmode"
                   placeholder="prefer (optional)"
@@ -448,7 +483,7 @@ function onSubmit() {
                 v-model="form.values.password"
                 type="password"
                 autocomplete="new-password"
-                :placeholder="isEdit ? 'Leave blank to keep existing' : ''"
+                :placeholder="isEdit ? 'Re-enter if changing servers' : ''"
               />
               <p v-if="form.errors.password" class="text-sm text-destructive">
                 {{ form.errors.password }}

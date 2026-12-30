@@ -229,7 +229,7 @@ async function runQuery() {
 function connectionSummary(connector: ConnectorPublic): string {
   if (connector.driver === "s3")
     return [connector.endpoint, connector.region].join(" · ")
-  if (connector.driver === "postgres") {
+  if (connector.host) {
     return `${connector.username}@${connector.host}:${connector.port}/${connector.database}`
   }
   return connector.path ?? "—"

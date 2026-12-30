@@ -1,0 +1,87 @@
+"""MySQL and MariaDB over the MySQL wire protocol."""
+
+import re
+import ssl
+from time import perf_counter
+
+import pymysql
+import pymysql.cursors
+
+from app.modules.connectors.adapters.base import AdapterError
+from app.modules.connectors.adapters.server import ServerAdapter
+from app.modules.connectors.adapters.sql import first_keyword, json_value
+from app.modules.connectors.schemas import StatementResult
+
+
+class MySQLAdapter(ServerAdapter):
+    schemas_sql = """SELECT schema_name FROM information_schema.schemata
+      WHERE schema_name NOT IN ('information_schema','mysql','sys','performance_schema')
+      ORDER BY schema_name = database() DESC, schema_name"""
+    tables_sql = """SELECT table_name, IF(table_type LIKE '%%VIEW','view','table')
+      FROM information_schema.tables WHERE table_schema=%(db)s ORDER BY table_name"""
+    columns_sql = """SELECT column_name,column_type,is_nullable='YES',column_default,column_key='PRI',ordinal_position
+      FROM information_schema.columns WHERE table_schema=%(db)s AND table_name=%(tbl)s ORDER BY ordinal_position"""
+
+    def run(
+        self,
+        statement: str,
+        limit: int,
+        params: dict[str, str] | None = None,
+        *,
+        write: bool = False,
+    ) -> StatementResult:
+        if not write and re.search(r"/\*M?!|\b(?:OUTFILE|DUMPFILE)\b", statement, re.I):
+            raise AdapterError(
+                "File output and executable comments are disabled in read-only mode"
+            )
+        c = self.config
+        tls = c.sslmode == "verify-full"
+        start = perf_counter()
+        try:
+            with pymysql.connect(
+                host=c.host or "",
+                port=c.port or 3306,
+                user=c.username,
+                password=c.password or "",
+                database=c.database,
+                ssl=ssl.create_default_context() if tls else None,
+                ssl_disabled=not tls,
+                connect_timeout=5,
+                read_timeout=15,
+                write_timeout=15,
+                local_infile=False,
+                cursorclass=pymysql.cursors.SSCursor,
+            ) as conn:
+                cursor = conn.cursor()
+                if "mariadb" in conn.get_server_info().lower():
+                    cursor.execute("SET SESSION max_statement_time=15")
+                else:
+                    cursor.execute("SET SESSION max_execution_time=15000")
+                if not write:
+                    cursor.execute("START TRANSACTION READ ONLY")
+                cursor.execute(statement, params or None)
+                columns = [field[0] for field in cursor.description or ()]
+                raw = cursor.fetchmany(limit + 1) if columns else []
+                affected = None if columns else cursor.rowcount
+                cursor.close()
+                if write:
+                    conn.commit()
+        except (pymysql.MySQLError, OSError, ValueError) as exc:
+            code = (
+                exc.args[0]
+                if exc.args and isinstance(exc.args[0], int)
+                else "connection"
+            )
+            raise AdapterError(
+                f"MySQL protocol error ({code}). Check server settings, permissions and SQL."
+            ) from exc
+        rows = [[json_value(x) for x in row] for row in raw[:limit]]
+        return StatementResult(
+            command=first_keyword(statement).upper(),
+            affected_rows=affected,
+            columns=columns,
+            rows=rows,
+            row_count=len(rows),
+            truncated=len(raw) > limit,
+            duration_ms=(perf_counter() - start) * 1000,
+        )

@@ -94,26 +94,38 @@ def _normalize_connection(
             "sslmode": None,
         }
     no_storage = {"endpoint": None, "region": None, "access_key_id": None}
-    if driver is ConnectorDriver.POSTGRES:
+    ports = {
+        ConnectorDriver.POSTGRES: 5432,
+        ConnectorDriver.MYSQL: 3306,
+        ConnectorDriver.MARIADB: 3306,
+    }
+    if driver in ports:
+        if driver != ConnectorDriver.POSTGRES and sslmode not in (
+            None,
+            "",
+            "verify-full",
+            "disable",
+        ):
+            raise InvalidConnection("Choose verify-full or disable for TLS")
         host_value = (host or "").strip()
         database_value = (database or "").strip()
         username_value = (username or "").strip()
         if not host_value:
             raise InvalidConnection(
-                "Host is required for PostgreSQL",
+                "Host is required for this server",
             )
         if not database_value:
             raise InvalidConnection(
-                "Database is required for PostgreSQL",
+                "Database is required for this server",
             )
         if not username_value:
             raise InvalidConnection(
-                "Username is required for PostgreSQL",
+                "Username is required for this server",
             )
         return {
             **no_storage,
             "host": host_value,
-            "port": port or 5432,
+            "port": port or ports[driver],
             "database": database_value,
             "username": username_value,
             "sslmode": (sslmode or "").strip() or None,
@@ -339,6 +351,17 @@ class ConnectorService:
             region=test_in.region,
             access_key_id=test_in.access_key_id,
         )
+        if (
+            test_in.connector_id
+            and password
+            and not test_in.password
+            and (
+                connector.driver != test_in.driver
+                or connector.host != normalized["host"]
+                or connector.port != normalized["port"]
+            )
+        ):
+            raise InvalidConnection("Re-enter the password when changing servers")
         if test_in.driver == ConnectorDriver.S3:
             if not password:
                 raise InvalidConnection("Secret key is required")
@@ -440,6 +463,16 @@ class ConnectorService:
         ):
             raise InvalidConnection("Re-enter the secret key when changing endpoints")
         connector.sqlmodel_update(update_dict)
+        if (
+            connector.password_encrypted
+            and "password" not in fields_set
+            and (
+                connector.driver != driver
+                or connector.host != normalized["host"]
+                or connector.port != normalized["port"]
+            )
+        ):
+            raise InvalidConnection("Re-enter the password when changing servers")
         connector.driver = driver
         for key, value in normalized.items():
             setattr(connector, key, value)

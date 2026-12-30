@@ -77,10 +77,22 @@ def test_connector_crud_and_soft_delete(
     assert fetched.status_code == 200
     assert fetched.json()["name"] == name
 
+    assert (
+        client.put(
+            f"{settings.API_V1_STR}/connectors/{created['id']}",
+            headers=headers,
+            json={"port": 5433},
+        ).status_code
+        == 422
+    )
     updated = client.put(
         f"{settings.API_V1_STR}/connectors/{created['id']}",
         headers=headers,
-        json={"name": f"{name}-renamed", "port": 5433},
+        json={
+            "name": f"{name}-renamed",
+            "port": 5433,
+            "password": _db_payload()["password"],
+        },
     )
     assert updated.status_code == 200
     updated_body = updated.json()
