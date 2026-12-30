@@ -79,7 +79,7 @@ The console shows live elapsed time for active queries over WebSocket and accept
 
 ## Transfer data
 
-In **Pipelines**, choose a read-only query and a writable destination. Each run appends matching columns to an existing table or creates a new JSON Lines object in an S3 folder. Runs copy the full result, so repeated appends can duplicate rows. The same input limits apply as for joins.
+In **Pipelines**, choose a read-only query and a writable destination. The default copies a full result into an existing table or a new JSON Lines object in S3. Enable **Incremental reads** to copy up to 1,000 new rows per run using a unique, increasing integer. **Upsert matching rows** updates existing keys on PostgreSQL, SQLite, DuckDB and Turso. See [transfer options](docs/pipelines.md#incremental-reads-and-upserts) for an example.
 
 Use **History** to review attempts and **Retry** after checking for partial writes. The dashboard shows worker health and the number of failed pipelines. Choose **Run now** for a manual transfer. For recurring transfers, start **Evil Connectors: Start pipeline worker** in Zed or run `uv run python -m app.modules.pipelines.worker` from `backend/`. Enable the schedule on the pipeline. A failed run pauses it. [Operations and recovery](docs/pipelines.md).
 

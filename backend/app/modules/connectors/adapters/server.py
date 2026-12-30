@@ -3,10 +3,15 @@
 from abc import ABC, abstractmethod
 from time import perf_counter
 
-from app.modules.connectors.adapters.base import AdapterError, ConnectionConfig
+from app.modules.connectors.adapters.base import (
+    AdapterError,
+    ConnectionConfig,
+    ReadWindow,
+)
 from app.modules.connectors.adapters.sql import (
     validate_read_only_sql,
     validate_single_statement,
+    window_sql,
 )
 from app.modules.connectors.schemas import (
     CatalogColumn,
@@ -19,6 +24,8 @@ from app.modules.connectors.schemas import (
 
 
 class ServerAdapter(ABC):
+    watermark_marker = "%(ec_mark)s"
+
     def __init__(self, config: ConnectionConfig):
         self.config = config
 
@@ -27,7 +34,7 @@ class ServerAdapter(ABC):
         self,
         statement: str,
         limit: int,
-        params: dict[str, str] | None = None,
+        params: dict[str, str | int] | None = None,
         *,
         write: bool = False,
     ) -> StatementResult: ...
@@ -47,7 +54,7 @@ class ServerAdapter(ABC):
                 ok=False, message=str(exc), latency_ms=(perf_counter() - start) * 1000
             )
 
-    def catalog(self, sql: str, **params: str) -> list[list]:
+    def catalog(self, sql: str, **params: str | int) -> list[list]:
         result = self.run(sql, 10000, params)
         if result.truncated:
             raise AdapterError("Catalog exceeds 10,000 entries")
@@ -95,10 +102,16 @@ class ServerAdapter(ABC):
         )
         return TableRowsResult(**data.model_dump(), limit=limit, offset=offset)
 
-    def execute_query(self, sql_text: str, *, max_rows: int) -> QueryResult:
-        return QueryResult(
-            **self.run(validate_read_only_sql(sql_text), max_rows).model_dump()
-        )
+    def execute_query(
+        self, sql_text: str, *, max_rows: int, window: ReadWindow | None = None
+    ) -> QueryResult:
+        sql = validate_read_only_sql(sql_text)
+        params = None
+        if window:
+            sql = window_sql(sql, window, self.watermark_marker, backticks=True)
+            if window.after is not None:
+                params = {"ec_mark": window.after}
+        return QueryResult(**self.run(sql, max_rows, params).model_dump())
 
     def execute_statement(
         self, sql_text: str, *, max_rows: int = 500

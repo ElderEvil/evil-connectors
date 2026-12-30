@@ -35,6 +35,7 @@ class DriverSpec:
     port: int | None = None
     tls_port: int | None = None
     short_label: str | None = None
+    upsert: bool = False
 
     @property
     def catalog(self) -> bool:
@@ -59,12 +60,14 @@ DRIVERS = {
     ),
     ConnectorDriver.MYSQL: DriverSpec("MySQL", MySQLAdapter, "server", 3306),
     ConnectorDriver.MARIADB: DriverSpec("MariaDB", MySQLAdapter, "server", 3306),
-    ConnectorDriver.POSTGRES: DriverSpec("PostgreSQL", PostgresAdapter, "server", 5432),
-    ConnectorDriver.TURSO: DriverSpec(
-        "Turso / libSQL", TursoAdapter, "turso", short_label="Turso"
+    ConnectorDriver.POSTGRES: DriverSpec(
+        "PostgreSQL", PostgresAdapter, "server", 5432, upsert=True
     ),
-    ConnectorDriver.SQLITE: DriverSpec("SQLite", SQLiteAdapter, "file"),
-    ConnectorDriver.DUCKDB: DriverSpec("DuckDB", DuckDBAdapter, "file"),
+    ConnectorDriver.TURSO: DriverSpec(
+        "Turso / libSQL", TursoAdapter, "turso", short_label="Turso", upsert=True
+    ),
+    ConnectorDriver.SQLITE: DriverSpec("SQLite", SQLiteAdapter, "file", upsert=True),
+    ConnectorDriver.DUCKDB: DriverSpec("DuckDB", DuckDBAdapter, "file", upsert=True),
 }
 
 

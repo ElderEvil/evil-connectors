@@ -11,6 +11,7 @@ export const drivers = {
     fixedDriver: true,
     catalog: false,
     query: true,
+    upsert: false,
   },
   redis: {
     label: "Redis",
@@ -21,6 +22,7 @@ export const drivers = {
     fixedDriver: true,
     catalog: false,
     query: false,
+    upsert: false,
   },
   clickhouse: {
     label: "ClickHouse",
@@ -31,6 +33,7 @@ export const drivers = {
     fixedDriver: false,
     catalog: true,
     query: true,
+    upsert: false,
   },
   mysql: {
     label: "MySQL",
@@ -41,6 +44,7 @@ export const drivers = {
     fixedDriver: false,
     catalog: true,
     query: true,
+    upsert: false,
   },
   mariadb: {
     label: "MariaDB",
@@ -51,6 +55,7 @@ export const drivers = {
     fixedDriver: false,
     catalog: true,
     query: true,
+    upsert: false,
   },
   postgres: {
     label: "PostgreSQL",
@@ -61,6 +66,7 @@ export const drivers = {
     fixedDriver: false,
     catalog: true,
     query: true,
+    upsert: true,
   },
   turso: {
     label: "Turso / libSQL",
@@ -71,6 +77,7 @@ export const drivers = {
     fixedDriver: true,
     catalog: true,
     query: true,
+    upsert: true,
   },
   sqlite: {
     label: "SQLite",
@@ -81,6 +88,7 @@ export const drivers = {
     fixedDriver: false,
     catalog: true,
     query: true,
+    upsert: true,
   },
   duckdb: {
     label: "DuckDB",
@@ -91,5 +99,6 @@ export const drivers = {
     fixedDriver: false,
     catalog: true,
     query: true,
+    upsert: true,
   },
 } as const satisfies Record<ConnectorDriver, unknown>

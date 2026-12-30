@@ -78,3 +78,10 @@ def update_pipeline(
     return PipelinePublic.model_validate(
         service.create(body, pid), from_attributes=True
     )
+
+
+@router.post("/{pid}/reset-watermark")
+def reset_watermark(service: Pipelines, pid: UUID) -> PipelinePublic:
+    return PipelinePublic.model_validate(
+        service.reset_watermark(pid), from_attributes=True
+    )

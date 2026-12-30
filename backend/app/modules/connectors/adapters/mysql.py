@@ -25,7 +25,7 @@ class MySQLAdapter(ServerAdapter):
         self,
         statement: str,
         limit: int,
-        params: dict[str, str] | None = None,
+        params: dict[str, str | int] | None = None,
         *,
         write: bool = False,
     ) -> StatementResult:
@@ -88,7 +88,11 @@ class MySQLAdapter(ServerAdapter):
             cursorclass=pymysql.cursors.SSCursor,
         )
 
-    def append_rows(self, target: str, data: QueryResult) -> None:
+    def append_rows(
+        self, target: str, data: QueryResult, *, upsert_key: str | None = None
+    ) -> None:
+        if upsert_key is not None:
+            raise AdapterError("This destination does not support targeted upserts")
         with self._connect() as conn:
             conn.cursor().executemany(
                 insert_sql(target, data.columns, "%s", mysql=True), data.rows

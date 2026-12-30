@@ -15,6 +15,7 @@ options = {
         "fixedDriver": spec.fixed_driver,
         "catalog": spec.catalog,
         "query": spec.query,
+        "upsert": spec.upsert,
     }
     for driver, spec in DRIVERS.items()
 }

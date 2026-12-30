@@ -12,6 +12,7 @@ from app.modules.connectors.adapters import (
     validate_read_only_sql,
     validate_single_statement,
 )
+from app.modules.connectors.adapters.base import ReadWindow
 from app.modules.connectors.schemas import (
     ExecuteRequest,
     QueryRequest,
@@ -30,6 +31,10 @@ from app.modules.execution.repository import ActivityRepository
 from app.modules.storage.query import query_objects
 
 
+class TransferInputError(InvalidInput):
+    """Static, safe-to-display messages about the selected transfer columns."""
+
+
 @dataclass
 class ExecutionService:
     """Bind execution to the authenticated actor through the connector service."""
@@ -37,14 +42,26 @@ class ExecutionService:
     connectors: ConnectorService
 
     def execute_connector_query(
-        self, connector_id: UUID, query_in: QueryRequest
+        self,
+        connector_id: UUID,
+        query_in: QueryRequest,
+        *,
+        window: ReadWindow | None = None,
     ) -> QueryResult:
         adapter = self.connectors.query_adapter_for(connector_id)
 
         def run() -> QueryResult:
             statement = validate_read_only_sql(query_in.sql)
             if isinstance(adapter, ObjectStorageAdapter):
+                if window:
+                    raise InvalidInput(
+                        "Incremental reads require a SQL database source"
+                    )
                 return query_objects(adapter, statement, query_in.max_rows)
+            if window:
+                return adapter.execute_query(
+                    statement, max_rows=query_in.max_rows, window=window
+                )
             return adapter.execute_query(statement, max_rows=query_in.max_rows)
 
         return self._track(connector_id, query_in.sql, run, write=False)
@@ -102,9 +119,11 @@ class ExecutionService:
                 duration_ms=round((time.monotonic() - started) * 1000, 2),
             )
 
-    def snapshot(self, connector_id: UUID, sql: str) -> QueryResult:
+    def snapshot(
+        self, connector_id: UUID, sql: str, *, window: ReadWindow | None = None
+    ) -> QueryResult:
         result = self.execute_connector_query(
-            connector_id, QueryRequest(sql=sql, max_rows=2000)
+            connector_id, QueryRequest(sql=sql, max_rows=2000), window=window
         )
         check_snapshot(result)
         return result
@@ -130,14 +149,29 @@ class ExecutionService:
         target: str,
         bucket: str | None,
         *,
+        window: ReadWindow | None = None,
+        upsert_key: str | None = None,
         before_write: Callable[[], None] | None = None,
-    ) -> tuple[int, str | None]:
+    ) -> tuple[int, str | None, str | None]:
         """Recheck destination authorization after reading the source."""
-        result = self.snapshot(source, sql)
+        result = self.snapshot(source, sql, window=window)
+        watermark = None
+        if window:
+            result, watermark = incremental_page(result, window)
+        if upsert_key:
+            if bucket or upsert_key not in result.columns:
+                raise TransferInputError(
+                    "Select the upsert key in the source query and use a database target"
+                )
+            col = result.columns.index(upsert_key)
+            if any(row[col] is None for row in result.rows):
+                raise TransferInputError("Upsert keys cannot be null")
         if before_write:
             before_write()
         if bucket:
             storage = self.connectors.storage_for(destination, write=True)
+            if window and not result.rows:
+                return 0, None, watermark
             key = f"{target}/{uuid4()}.jsonl"
             lines = [
                 json.dumps(dict(zip(result.columns, row, strict=True)), allow_nan=False)
@@ -147,8 +181,34 @@ class ExecutionService:
             if len(payload) > 8 * 1024**2:
                 raise InvalidInput("JSON Lines output exceeds 8 MiB")
             storage.upload(bucket, key, payload)
-            return result.row_count, key
+            return result.row_count, key, watermark
         adapter = self.connectors.adapter_for(destination, write=True)
         if result.rows:
-            adapter.append_rows(target, result)
-        return result.row_count, target
+            adapter.append_rows(target, result, upsert_key=upsert_key)
+        return result.row_count, target, watermark
+
+
+def incremental_page(
+    data: QueryResult, window: ReadWindow
+) -> tuple[QueryResult, str | None]:
+    """Validate the full page including the lookahead before moving the cursor."""
+    if window.column not in data.columns:
+        raise TransferInputError("Select the watermark column in the source query")
+    col = data.columns.index(window.column)
+    previous = window.after
+    for row in data.rows:
+        current = row[col]
+        if (
+            type(current) is not int
+            or not -(2**63) <= current < 2**63
+            or (previous is not None and current <= previous)
+        ):
+            raise TransferInputError(
+                "Watermarks must be unique, increasing 64-bit integers"
+            )
+        previous = current
+    rows = data.rows[: window.page_size]
+    last = rows[-1][col] if rows else window.after
+    return data.model_copy(update={"rows": rows, "row_count": len(rows)}), str(
+        last
+    ) if last is not None else None

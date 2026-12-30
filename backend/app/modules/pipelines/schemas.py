@@ -1,12 +1,17 @@
 from datetime import datetime
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
 from app.modules.storage.schemas import Bucket
 
+ColumnName = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")]
+
 
 class Definition(BaseModel):
+    watermark_column: ColumnName | None = None
+    upsert_key: ColumnName | None = None
     name: str = Field(max_length=80, pattern=r"\S")
     source_id: UUID
     destination_id: UUID
@@ -20,6 +25,7 @@ class PipelineCreate(Definition):
 
 
 class PipelinePublic(Definition):
+    watermark: str | None = None
     id: UUID
     next_run: datetime | None
     last_run: datetime | None
@@ -30,6 +36,7 @@ class PipelinePublic(Definition):
 
 
 class RunPublic(BaseModel):
+    watermark: str | None = None
     id: UUID
     started_at: datetime
     trigger: str

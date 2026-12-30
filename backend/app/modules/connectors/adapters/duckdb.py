@@ -8,15 +8,21 @@ from typing import Any
 
 import duckdb
 
-from app.modules.connectors.adapters.base import AdapterError, ConnectionConfig
+from app.modules.connectors.adapters.base import (
+    AdapterError,
+    ConnectionConfig,
+    ReadWindow,
+)
 from app.modules.connectors.adapters.relationships import relationships
 from app.modules.connectors.adapters.sql import (
+    conflict_clause,
     error_message,
     first_keyword,
     insert_sql,
     json_value,
     validate_read_only_sql,
     validate_single_statement,
+    window_sql,
 )
 from app.modules.connectors.schemas import (
     CatalogColumn,
@@ -213,12 +219,18 @@ class DuckDBAdapter:
             offset=offset,
         )
 
-    def execute_query(self, sql_text: str, *, max_rows: int) -> QueryResult:
+    def execute_query(
+        self, sql_text: str, *, max_rows: int, window: ReadWindow | None = None
+    ) -> QueryResult:
         statement = validate_read_only_sql(sql_text)
+        params = ()
+        if window:
+            statement = window_sql(statement, window, "?")
+            params = window.params
         start = time.perf_counter()
         try:
             with closing(self._connect(read_only=True)) as conn:
-                cursor = conn.execute(statement)
+                cursor = conn.execute(statement, params)
                 columns = [desc[0] for desc in cursor.description or []]
                 rows = [
                     [json_value(value) for value in row]
@@ -276,10 +288,18 @@ class DuckDBAdapter:
             duration_ms=duration_ms,
         )
 
-    def append_rows(self, target: str, data: QueryResult) -> None:
+    def append_rows(
+        self, target: str, data: QueryResult, *, upsert_key: str | None = None
+    ) -> None:
         with closing(self._connect()) as conn:
             conn.begin()
-            conn.executemany(insert_sql(target, data.columns, "?"), data.rows)
+            conn.executemany(
+                (
+                    insert_sql(target, data.columns, "?")
+                    + conflict_clause(data.columns, upsert_key)
+                ),
+                data.rows,
+            )
             conn.commit()
 
     def foreign_keys(self, schema: str) -> list[ForeignKey]:

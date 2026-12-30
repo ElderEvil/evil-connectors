@@ -8,7 +8,7 @@ from datetime import time as dt_time
 from decimal import Decimal
 from typing import Any
 
-from app.modules.connectors.adapters.base import AdapterError
+from app.modules.connectors.adapters.base import AdapterError, ReadWindow
 
 _READ_ONLY_KEYWORDS = frozenset(
     {"select", "with", "table", "values", "show", "explain"}
@@ -169,3 +169,32 @@ def insert_sql(
         + ",".join([marker] * len(columns))
         + ")"
     )
+
+
+def window_sql(
+    sql: str, window: ReadWindow, marker: str = "?", *, backticks: bool = False
+) -> str:
+    """Wrap a validated read. Only the adapter supplies the parameter marker."""
+    if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]{0,62}", window.column):
+        raise AdapterError("Invalid watermark column")
+    quote = "`" if backticks else '"'
+    key = f"ec_source.{quote}{window.column}{quote}"
+    predicate = ""
+    if window.after is not None:
+        if marker.startswith("%"):
+            sql = sql.replace("%", "%%")
+        predicate = f"WHERE {key} > {marker} OR {key} IS NULL"
+    return f"SELECT * FROM (\n{sql}\n) AS ec_source {predicate} ORDER BY {key} ASC LIMIT {window.page_size + 1}"
+
+
+def conflict_clause(columns: list[str], key: str | None) -> str:
+    """Only call after insert_target has validated all selected column names."""
+    if key is None:
+        return ""
+    if key not in columns or not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]{0,62}", key):
+        raise AdapterError("Select the upsert key in the source query")
+    assignments = ", ".join(
+        f'"{col}" = excluded."{col}"' for col in columns if col != key
+    )
+    action = f"UPDATE SET {assignments}" if assignments else "NOTHING"
+    return f' ON CONFLICT ("{key}") DO {action}'

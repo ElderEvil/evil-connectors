@@ -8,10 +8,11 @@ from sqlmodel import Session
 
 from app.core.crypto import decrypt_secret, encrypt_secret
 from app.modules.connectors.adapters import DRIVERS
+from app.modules.connectors.adapters.base import ReadWindow
 from app.modules.connectors.adapters.sql import insert_target, validate_read_only_sql
 from app.modules.connectors.repository import ConnectorRepository
 from app.modules.connectors.service import ConnectorService
-from app.modules.execution.service import ExecutionService
+from app.modules.execution.service import ExecutionService, TransferInputError
 from app.modules.pipelines.models import Pipeline, PipelineRun
 from app.modules.pipelines.repository import PipelineRepository
 from app.modules.pipelines.schemas import PipelineCreate, PipelineOverview
@@ -40,6 +41,12 @@ class PipelineService:
         source = DRIVERS[self.connectors.read_connector(item.source_id).driver]
         if not source.query:
             raise InvalidInput(f"{source.label} does not support pipeline queries")
+        if item.watermark_column and not source.catalog:
+            raise InvalidInput("Incremental reads require a SQL database source")
+        if item.upsert_key:
+            dest = DRIVERS[self.connectors.read_connector(item.destination_id).driver]
+            if item.bucket or not dest.upsert:
+                raise InvalidInput("This destination does not support targeted upserts")
         if item.bucket:
             self.connectors.storage_for(item.destination_id, write=True)
         else:
@@ -68,9 +75,26 @@ class PipelineService:
         )
         self._check(item)
         if previous:
+            if previous.watermark is not None and (
+                decrypt_secret(previous.sql_encrypted) != sql
+                or any(
+                    getattr(item, key) != getattr(previous, key)
+                    for key in (
+                        "source_id",
+                        "destination_id",
+                        "bucket",
+                        "target",
+                        "watermark_column",
+                        "upsert_key",
+                    )
+                )
+            ):
+                previous.watermark = None
             previous.sqlmodel_update(
                 item.model_dump(
                     include={
+                        "watermark_column",
+                        "upsert_key",
                         "source_id",
                         "destination_id",
                         "name",
@@ -128,6 +152,15 @@ class PipelineService:
             item.next_run = datetime.now(UTC) + timedelta(minutes=item.interval_minutes)
         return self._save(item)
 
+    def reset_watermark(self, pid: UUID) -> Pipeline:
+        item = self._locked(pid)
+        self._check(item)
+        if not item.watermark_column:
+            raise InvalidInput("Only incremental pipelines have a watermark")
+        item.watermark = None
+        item.next_run = None
+        return self._save(item)
+
     def remove(self, pid: UUID) -> None:
         self.repo.delete(self._locked(pid, remove=True))
         self.repo.session.commit()
@@ -159,20 +192,35 @@ class PipelineService:
         try:
             self._check(item)
             phase("reading source")
-            rows, output = ExecutionService(self.connectors).transfer(
+            window = (
+                ReadWindow(
+                    item.watermark_column,
+                    int(item.watermark) if item.watermark is not None else None,
+                )
+                if item.watermark_column
+                else None
+            )
+            rows, output, watermark = ExecutionService(self.connectors).transfer(
                 item.source_id,
                 decrypt_secret(item.sql_encrypted),
                 item.destination_id,
                 item.target,
                 item.bucket,
+                window=window,
+                upsert_key=item.upsert_key,
                 before_write=lambda: phase("writing destination"),
             )
-        except Exception:
+        except Exception as exc:
             self.repo.session.rollback()
             item.status = "failed"
-            item.last_error = f"Transfer failed while {run.phase}. Inspect the destination before retrying."
+            item.last_error = (
+                str(exc)
+                if isinstance(exc, TransferInputError)
+                else f"Transfer failed while {run.phase}. Inspect the destination before retrying."
+            )
         else:
             item.status = "succeeded"
+            item.watermark = watermark
             item.last_rows = rows
             item.last_output = output
             if scheduled and item.interval_minutes:
@@ -180,6 +228,7 @@ class PipelineService:
                     minutes=item.interval_minutes
                 )
         run.duration_ms = round((monotonic() - started) * 1000)
+        run.watermark = item.watermark
         run.rows = item.last_rows
         run.output = item.last_output
         run.error = item.last_error
