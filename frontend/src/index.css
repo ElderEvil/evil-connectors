@@ -207,6 +207,19 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    scrollbar-gutter: stable;
+  }
+  html:has([data-slot="dialog-root"], dialog:modal) {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  [data-slot="dialog-content"],
+  dialog:modal {
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
   html.dark {
     color-scheme: dark;
   }
