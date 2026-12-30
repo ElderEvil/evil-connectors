@@ -229,6 +229,28 @@ async function download() {
 }
 </script>
 <template>
+  <Teleport defer to="#storage-path" v-if="bucket">
+    <nav
+      aria-label="Storage path"
+      class="flex items-center gap-1 overflow-x-auto whitespace-nowrap text-sm"
+    >
+      <button
+        class="shrink-0 font-semibold text-mauve hover:underline"
+        @click="navigate('')"
+      >
+        {{ bucket }}
+      </button>
+      <template v-for="(part, i) in crumbs" :key="i">
+        <ChevronRight class="size-4 shrink-0 text-muted-foreground" />
+        <button
+          class="shrink-0 hover:underline"
+          @click="navigate(crumbs.slice(0, i + 1).join('/') + '/')"
+        >
+          {{ part }}
+        </button>
+      </template>
+    </nav>
+  </Teleport>
   <div class="grid items-start gap-5 lg:grid-cols-[230px_minmax(0,1fr)]">
     <aside class="rounded-xl border bg-card p-3">
       <div class="mb-2 flex items-center justify-between px-2">
@@ -265,58 +287,36 @@ async function download() {
       </button>
     </aside>
     <section v-if="bucket" class="min-w-0 space-y-4">
-      <div class="space-y-2">
-        <nav
-          aria-label="Storage path"
-          class="flex flex-wrap items-center gap-1 text-sm"
-        >
-          <button
-            class="break-all font-semibold text-mauve hover:underline"
-            @click="navigate('')"
+      <form
+        class="flex flex-col gap-2 sm:flex-row"
+        @submit.prevent="applySearch"
+      >
+        <Input
+          v-model="search"
+          aria-label="Search by prefix"
+          placeholder="Search by prefix in this folder"
+        />
+        <div class="flex gap-2">
+          <Button
+            v-if="filter"
+            type="button"
+            variant="ghost"
+            @click="navigate(folder)"
+            >Clear</Button
           >
-            {{ bucket }}
-          </button>
-          <template v-for="(part, i) in crumbs" :key="i">
-            <ChevronRight class="size-4 text-muted-foreground" />
-            <button
-              class="break-all hover:underline"
-              @click="navigate(crumbs.slice(0, i + 1).join('/') + '/')"
-            >
-              {{ part }}
-            </button>
-          </template>
-        </nav>
-        <form
-          class="flex flex-col gap-2 sm:flex-row"
-          @submit.prevent="applySearch"
-        >
-          <Input
-            v-model="search"
-            aria-label="Search by prefix"
-            placeholder="Search by prefix in this folder"
-          />
-          <div class="flex gap-2">
-            <Button
-              v-if="filter"
-              type="button"
-              variant="ghost"
-              @click="navigate(folder)"
-              >Clear</Button
-            >
-            <Button class="flex-1" type="submit" variant="secondary"
-              >Search</Button
-            >
-            <Button
-              v-if="connector.can_write"
-              class="flex-1"
-              type="button"
-              @click="start('Upload')"
-            >
-              <Upload class="size-4" />Upload
-            </Button>
-          </div>
-        </form>
-      </div>
+          <Button class="flex-1" type="submit" variant="secondary"
+            >Search</Button
+          >
+          <Button
+            v-if="connector.can_write"
+            class="flex-1"
+            type="button"
+            @click="start('Upload')"
+          >
+            <Upload class="size-4" />Upload
+          </Button>
+        </div>
+      </form>
       <Alert v-if="listing.error.value" variant="destructive">{{
         extractErrorMessage(listing.error.value)
       }}</Alert>
