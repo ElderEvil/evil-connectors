@@ -1,6 +1,13 @@
-# FastAPI Project - Deployment
+# Evil Connectors on FastAPI Cloud
 
-Deploy the project to [FastAPI Cloud](https://fastapicloud.com) with the included GitHub Actions workflow.
+## Before staging
+
+- Build the Vue client with an empty `VITE_API_URL` so it uses the same origin as the API. Use the [existing project guide](https://fastapicloud.com/docs/getting-started/existing-project/) to check the deployment directory and dependency installation.
+- Use a dedicated application database. Verify network access from the deployed app to a test PostgreSQL source. `localhost` on a cloud worker does not reach your laptop.
+- Keep `SECRET_KEY` stable across releases. Losing it prevents decryption of saved passwords. Store a separate `JWT_SECRET_KEY` for signing tokens. Back up secrets separately from the database.
+- Before allowing SQLite or DuckDB connections, confirm that `CONNECTOR_FILE_ROOT` points to durable storage. Test file persistence across restarts and redeploys, backup recovery and concurrent access. Until then, use only PostgreSQL sources in a controlled staging environment. The app currently offers all three drivers.
+- Leave AI disabled during initial checks. Enabling the assistant requires installing the optional `ai` dependencies and configuring the model and provider credentials.
+- Verify `/health`, sign-in and a read-only test query after deployment. Repeat after a redeploy to confirm that saved credentials still work.
 
 ## Create the FastAPI Cloud Application
 
@@ -30,7 +37,8 @@ To enable Sentry, configure `SENTRY_DSN`.
 
 Add these required values and mark them as secrets:
 
-* `SECRET_KEY`: A secret key used to sign security tokens.
+* `SECRET_KEY` protects stored connector credentials.
+* `JWT_SECRET_KEY` signs login and reset tokens. If omitted, signing falls back to `SECRET_KEY`.
 * `FIRST_SUPERUSER_PASSWORD`: The password of the first superuser.
 * `DATABASE_URL`: The PostgreSQL connection URL, configured automatically when using a database integration.
 
@@ -44,7 +52,7 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 
 ## Configure Continuous Deployment
 
-The included `.github/workflows/deploy.yml` workflow builds the frontend, prepares the database, and deploys the application whenever changes are pushed to `master`. You can also run it manually from the **Actions** tab.
+The included `.github/workflows/deploy.yml` targets `master`. Pushes to this repository’s `main` branch do not deploy the app. After staging is configured, trigger the workflow manually from **Actions** and select `main`.
 
 Log in to FastAPI Cloud and configure the [deploy token](https://fastapicloud.com/docs/advanced-features/deploy-tokens/) and application ID as GitHub repository secrets:
 
