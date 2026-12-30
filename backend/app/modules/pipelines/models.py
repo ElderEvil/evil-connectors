@@ -4,7 +4,7 @@ from uuid import UUID
 from evillab_kit import BaseUUIDModel
 from evillab_kit.types import UTCDateTime
 from sqlalchemy import Text
-from sqlmodel import Field
+from sqlmodel import Field, SQLModel
 
 
 class Pipeline(BaseUUIDModel, table=True):
@@ -24,3 +24,20 @@ class Pipeline(BaseUUIDModel, table=True):
     last_rows: int | None = None
     last_output: str | None = None
     last_error: str | None = None
+
+
+class PipelineRun(BaseUUIDModel, table=True):
+    pipeline_id: UUID = Field(foreign_key="pipeline.id", ondelete="CASCADE", index=True)
+    started_at: datetime = Field(sa_type=UTCDateTime(timezone=True))
+    trigger: str
+    status: str = "running"
+    phase: str = "checking access"
+    duration_ms: int | None = None
+    rows: int | None = None
+    output: str | None = None
+    error: str | None = None
+
+
+class WorkerHeartbeat(SQLModel, table=True):
+    id: int = Field(primary_key=True)
+    seen_at: datetime = Field(sa_type=UTCDateTime(timezone=True))

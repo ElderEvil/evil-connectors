@@ -2,10 +2,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
+from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import Session, col, select
 
 from app.models import User
-from app.modules.pipelines.models import Pipeline
+from app.modules.pipelines.models import Pipeline, PipelineRun, WorkerHeartbeat
 
 
 @dataclass
@@ -43,3 +44,25 @@ class PipelineRepository:
 
     def delete(self, item: Pipeline) -> None:
         self.session.delete(item)
+
+    def history(self, uid: UUID, pid: UUID):
+        return self.session.exec(
+            select(PipelineRun)
+            .join(Pipeline)
+            .where(Pipeline.user_id == uid, Pipeline.id == pid)
+            .order_by(col(PipelineRun.id).desc())
+            .limit(100)
+        ).all()
+
+    def heartbeat(self):
+        return self.session.get(WorkerHeartbeat, 1)
+
+    def beat(self, now: datetime):
+        self.session.exec(
+            insert(WorkerHeartbeat)
+            .values(id=1, seen_at=now)
+            .on_conflict_do_update(index_elements=["id"], set_={"seen_at": now})
+        )
+
+    def record(self, run: PipelineRun):
+        self.session.add(run)

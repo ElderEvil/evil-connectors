@@ -1,5 +1,6 @@
 import re
 from datetime import UTC, datetime, timedelta
+from time import monotonic
 from uuid import UUID
 
 from evillab_kit import AccessDenied, InvalidInput, NotFound
@@ -10,9 +11,9 @@ from app.modules.connectors.adapters.sql import insert_target, validate_read_onl
 from app.modules.connectors.repository import ConnectorRepository
 from app.modules.connectors.service import ConnectorService
 from app.modules.execution.service import ExecutionService
-from app.modules.pipelines.models import Pipeline
+from app.modules.pipelines.models import Pipeline, PipelineRun
 from app.modules.pipelines.repository import PipelineRepository
-from app.modules.pipelines.schemas import PipelineCreate
+from app.modules.pipelines.schemas import PipelineCreate, PipelineOverview
 from app.shared.principal import Principal
 
 
@@ -46,7 +47,8 @@ class PipelineService:
         self.repo.session.commit()
         return item
 
-    def create(self, body: PipelineCreate) -> Pipeline:
+    def create(self, body: PipelineCreate, pid: UUID | None = None) -> Pipeline:
+        previous = self._locked(pid) if pid else None
         sql = validate_read_only_sql(body.sql)
         if body.bucket:
             if not re.fullmatch(r"[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*", body.target):
@@ -62,7 +64,44 @@ class PipelineService:
             sql_encrypted=encrypt_secret(sql),
         )
         self._check(item)
+        if previous:
+            previous.sqlmodel_update(
+                item.model_dump(
+                    include={
+                        "source_id",
+                        "destination_id",
+                        "name",
+                        "sql_encrypted",
+                        "target",
+                        "bucket",
+                        "interval_minutes",
+                    }
+                )
+            )
+            previous.next_run = None
+            previous.status = "ready"
+            previous.last_run = None
+            previous.last_rows = None
+            previous.last_output = None
+            previous.last_error = None
+            return self._save(previous)
         return self._save(item)
+
+    def history(self, pid: UUID):
+        return self.repo.history(self.uid, pid)
+
+    def overview(self) -> PipelineOverview:
+        beat = self.repo.heartbeat()
+        jobs = self.all()
+        return PipelineOverview(
+            online=bool(
+                beat and datetime.now(UTC) - beat.seen_at < timedelta(seconds=60)
+            ),
+            heartbeat=beat.seen_at if beat else None,
+            running=sum(j.status == "running" for j in jobs),
+            failed=sum(j.status == "failed" for j in jobs),
+            scheduled=sum(j.next_run is not None for j in jobs),
+        )
 
     def _locked(self, pid: UUID, *, remove: bool = False) -> Pipeline:
         item = self.repo.lock(self.uid, pid)
@@ -91,9 +130,10 @@ class PipelineService:
         self.repo.session.commit()
 
     def run(self, pid: UUID) -> Pipeline:
-        return self._execute(self._locked(pid))
+        item = self._locked(pid)
+        return self._execute(item, "retry" if item.status == "failed" else "manual")
 
-    def _execute(self, item: Pipeline) -> Pipeline:
+    def _execute(self, item: Pipeline, trigger: str = "scheduled") -> Pipeline:
         # Reserve the job before execution. Query history commits independently.
         scheduled = item.next_run is not None
         item.last_run = datetime.now(UTC)
@@ -102,20 +142,32 @@ class PipelineService:
         item.last_output = None
         item.last_rows = None
         item.status = "running"
+        started = monotonic()
+        run = PipelineRun(
+            pipeline_id=item.id, started_at=item.last_run, trigger=trigger
+        )
+        self.repo.record(run)
         self._save(item)
+
+        def phase(label: str) -> None:
+            run.phase = label
+            self.repo.session.commit()
+
         try:
             self._check(item)
+            phase("reading source")
             rows, output = ExecutionService(self.connectors).transfer(
                 item.source_id,
                 decrypt_secret(item.sql_encrypted),
                 item.destination_id,
                 item.target,
                 item.bucket,
+                before_write=lambda: phase("writing destination"),
             )
         except Exception:
             self.repo.session.rollback()
             item.status = "failed"
-            item.last_error = "Transfer failed. Check access, source limits and target schema. Inspect the destination before retrying."
+            item.last_error = f"Transfer failed while {run.phase}. Inspect the destination before retrying."
         else:
             item.status = "succeeded"
             item.last_rows = rows
@@ -124,7 +176,19 @@ class PipelineService:
                 item.next_run = datetime.now(UTC) + timedelta(
                     minutes=item.interval_minutes
                 )
+        run.duration_ms = round((monotonic() - started) * 1000)
+        run.rows = item.last_rows
+        run.output = item.last_output
+        run.error = item.last_error
+        run.status = item.status
+        if run.status == "succeeded":
+            run.phase = "completed"
         return self._save(item)
+
+
+def heartbeat(session: Session) -> None:
+    PipelineRepository(session).beat(datetime.now(UTC))
+    session.commit()
 
 
 def run_due(session: Session) -> bool:
@@ -137,6 +201,18 @@ def run_due(session: Session) -> bool:
         item.next_run = None
         item.status = "failed"
         item.last_error = "Account unavailable"
+        item.last_run = datetime.now(UTC)
+        item.last_output = item.last_rows = None
+        repo.record(
+            PipelineRun(
+                pipeline_id=item.id,
+                started_at=item.last_run,
+                trigger="scheduled",
+                status="failed",
+                duration_ms=0,
+                error=item.last_error,
+            )
+        )
         session.commit()
         return True
     actor = Principal(user_id=owner.id, is_superuser=owner.is_superuser)

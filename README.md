@@ -73,7 +73,7 @@ The console accepts one statement at a time. **Read / Write** commits successful
 
 In **Pipelines**, choose a read-only query and a writable destination. Each run appends matching columns to an existing table or creates a new JSON Lines object in an S3 folder. Runs copy the full result, so repeated appends can duplicate rows. The same input limits apply as for joins.
 
-Choose **Run now** for a manual transfer. For recurring transfers, start **Evil Connectors: Start pipeline worker** in Zed or run `uv run python -m app.modules.pipelines.worker` from `backend/`. Enable the schedule on the pipeline. A failed run pauses it. [Operations and recovery](docs/pipelines.md).
+Use **History** to review attempts and **Retry** after checking for partial writes. The dashboard shows worker health and the number of failed pipelines. Choose **Run now** for a manual transfer. For recurring transfers, start **Evil Connectors: Start pipeline worker** in Zed or run `uv run python -m app.modules.pipelines.worker` from `backend/`. Enable the schedule on the pipeline. A failed run pauses it. [Operations and recovery](docs/pipelines.md).
 
 ## Try RustFS locally
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PipelineHealth from "@/features/pipelines/PipelineHealth.vue"
 import { computed, ref } from "vue"
 import { useQuery } from "@tanstack/vue-query"
 import {
@@ -186,6 +187,7 @@ function workspace(id: string, tab?: string, saved?: string) {
       <Button variant="outline" @click="refetch()">Retry</Button>
     </div>
     <template v-else-if="data">
+      <PipelineHealth />
       <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div
           v-for="item in stats"

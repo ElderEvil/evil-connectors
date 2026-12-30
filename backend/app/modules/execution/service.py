@@ -105,10 +105,19 @@ class ExecutionService:
         return join_results(sql, sources, request.max_rows, started)
 
     def transfer(
-        self, source: UUID, sql: str, destination: UUID, target: str, bucket: str | None
+        self,
+        source: UUID,
+        sql: str,
+        destination: UUID,
+        target: str,
+        bucket: str | None,
+        *,
+        before_write: Callable[[], None] | None = None,
     ) -> tuple[int, str | None]:
         """Recheck destination authorization after reading the source."""
         result = self.snapshot(source, sql)
+        if before_write:
+            before_write()
         if bucket:
             storage = self.connectors.storage_for(destination, write=True)
             key = f"{target}/{uuid4()}.jsonl"

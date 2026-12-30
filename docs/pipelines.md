@@ -28,3 +28,9 @@ Keep the worker running while schedules are active. In the UI, choose **Enable s
 A worker reserves each pipeline before reading the source. Other workers skip a reserved pipeline. A transfer failure pauses the schedule. If the process stops mid-run, the pipeline can remain marked as running. Verify the worker has stopped and inspect the destination before retrying. After one hour, you can delete the interrupted definition and recreate it.
 
 Transfers append data. Repeated runs can produce duplicates. The app cannot roll back a remote write if the worker stops before it records success. Deleting a pipeline leaves previously transferred data in place.
+
+## Monitor transfers
+
+The dashboard and Pipelines page show the most recent worker heartbeat as online for 60 seconds. A separate thread updates it every 15 seconds, including during long transfers. An online worker can still be busy. Manual transfers work while the worker is offline.
+
+**History** shows the last 100 attempts, newest first. Each entry records the trigger, time, duration, result and destination or failure stage. Check the destination before choosing **Retry**. A retry starts a fresh transfer. Editing pauses the schedule and keeps the history. Duplicating creates a separate paused definition. Deleting a pipeline also deletes its history.
