@@ -5,16 +5,27 @@ Evil Connectors is a self-hosted SQL workspace for **PostgreSQL, SQLite and Duck
 The console starts in **Read-only** mode. Switch to **Read / Write** to edit data or change a schema. After a successful write, the workspace refreshes the catalog and table data.
 
 > [!IMPORTANT]
-> Run Evil Connectors in a trusted environment. File connections can use any path the backend process can access. The checked-in `.env` contains public development defaults. Override the secrets and passwords before deployment.
+> Run Evil Connectors in a trusted environment. Use dedicated source accounts with minimal privileges and restrict which PostgreSQL hosts the backend can reach. The checked-in `.env` contains public development defaults. Override the secrets and passwords before deployment.
 
 ## Quick start
 
-You'll need Docker Compose, [uv](https://docs.astral.sh/uv/), Python 3.14, Node.js 22.18+ or 24.11+, and pnpm 12. The app uses PostgreSQL for accounts and saved connections, even if you only connect to SQLite or DuckDB.
+You'll need Docker Compose or Podman, [uv](https://docs.astral.sh/uv/), Python 3.14, Node.js 22.18+ or 24.11+, and pnpm 12. The app uses PostgreSQL for accounts and saved connections, even if you only connect to SQLite or DuckDB.
 
 ```bash
 git clone https://github.com/ElderEvil/evil-connectors.git
 cd evil-connectors
-docker compose up -d --wait db mailpit
+```
+
+Start PostgreSQL and Mailpit with the command for your runtime.
+
+- **Docker** — `docker compose up -d --wait db mailpit`
+- **Podman** — `podman compose up -d --wait db mailpit`
+
+If your Podman installation lacks a Compose provider or `--wait` support, follow the [standalone Podman instructions](./development.md#standalone-podman).
+
+Then build and start the app from the repository root.
+
+```bash
 pnpm install
 pnpm run build
 
@@ -33,10 +44,10 @@ Open **Connections → New connection** and choose a driver.
 | Driver | Connection details |
 | --- | --- |
 | PostgreSQL | Host, port (default `5432`), database, username and password if required. |
-| SQLite | A file path on the backend host, such as `/tmp/evil-demo.sqlite`. |
-| DuckDB | A file path on the backend host, such as `/tmp/evil-demo.duckdb`. |
+| SQLite | A filename such as `evil-demo.sqlite`. |
+| DuckDB | A filename such as `evil-demo.duckdb`. |
 
-Choose **Test connection**, then **Create connection**. For file databases, testing can create the file if the parent directory exists and is writable. Use a mounted volume in containers. Deleting a saved connection leaves the file intact.
+Choose **Test connection**, then **Create connection**. Testing can create a file in the owner’s database folder. [See storage and upgrade instructions](./docs/access.md#file-storage) for existing files and container mounts. Deleting a saved connection leaves the file intact.
 
 Open the connection and run this in the **SQL console** to check the connection. This query works on all three drivers.
 
@@ -45,6 +56,10 @@ SELECT 'Hello from Evil Connectors' AS message;
 ```
 
 The console accepts one statement at a time. **Read / Write** commits successful changes immediately. The 500-row display limit only affects what you see. A statement can change more rows than it returns.
+
+## Sharing and API keys
+
+Open **Manage access** in a connection to share it with another account or issue an expiring API key for a coding assistant. Both default to read-only. Enabling writes allows data and schema changes. See [access levels and an API example](./docs/access.md).
 
 ## Development
 
@@ -66,4 +81,4 @@ The optional Pydantic AI assistant is off by default. Its current tools read the
 
 ## License
 
-[MIT](./LICENSE). Built on [ElderEvil/fastapi-vue-starter](https://github.com/ElderEvil/fastapi-vue-starter), a Vue port of [fastapi/full-stack-fastapi-template](https://github.com/fastapi/full-stack-fastapi-template).
+Original Evil Connectors work is licensed under [MIT + NO CLAUDE (MITNC-1.0)](./LICENSE). Third-party material retains its original terms. The [upstream MIT notice](./LICENSE.upstream) covers the template code from [ElderEvil/fastapi-vue-starter](https://github.com/ElderEvil/fastapi-vue-starter), a Vue port of [fastapi/full-stack-fastapi-template](https://github.com/fastapi/full-stack-fastapi-template).

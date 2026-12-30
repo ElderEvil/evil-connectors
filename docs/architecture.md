@@ -48,4 +48,4 @@ Use TanStack Query for server state and Vue composables for feature-local state.
 - `frontend/src/features/connections/` owns the list and dialogs. `frontend/src/features/workspace/` owns the console, result grid and catalog queries.
 - Check service behavior with `uv run pytest tests/services -q` from `backend/`. Run backend regression tests, frontend checks, the build and connector Playwright tests before merging. Preserve API contracts, schema and UI behavior during moves.
 
-Expanded permissions, API keys and filesystem restrictions belong to Slice 3. Execution history and auditing, AI chat and pipelines follow in later slices.
+The [permissions module](./access.md) adds shared access, scoped API keys and owner-specific file storage in Slice 3. Execution history and auditing, AI chat and pipelines follow in later slices.
