@@ -123,7 +123,8 @@ export function useCatalog(connectorId: string, enabled: () => boolean) {
   function selectTable(table: CatalogTable) {
     selectedTable.value = { schema: selectedSchema.value, table }
     offset.value = 0
-    if (activeTab.value !== "assistant") activeTab.value = "data"
+    if (!["assistant", "schema"].includes(activeTab.value))
+      activeTab.value = "data"
   }
 
   function previousPage() {
@@ -137,6 +138,9 @@ export function useCatalog(connectorId: string, enabled: () => boolean) {
   }
 
   function invalidateCatalog() {
+    void queryClient.invalidateQueries({
+      queryKey: ["catalog-relationships", connectorId],
+    })
     void queryClient.invalidateQueries({
       queryKey: ["catalog-schemas", connectorId],
     })
@@ -163,6 +167,7 @@ export function useCatalog(connectorId: string, enabled: () => boolean) {
     tablesError,
     filteredTables,
     columnsData,
+    columnsError: columnsQuery.isError,
     rowsData,
     rowsPending,
     rowsError,

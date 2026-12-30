@@ -24,6 +24,7 @@ from app.modules.connectors.schemas import (
     ExecuteRequest,
     QueryRequest,
     QueryResult,
+    Relationships,
     StatementResult,
     TableRowsResult,
 )
@@ -209,3 +210,12 @@ def ask_connector_schema(
         return ask_schema(prompt)
     except AssistantUnavailable as exc:
         raise HTTPException(503, "The schema assistant is unavailable") from exc
+
+
+@router.get("/{connector_id}/catalog/relationships")
+def read_relationships(
+    connectors: Connectors,
+    connector_id: uuid.UUID,
+    schema: str = Query(min_length=1, max_length=128),
+) -> Relationships:
+    return connectors.relationships(connector_id, schema)

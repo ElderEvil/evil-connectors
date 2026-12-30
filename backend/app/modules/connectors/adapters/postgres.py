@@ -13,6 +13,7 @@ import psycopg
 from psycopg import sql
 
 from app.modules.connectors.adapters.base import AdapterError, ConnectionConfig
+from app.modules.connectors.adapters.relationships import relationships
 from app.modules.connectors.adapters.sql import (
     error_message,
     first_keyword,
@@ -25,6 +26,7 @@ from app.modules.connectors.schemas import (
     CatalogColumn,
     CatalogTable,
     ConnectionTestResult,
+    ForeignKey,
     QueryResult,
     StatementResult,
     TableRowsResult,
@@ -307,3 +309,24 @@ class PostgresAdapter:
             conn.cursor().executemany(
                 insert_sql(target, data.columns, "%s").encode(), data.rows
             )
+
+    def foreign_keys(self, schema: str) -> list[ForeignKey]:
+        return relationships(
+            self._read_all(
+                """
+        SELECT fk.conname,child.relname,src.attname,parent_ns.nspname,parent.relname,dst.attname
+        FROM pg_constraint fk
+        JOIN pg_class child ON child.oid=fk.conrelid
+        JOIN pg_namespace child_ns ON child_ns.oid=child.relnamespace
+        JOIN pg_class parent ON parent.oid=fk.confrelid
+        JOIN pg_namespace parent_ns ON parent_ns.oid=parent.relnamespace
+        CROSS JOIN LATERAL unnest(fk.conkey,fk.confkey) WITH ORDINALITY AS pair(src,dst,pos)
+        JOIN pg_attribute src ON src.attrelid=child.oid AND src.attnum=pair.src
+        JOIN pg_attribute dst ON dst.attrelid=parent.oid AND dst.attnum=pair.dst
+        WHERE fk.contype='f' AND child_ns.nspname=%s
+          AND has_table_privilege(child.oid,'SELECT') AND has_table_privilege(parent.oid,'SELECT')
+        ORDER BY child.relname,fk.conname,pair.pos
+        """,
+                (schema,),
+            )
+        )

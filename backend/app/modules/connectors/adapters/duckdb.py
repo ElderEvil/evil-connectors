@@ -9,6 +9,7 @@ from typing import Any
 import duckdb
 
 from app.modules.connectors.adapters.base import AdapterError, ConnectionConfig
+from app.modules.connectors.adapters.relationships import relationships
 from app.modules.connectors.adapters.sql import (
     error_message,
     first_keyword,
@@ -21,6 +22,7 @@ from app.modules.connectors.schemas import (
     CatalogColumn,
     CatalogTable,
     ConnectionTestResult,
+    ForeignKey,
     QueryResult,
     StatementResult,
     TableRowsResult,
@@ -279,3 +281,16 @@ class DuckDBAdapter:
             conn.begin()
             conn.executemany(insert_sql(target, data.columns, "?"), data.rows)
             conn.commit()
+
+    def foreign_keys(self, schema: str) -> list[ForeignKey]:
+        return relationships(
+            self._read_all(
+                """
+        SELECT constraint_name,table_name,unnest(constraint_column_names),
+               schema_name,referenced_table,unnest(referenced_column_names)
+        FROM duckdb_constraints()
+        WHERE schema_name=? AND constraint_type='FOREIGN KEY'
+        """,
+                [schema],
+            )
+        )

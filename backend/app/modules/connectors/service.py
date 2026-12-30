@@ -35,6 +35,7 @@ from app.modules.connectors.schemas import (
     ConnectorsPublic,
     ConnectorTest,
     ConnectorUpdate,
+    Relationships,
     TableRowsResult,
 )
 from app.modules.permissions.policy import Rights, rights_for
@@ -543,4 +544,10 @@ class ConnectorService:
     ) -> TableRowsResult:
         return self.adapter_for(connector_id).fetch_rows(
             schema, table, limit=limit, offset=offset
+        )
+
+    def relationships(self, connector_id: uuid.UUID, schema: str) -> Relationships:
+        return Relationships(
+            schema_name=schema,
+            foreign_keys=self.adapter_for(connector_id).foreign_keys(schema),
         )
