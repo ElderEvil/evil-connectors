@@ -3,6 +3,7 @@ from datetime import datetime
 
 from evillab_kit import (
     BaseUUIDModel,
+    Page,
     TimeStampMixin,
 )
 from pydantic import EmailStr
@@ -65,9 +66,8 @@ class UserPublic(UserBase):
     created_at: datetime | None = None
 
 
-class UsersPublic(SQLModel):
-    data: list[UserPublic]
-    count: int
+class UsersPublic(Page[UserPublic]):
+    pass
 
 
 # Shared properties
@@ -102,9 +102,8 @@ class ItemPublic(ItemBase):
     created_at: datetime | None = None
 
 
-class ItemsPublic(SQLModel):
-    data: list[ItemPublic]
-    count: int
+class ItemsPublic(Page[ItemPublic]):
+    pass
 
 
 # Generic message

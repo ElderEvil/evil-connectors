@@ -49,3 +49,7 @@ Use TanStack Query for server state and Vue composables for feature-local state.
 - Check service behavior with `uv run pytest tests/services -q` from `backend/`. Run backend regression tests, frontend checks, the build and connector Playwright tests before merging. Preserve API contracts, schema and UI behavior during moves.
 
 The [permissions module](./access.md) adds shared access, scoped API keys and owner-specific file storage in Slice 3. Execution history and auditing, AI chat and pipelines follow in later slices.
+
+## Future streaming transports
+
+Evaluate WebSockets when pipeline runs need two-way controls such as pause, resume or cancellation. Compare them with server-sent events for one-way progress and chat output. Before choosing a transport, test reconnects, slow consumers, authorization changes during a run and cleanup on disconnect. Keep execution and access checks in the existing services. Reconnecting must never replay a write.

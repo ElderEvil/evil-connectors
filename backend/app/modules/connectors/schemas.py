@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
+from evillab_kit import Page
 from pydantic import BaseModel
 from sqlmodel import Field, SQLModel
 
@@ -34,9 +35,8 @@ class ConnectorPublic(ConnectorBase):
     updated_at: datetime | None = None
 
 
-class ConnectorsPublic(SQLModel):
-    data: list[ConnectorPublic]
-    count: int
+class ConnectorsPublic(Page[ConnectorPublic]):
+    pass
 
 
 class ConnectorTest(SQLModel):

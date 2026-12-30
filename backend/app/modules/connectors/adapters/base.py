@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import Protocol
 
+from evillab_kit import DomainError
+
 from app.modules.connectors.schemas import (
     CatalogColumn,
     CatalogTable,
@@ -13,7 +15,7 @@ from app.modules.connectors.schemas import (
 )
 
 
-class AdapterError(Exception):
+class AdapterError(DomainError):
     """A user-facing error raised by a source adapter operation."""
 
 
