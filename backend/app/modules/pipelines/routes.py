@@ -85,3 +85,10 @@ def reset_watermark(service: Pipelines, pid: UUID) -> PipelinePublic:
     return PipelinePublic.model_validate(
         service.reset_watermark(pid), from_attributes=True
     )
+
+
+@router.post("/{pid}/reset-offset")
+def reset_pipeline_offset(service: Pipelines, pid: UUID) -> PipelinePublic:
+    return PipelinePublic.model_validate(
+        service.reset_offset(pid), from_attributes=True
+    )

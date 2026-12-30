@@ -1,15 +1,22 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from app.modules.events.schemas import Partition
 from app.modules.storage.schemas import Bucket
 
 ColumnName = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")]
 
 
+class StreamSource(Partition):
+    start: Literal["earliest", "latest"] = "earliest"
+    batch_size: int = Field(default=100, ge=1, le=500)
+
+
 class Definition(BaseModel):
+    stream: StreamSource | None = None
     watermark_column: ColumnName | None = None
     upsert_key: ColumnName | None = None
     name: str = Field(max_length=80, pattern=r"\S")
@@ -21,10 +28,14 @@ class Definition(BaseModel):
 
 
 class PipelineCreate(Definition):
-    sql: str = Field(min_length=1, max_length=100000, pattern=r"\S")
+    sql: str | None = Field(
+        default=None, min_length=1, max_length=100000, pattern=r"\S"
+    )
 
 
 class PipelinePublic(Definition):
+    retry_count: int = 0
+    next_offset: str | None = None
     watermark: str | None = None
     id: UUID
     next_run: datetime | None
@@ -36,6 +47,7 @@ class PipelinePublic(Definition):
 
 
 class RunPublic(BaseModel):
+    next_offset: str | None = None
     watermark: str | None = None
     id: UUID
     started_at: datetime

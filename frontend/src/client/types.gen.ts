@@ -1023,6 +1023,7 @@ export type ObjectPage = {
  * PipelineCreate
  */
 export type PipelineCreate = {
+    stream?: StreamSource | null;
     /**
      * Watermark Column
      */
@@ -1058,7 +1059,7 @@ export type PipelineCreate = {
     /**
      * Sql
      */
-    sql: string;
+    sql?: string | null;
 };
 
 /**
@@ -1091,6 +1092,7 @@ export type PipelineOverview = {
  * PipelinePublic
  */
 export type PipelinePublic = {
+    stream?: StreamSource | null;
     /**
      * Watermark Column
      */
@@ -1123,6 +1125,14 @@ export type PipelinePublic = {
      * Interval Minutes
      */
     interval_minutes?: number | null;
+    /**
+     * Retry Count
+     */
+    retry_count?: number;
+    /**
+     * Next Offset
+     */
+    next_offset?: string | null;
     /**
      * Watermark
      */
@@ -1273,6 +1283,10 @@ export type RenameRequest = {
  * RunPublic
  */
 export type RunPublic = {
+    /**
+     * Next Offset
+     */
+    next_offset?: string | null;
     /**
      * Watermark
      */
@@ -1453,6 +1467,28 @@ export type StatementResult = {
      * Duration Ms
      */
     duration_ms: number;
+};
+
+/**
+ * StreamSource
+ */
+export type StreamSource = {
+    /**
+     * Topic
+     */
+    topic: string;
+    /**
+     * Partition
+     */
+    partition: number;
+    /**
+     * Start
+     */
+    start?: 'earliest' | 'latest';
+    /**
+     * Batch Size
+     */
+    batch_size?: number;
 };
 
 /**
@@ -3592,6 +3628,36 @@ export type pipelinesResetWatermarkResponses = {
 };
 
 export type pipelinesResetWatermarkResponse = pipelinesResetWatermarkResponses[keyof pipelinesResetWatermarkResponses];
+
+export type pipelinesResetPipelineOffsetData = {
+    body?: never;
+    path: {
+        /**
+         * Pid
+         */
+        pid: string;
+    };
+    query?: never;
+    url: '/api/v1/pipelines/{pid}/reset-offset';
+};
+
+export type pipelinesResetPipelineOffsetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type pipelinesResetPipelineOffsetError = pipelinesResetPipelineOffsetErrors[keyof pipelinesResetPipelineOffsetErrors];
+
+export type pipelinesResetPipelineOffsetResponses = {
+    /**
+     * Successful Response
+     */
+    200: PipelinePublic;
+};
+
+export type pipelinesResetPipelineOffsetResponse = pipelinesResetPipelineOffsetResponses[keyof pipelinesResetPipelineOffsetResponses];
 
 export type storageListBucketsData = {
     body?: never;

@@ -87,7 +87,9 @@ The console shows live elapsed time for active queries over WebSocket and accept
 
 In **Pipelines**, choose a read-only query and a writable destination. The default copies a full result into an existing table or a new JSON Lines object in S3. Enable **Incremental reads** to copy up to 1,000 new rows per run using a unique, increasing integer. **Upsert matching rows** updates existing keys on PostgreSQL, SQLite, DuckDB and Turso. See [transfer options](docs/pipelines.md#incremental-reads-and-upserts) for an example.
 
-Use **History** to review attempts and **Retry** after checking for partial writes. The dashboard shows worker health and the number of failed pipelines. Choose **Run now** for a manual transfer. For recurring transfers, start **Evil Connectors: Start pipeline worker** in Zed or run `uv run python -m app.modules.pipelines.worker` from `backend/`. Enable the schedule on the pipeline. A failed run pauses it. [Operations and recovery](docs/pipelines.md).
+For **Kafka / Redpanda**, choose a topic and partition, then select an existing PostgreSQL, DuckDB, SQLite or Turso table. **Run now** copies one batch. **Start stream** lets the worker continue from the saved offset. [Prepare the table and review retry behavior](docs/pipelines.md#kafka-and-redpanda-pipelines).
+
+Use **History** to review attempts and **Retry** after checking for partial writes. The dashboard shows worker health and the number of failed pipelines. Choose **Run now** for a manual transfer. For recurring transfers, start **Evil Connectors: Start pipeline worker** in Zed or run `uv run python -m app.modules.pipelines.worker` from `backend/`. Enable the schedule on the pipeline. A failed SQL run pauses its schedule. [Operations and recovery](docs/pipelines.md).
 
 ## Try RustFS locally
 
