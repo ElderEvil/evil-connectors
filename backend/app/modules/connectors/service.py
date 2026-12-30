@@ -214,12 +214,22 @@ class ConnectorService:
             self.repository.session, self._get(connector_id, manage=True)
         )
 
+    def query_adapter_for(
+        self, connector_id: uuid.UUID
+    ) -> SQLAdapter | ObjectStorageAdapter:
+        adapter = _adapter_for(self._get(connector_id))
+        if not isinstance(adapter, (SQLAdapter, ObjectStorageAdapter)):
+            raise InvalidConnection("This connector does not support queries")
+        return adapter
+
     def adapter_for(
         self, connector_id: uuid.UUID, *, write: bool = False
     ) -> SQLAdapter:
         connector = self._get(connector_id, write=write)
         if connector.driver == ConnectorDriver.S3:
-            raise InvalidConnection("SQL is unavailable for object storage")
+            raise InvalidConnection(
+                "Object storage supports read-only queries without a database catalog"
+            )
         adapter = _adapter_for(connector)
         if not isinstance(adapter, SQLAdapter):
             raise InvalidConnection("This connector does not support SQL")

@@ -25,6 +25,7 @@ import ResultGrid from "@/features/workspace/components/ResultGrid.vue"
 import useCustomToast from "@/composables/useCustomToast"
 import { extractErrorMessage } from "@/utils"
 
+const emit = defineEmits<{ openSql: [draft: string] }>()
 const props = defineProps<{ connector: ConnectorPublic }>()
 const path = { connector_id: props.connector.id }
 const root = ["storage", path.connector_id, props.connector.updated_at]
@@ -199,6 +200,16 @@ async function submit() {
     busy.value = false
   }
 }
+const sqlDraft = computed(() => {
+  const key = selected.value?.key
+  const format = key?.match(/\.(csv|json|parquet)$/i)?.[1]?.toLowerCase()
+  if (!key || !format || key.includes("*")) return ""
+  const uri = ("s3://" + bucket.value + "/" + key).replaceAll("'", "''")
+  return `SELECT *
+FROM read_${format}('${uri}')
+LIMIT 100;`
+})
+
 async function download() {
   const query = itemQuery.value
   try {
@@ -370,6 +381,9 @@ async function download() {
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h3 class="break-all font-mono text-sm">{{ selected.key }}</h3>
           <div class="flex flex-wrap gap-2">
+            <Button v-if="sqlDraft" size="sm" @click="emit('openSql', sqlDraft)"
+              >Open in SQL</Button
+            >
             <Button size="sm" variant="outline" @click="download"
               ><Download class="size-4" />Download</Button
             >

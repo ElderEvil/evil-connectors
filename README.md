@@ -63,7 +63,7 @@ The console accepts one statement at a time. **Read / Write** commits successful
 
 Run `bash scripts/start-rustfs.sh` or **Evil Connectors: Start RustFS** in Zed. The script uses Podman or Docker and prints the path to the local credentials. Create a bucket in the [RustFS console](http://127.0.0.1:9001).
 
-In **New connection → RustFS / S3**, use `http://127.0.0.1:9000`, region `us-east-1` and your storage credentials. Test and save the connection, then open the bucket and upload a CSV. See [object storage](./docs/storage.md) for permissions, limits and API details.
+In **New connection → RustFS / S3**, use `http://127.0.0.1:9000`, region `us-east-1` and your storage credentials. Test and save the connection, then open the bucket and upload a CSV. Select the file and choose **Open in SQL** to review and run a read-only DuckDB query. See [object storage](./docs/storage.md) for permissions, limits and API details.
 
 ## Sharing and API keys
 
