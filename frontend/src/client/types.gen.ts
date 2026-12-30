@@ -297,7 +297,7 @@ export type ConnectorCreate = {
  *
  * Supported source drivers.
  */
-export type ConnectorDriver = 'clickhouse' | 'redis' | 'mysql' | 'mariadb' | 'postgres' | 'turso' | 'sqlite' | 'duckdb' | 's3';
+export type ConnectorDriver = 'clickhouse' | 'redis' | 'mongodb' | 'mysql' | 'mariadb' | 'postgres' | 'turso' | 'sqlite' | 'duckdb' | 's3';
 
 /**
  * ConnectorPublic
@@ -521,6 +521,34 @@ export type Dashboard = {
 };
 
 /**
+ * DocumentPage
+ */
+export type DocumentPage = {
+    /**
+     * Documents
+     */
+    documents: Array<DocumentPreview>;
+    /**
+     * Has More
+     */
+    has_more: boolean;
+};
+
+/**
+ * DocumentPreview
+ */
+export type DocumentPreview = {
+    /**
+     * Content
+     */
+    content: string;
+    /**
+     * Truncated
+     */
+    truncated: boolean;
+};
+
+/**
  * ExecuteRequest
  */
 export type ExecuteRequest = {
@@ -542,6 +570,28 @@ export type Expiry = {
      * Seconds
      */
     seconds: number | null;
+};
+
+/**
+ * FindDocuments
+ */
+export type FindDocuments = {
+    /**
+     * Collection
+     */
+    collection: string;
+    /**
+     * Filter Json
+     */
+    filter_json?: string;
+    /**
+     * Offset
+     */
+    offset?: number;
+    /**
+     * Limit
+     */
+    limit?: number;
 };
 
 /**
@@ -2679,6 +2729,68 @@ export type dashboardEditQueryResponses = {
 };
 
 export type dashboardEditQueryResponse = dashboardEditQueryResponses[keyof dashboardEditQueryResponses];
+
+export type documentsListCollectionsData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: never;
+    url: '/api/v1/connectors/{connector_id}/mongodb/collections';
+};
+
+export type documentsListCollectionsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type documentsListCollectionsError = documentsListCollectionsErrors[keyof documentsListCollectionsErrors];
+
+export type documentsListCollectionsResponses = {
+    /**
+     * Response Documents-List Collections
+     *
+     * Successful Response
+     */
+    200: Array<string>;
+};
+
+export type documentsListCollectionsResponse = documentsListCollectionsResponses[keyof documentsListCollectionsResponses];
+
+export type documentsFindDocumentsData = {
+    body: FindDocuments;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: never;
+    url: '/api/v1/connectors/{connector_id}/mongodb/find';
+};
+
+export type documentsFindDocumentsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type documentsFindDocumentsError = documentsFindDocumentsErrors[keyof documentsFindDocumentsErrors];
+
+export type documentsFindDocumentsResponses = {
+    /**
+     * Successful Response
+     */
+    200: DocumentPage;
+};
+
+export type documentsFindDocumentsResponse = documentsFindDocumentsResponses[keyof documentsFindDocumentsResponses];
 
 export type redisScanKeysData = {
     body?: never;
