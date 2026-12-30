@@ -17,7 +17,7 @@ ARG VITE_API_URL=
 RUN pnpm --filter frontend build
 
 
-FROM python:3.15
+FROM python:3.14
 
 ENV PYTHONUNBUFFERED=1
 
