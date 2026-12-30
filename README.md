@@ -1,11 +1,11 @@
 # Evil Connectors
 
-Evil Connectors is a self-hosted SQL workspace for **PostgreSQL, SQLite and DuckDB**. Browse schemas, inspect columns and primary keys, page through table rows, and run SQL in your browser.
+Evil Connectors is a self-hosted workspace for **PostgreSQL, SQLite, DuckDB and S3-compatible storage**. Browse schemas, inspect columns and primary keys, page through table rows, and run SQL in your browser. Explore RustFS buckets and preview CSV, JSON and Parquet files.
 
 The console starts in **Read-only** mode. Switch to **Read / Write** to edit data or change a schema. After a successful write, the workspace refreshes the catalog and table data.
 
 > [!IMPORTANT]
-> Run Evil Connectors in a trusted environment. Use dedicated source accounts with minimal privileges and restrict which PostgreSQL hosts the backend can reach. The checked-in `.env` contains public development defaults. Override the secrets and passwords before deployment.
+> Run Evil Connectors in a trusted environment. Use dedicated source accounts with minimal privileges and restrict which database and storage hosts the backend can reach. The checked-in `.env` contains public development defaults. Override the secrets and passwords before deployment.
 
 ## Quick start
 
@@ -39,7 +39,7 @@ uv run fastapi dev
 
 Open [Evil Connectors](http://localhost:8000) and sign in with the local defaults `admin@example.com` and `changethis`. The [interactive API docs](http://localhost:8000/docs) run on the same server.
 
-## Try your first connection
+## Try a database connection
 
 Open **Connections → New connection** and choose a driver.
 
@@ -58,6 +58,12 @@ SELECT 'Hello from Evil Connectors' AS message;
 ```
 
 The console accepts one statement at a time. **Read / Write** commits successful changes immediately. The 500-row display limit only affects what you see. A statement can change more rows than it returns.
+
+## Try RustFS locally
+
+Run `bash scripts/start-rustfs.sh` or **Evil Connectors: Start RustFS** in Zed. The script uses Podman or Docker and prints the path to the local credentials. Create a bucket in the [RustFS console](http://127.0.0.1:9001).
+
+In **New connection → RustFS / S3**, use `http://127.0.0.1:9000`, region `us-east-1` and your storage credentials. Test and save the connection, then open the bucket and upload a CSV. See [object storage](./docs/storage.md) for permissions, limits and API details.
 
 ## Sharing and API keys
 

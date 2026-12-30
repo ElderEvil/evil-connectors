@@ -49,6 +49,16 @@ export type Body_login_login_access_token = {
 };
 
 /**
+ * Body_storage-upload_object
+ */
+export type Body_storage_upload_object = {
+    /**
+     * File
+     */
+    file: Blob | File;
+};
+
+/**
  * CatalogColumn
  */
 export type CatalogColumn = {
@@ -194,6 +204,18 @@ export type ConnectorCreate = {
      */
     path?: string | null;
     /**
+     * Endpoint
+     */
+    endpoint?: string | null;
+    /**
+     * Region
+     */
+    region?: string | null;
+    /**
+     * Access Key Id
+     */
+    access_key_id?: string | null;
+    /**
      * Password
      */
     password?: string | null;
@@ -204,7 +226,7 @@ export type ConnectorCreate = {
  *
  * Supported source drivers.
  */
-export type ConnectorDriver = 'postgres' | 'sqlite' | 'duckdb';
+export type ConnectorDriver = 'postgres' | 'sqlite' | 'duckdb' | 's3';
 
 /**
  * ConnectorPublic
@@ -239,6 +261,18 @@ export type ConnectorPublic = {
      * Path
      */
     path?: string | null;
+    /**
+     * Endpoint
+     */
+    endpoint?: string | null;
+    /**
+     * Region
+     */
+    region?: string | null;
+    /**
+     * Access Key Id
+     */
+    access_key_id?: string | null;
     /**
      * Assistant Enabled
      */
@@ -310,6 +344,18 @@ export type ConnectorTest = {
      * Path
      */
     path?: string | null;
+    /**
+     * Endpoint
+     */
+    endpoint?: string | null;
+    /**
+     * Region
+     */
+    region?: string | null;
+    /**
+     * Access Key Id
+     */
+    access_key_id?: string | null;
 };
 
 /**
@@ -345,6 +391,18 @@ export type ConnectorUpdate = {
      * Path
      */
     path?: string | null;
+    /**
+     * Endpoint
+     */
+    endpoint?: string | null;
+    /**
+     * Region
+     */
+    region?: string | null;
+    /**
+     * Access Key Id
+     */
+    access_key_id?: string | null;
     /**
      * Password
      */
@@ -588,6 +646,96 @@ export type NewPassword = {
 };
 
 /**
+ * ObjectDetails
+ */
+export type ObjectDetails = {
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Size
+     */
+    size: number;
+    /**
+     * Modified
+     */
+    modified: string;
+    /**
+     * Etag
+     */
+    etag: string;
+    /**
+     * Content Type
+     */
+    content_type: string;
+    /**
+     * Metadata
+     */
+    metadata: {
+        [key: string]: string;
+    };
+};
+
+/**
+ * ObjectInfo
+ */
+export type ObjectInfo = {
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Size
+     */
+    size: number;
+    /**
+     * Modified
+     */
+    modified: string;
+    /**
+     * Etag
+     */
+    etag: string;
+};
+
+/**
+ * ObjectPage
+ */
+export type ObjectPage = {
+    /**
+     * Objects
+     */
+    objects: Array<ObjectInfo>;
+    /**
+     * Folders
+     */
+    folders: Array<string>;
+    /**
+     * Next Token
+     */
+    next_token: string | null;
+};
+
+/**
+ * Preview
+ */
+export type Preview = {
+    /**
+     * Columns
+     */
+    columns: Array<string>;
+    /**
+     * Rows
+     */
+    rows: Array<Array<unknown>>;
+    /**
+     * Truncated
+     */
+    truncated: boolean;
+};
+
+/**
  * PrivateUserCreate
  */
 export type PrivateUserCreate = {
@@ -647,6 +795,24 @@ export type QueryResult = {
      * Duration Ms
      */
     duration_ms: number;
+};
+
+/**
+ * RenameRequest
+ */
+export type RenameRequest = {
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Destination
+     */
+    destination: string;
+    /**
+     * Etag
+     */
+    etag: string;
 };
 
 /**
@@ -2113,6 +2279,317 @@ export type accessRevokeKeyResponses = {
 };
 
 export type accessRevokeKeyResponse = accessRevokeKeyResponses[keyof accessRevokeKeyResponses];
+
+export type storageListBucketsData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: never;
+    url: '/api/v1/connectors/{connector_id}/storage/buckets';
+};
+
+export type storageListBucketsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type storageListBucketsError = storageListBucketsErrors[keyof storageListBucketsErrors];
+
+export type storageListBucketsResponses = {
+    /**
+     * Response Storage-List Buckets
+     *
+     * Successful Response
+     */
+    200: Array<string>;
+};
+
+export type storageListBucketsResponse = storageListBucketsResponses[keyof storageListBucketsResponses];
+
+export type storageDeleteObjectData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query: {
+        /**
+         * Bucket
+         */
+        bucket: string;
+        /**
+         * Key
+         */
+        key: string;
+        /**
+         * Etag
+         */
+        etag: string;
+    };
+    url: '/api/v1/connectors/{connector_id}/storage/objects';
+};
+
+export type storageDeleteObjectErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type storageDeleteObjectError = storageDeleteObjectErrors[keyof storageDeleteObjectErrors];
+
+export type storageDeleteObjectResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type storageDeleteObjectResponse = storageDeleteObjectResponses[keyof storageDeleteObjectResponses];
+
+export type storageListObjectsData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query: {
+        /**
+         * Bucket
+         */
+        bucket: string;
+        /**
+         * Prefix
+         */
+        prefix?: string;
+        /**
+         * Token
+         */
+        token?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/connectors/{connector_id}/storage/objects';
+};
+
+export type storageListObjectsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type storageListObjectsError = storageListObjectsErrors[keyof storageListObjectsErrors];
+
+export type storageListObjectsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ObjectPage;
+};
+
+export type storageListObjectsResponse = storageListObjectsResponses[keyof storageListObjectsResponses];
+
+export type storageObjectMetadataData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query: {
+        /**
+         * Bucket
+         */
+        bucket: string;
+        /**
+         * Key
+         */
+        key: string;
+    };
+    url: '/api/v1/connectors/{connector_id}/storage/metadata';
+};
+
+export type storageObjectMetadataErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type storageObjectMetadataError = storageObjectMetadataErrors[keyof storageObjectMetadataErrors];
+
+export type storageObjectMetadataResponses = {
+    /**
+     * Successful Response
+     */
+    200: ObjectDetails;
+};
+
+export type storageObjectMetadataResponse = storageObjectMetadataResponses[keyof storageObjectMetadataResponses];
+
+export type storagePreviewData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query: {
+        /**
+         * Bucket
+         */
+        bucket: string;
+        /**
+         * Key
+         */
+        key: string;
+    };
+    url: '/api/v1/connectors/{connector_id}/storage/preview';
+};
+
+export type storagePreviewErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type storagePreviewError = storagePreviewErrors[keyof storagePreviewErrors];
+
+export type storagePreviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: Preview;
+};
+
+export type storagePreviewResponse = storagePreviewResponses[keyof storagePreviewResponses];
+
+export type storageDownloadObjectData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query: {
+        /**
+         * Bucket
+         */
+        bucket: string;
+        /**
+         * Key
+         */
+        key: string;
+    };
+    url: '/api/v1/connectors/{connector_id}/storage/download';
+};
+
+export type storageDownloadObjectErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type storageDownloadObjectError = storageDownloadObjectErrors[keyof storageDownloadObjectErrors];
+
+export type storageDownloadObjectResponses = {
+    /**
+     * Successful Response
+     */
+    200: Blob | File;
+};
+
+export type storageDownloadObjectResponse = storageDownloadObjectResponses[keyof storageDownloadObjectResponses];
+
+export type storageUploadObjectData = {
+    body: Body_storage_upload_object;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query: {
+        /**
+         * Bucket
+         */
+        bucket: string;
+        /**
+         * Key
+         */
+        key: string;
+    };
+    url: '/api/v1/connectors/{connector_id}/storage/upload';
+};
+
+export type storageUploadObjectErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type storageUploadObjectError = storageUploadObjectErrors[keyof storageUploadObjectErrors];
+
+export type storageUploadObjectResponses = {
+    /**
+     * Successful Response
+     */
+    201: unknown;
+};
+
+export type storageRenameObjectData = {
+    body: RenameRequest;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query: {
+        /**
+         * Bucket
+         */
+        bucket: string;
+    };
+    url: '/api/v1/connectors/{connector_id}/storage/rename';
+};
+
+export type storageRenameObjectErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type storageRenameObjectError = storageRenameObjectErrors[keyof storageRenameObjectErrors];
+
+export type storageRenameObjectResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type storageRenameObjectResponse = storageRenameObjectResponses[keyof storageRenameObjectResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;

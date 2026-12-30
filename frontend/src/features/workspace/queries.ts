@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/vue-query"
 import { computed, ref, watch } from "vue"
 import { type CatalogTable, ConnectorsService } from "@/client"
 
-export function useCatalog(connectorId: string) {
+export function useCatalog(connectorId: string, enabled: () => boolean) {
   const queryClient = useQueryClient()
   const selectedSchema = ref("public")
   const selectedTable = ref<{ schema: string; table: CatalogTable } | null>(
@@ -14,6 +14,7 @@ export function useCatalog(connectorId: string) {
   const activeTab = ref("data")
 
   const schemasQuery = useQuery({
+    enabled: computed(enabled),
     queryKey: ["catalog-schemas", connectorId],
     queryFn: async () =>
       (
@@ -37,7 +38,7 @@ export function useCatalog(connectorId: string) {
           query: { schema: selectedSchema.value },
         })
       ).data,
-    enabled: computed(() => Boolean(schemas.value.length)),
+    enabled: computed(() => enabled() && Boolean(schemas.value.length)),
   })
   const tables = computed(() => tablesQuery.data.value?.tables ?? [])
   const tablesPending = computed(() => tablesQuery.isPending.value)
@@ -71,7 +72,7 @@ export function useCatalog(connectorId: string) {
         })
       ).data
     },
-    enabled: computed(() => Boolean(selectedTable.value)),
+    enabled: computed(() => enabled() && Boolean(selectedTable.value)),
   })
   const columnsData = computed(() => columnsQuery.data.value ?? null)
 
@@ -99,7 +100,8 @@ export function useCatalog(connectorId: string) {
       ).data
     },
     enabled: computed(
-      () => Boolean(selectedTable.value) && activeTab.value === "data",
+      () =>
+        enabled() && Boolean(selectedTable.value) && activeTab.value === "data",
     ),
   })
   const rowsData = computed(() => rowsQuery.data.value ?? null)

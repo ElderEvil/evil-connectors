@@ -4,6 +4,7 @@ from app.api.routes import items, login, private, users, utils
 from app.core.config import settings
 from app.modules.connectors import routes as connectors
 from app.modules.permissions import routes as permissions
+from app.modules.storage import routes as storage
 
 api_router = APIRouter()
 api_router.include_router(login.router)
@@ -12,6 +13,7 @@ api_router.include_router(utils.router)
 api_router.include_router(items.router)
 api_router.include_router(connectors.router)
 api_router.include_router(permissions.router)
+api_router.include_router(storage.router)
 
 
 if settings.FASTAPI_ENV == "development":

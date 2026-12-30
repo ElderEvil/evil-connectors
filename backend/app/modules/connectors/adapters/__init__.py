@@ -5,10 +5,13 @@ from collections.abc import Callable
 from app.modules.connectors.adapters.base import (
     AdapterError,
     ConnectionConfig,
+    ObjectStorageAdapter,
     SourceAdapter,
+    SQLAdapter,
 )
 from app.modules.connectors.adapters.duckdb import DuckDBAdapter
 from app.modules.connectors.adapters.postgres import PostgresAdapter
+from app.modules.connectors.adapters.s3 import S3Adapter
 from app.modules.connectors.adapters.sql import (
     validate_read_only_sql,
     validate_single_statement,
@@ -17,6 +20,7 @@ from app.modules.connectors.adapters.sqlite import SQLiteAdapter
 from app.modules.connectors.models import ConnectorDriver
 
 ADAPTERS: dict[ConnectorDriver, Callable[[ConnectionConfig], SourceAdapter]] = {
+    ConnectorDriver.S3: S3Adapter,
     ConnectorDriver.POSTGRES: PostgresAdapter,
     ConnectorDriver.SQLITE: SQLiteAdapter,
     ConnectorDriver.DUCKDB: DuckDBAdapter,
@@ -39,6 +43,9 @@ __all__ = [
     "PostgresAdapter",
     "SQLiteAdapter",
     "SourceAdapter",
+    "SQLAdapter",
+    "ObjectStorageAdapter",
+    "S3Adapter",
     "build_adapter",
     "validate_read_only_sql",
     "validate_single_statement",

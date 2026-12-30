@@ -12,6 +12,12 @@
     "allow_concurrent_runs": false
   },
   {
+    "label": "Evil Connectors: Start RustFS",
+    "command": "bash scripts/start-rustfs.sh",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "allow_concurrent_runs": false
+  },
+  {
     "label": "Evil Connectors: Start FastAPI",
     "command": "uv run fastapi dev",
     "cwd": "$ZED_WORKTREE_ROOT/backend",

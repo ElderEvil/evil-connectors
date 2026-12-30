@@ -4,7 +4,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from app.modules.connectors.adapters import AdapterError, SourceAdapter
+from app.modules.connectors.adapters import AdapterError, SQLAdapter
 from app.modules.connectors.errors import AccessDenied
 from app.modules.connectors.models import Connector
 from app.modules.connectors.repository import ConnectorRepository
@@ -36,7 +36,7 @@ def test_other_owner_denied_before_adapter_creation(write: bool) -> None:
 
 def test_execution_mode_and_limits() -> None:
     connectors = Mock(spec=ConnectorService)
-    adapter = Mock(spec=SourceAdapter)
+    adapter = Mock(spec=SQLAdapter)
     connectors.adapter_for.return_value = adapter
     service = ExecutionService(connectors)
     key = uuid4()
@@ -50,7 +50,7 @@ def test_execution_mode_and_limits() -> None:
 
 def test_invalid_statements_never_reach_driver() -> None:
     connectors = Mock(spec=ConnectorService)
-    adapter = Mock(spec=SourceAdapter)
+    adapter = Mock(spec=SQLAdapter)
     connectors.adapter_for.return_value = adapter
     service = ExecutionService(connectors)
     with pytest.raises(AdapterError):

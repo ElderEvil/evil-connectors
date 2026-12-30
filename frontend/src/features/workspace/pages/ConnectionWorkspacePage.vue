@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StorageBrowser from "@/features/storage/StorageBrowser.vue"
 import AccessDialog from "@/features/permissions/AccessDialog.vue"
 import { useCatalog } from "@/features/workspace/queries"
 import { useQuery } from "@tanstack/vue-query"
@@ -45,6 +46,17 @@ const router = useRouter()
 const connectorId = route.params.id as string
 const { showSuccessToast, showErrorToast } = useCustomToast()
 
+const connectorQuery = useQuery({
+  queryKey: ["connector", connectorId],
+  queryFn: async () =>
+    (
+      await ConnectorsService.readConnector({
+        path: { connector_id: connectorId },
+      })
+    ).data,
+})
+const connector = computed(() => connectorQuery.data.value ?? null)
+
 const accessOpen = ref(false)
 const formOpen = ref(false)
 const deleteOpen = ref(false)
@@ -70,7 +82,9 @@ const {
   previousPage,
   nextPage,
   invalidateCatalog,
-} = useCatalog(connectorId)
+} = useCatalog(connectorId, () =>
+  Boolean(connector.value && connector.value.driver !== "s3"),
+)
 
 const sql = ref("")
 const writeMode = ref(false)
@@ -78,17 +92,6 @@ const queryResult = ref<QueryResult | null>(null)
 const statementResult = ref<StatementResult | null>(null)
 const queryError = ref<string | null>(null)
 const queryRunning = ref(false)
-
-const connectorQuery = useQuery({
-  queryKey: ["connector", connectorId],
-  queryFn: async () =>
-    (
-      await ConnectorsService.readConnector({
-        path: { connector_id: connectorId },
-      })
-    ).data,
-})
-const connector = computed(() => connectorQuery.data.value ?? null)
 
 async function testConnection() {
   if (testing.value) return
@@ -171,6 +174,8 @@ async function runQuery() {
 }
 
 function connectionSummary(connector: ConnectorPublic): string {
+  if (connector.driver === "s3")
+    return [connector.endpoint, connector.region].join(" · ")
   if (connector.driver === "postgres") {
     return `${connector.username}@${connector.host}:${connector.port}/${connector.database}`
   }
@@ -254,6 +259,11 @@ function onDeleted() {
       <Skeleton class="h-96 rounded-xl" />
     </div>
 
+    <StorageBrowser
+      v-else-if="connector?.driver === 's3'"
+      :key="connector.updated_at ?? connector.id"
+      :connector="connector"
+    />
     <div
       v-else-if="connector"
       class="grid items-start gap-6 lg:grid-cols-[260px_1fr]"
