@@ -40,6 +40,15 @@ def test_personal_dashboard(client: TestClient, normal_user_token_headers, db: S
     assert client.get(actions + "/queries/" + qid, headers=owner).status_code == 404
     assert client.delete(DASH + "/queries/" + qid, headers=owner).status_code == 404
     assert sql not in db.get(SavedQuery, UUID(qid)).sql_encrypted
+    change = {"name": "Revenue", "folder": " Work ", "sql": "SELECT 99"}
+    target = DASH + "/queries/" + qid
+    assert client.put(target, headers=owner, json=change).status_code == 404
+    assert client.put(target, headers=other, json=change).json()["folder"] == "Work"
+    assert client.get(actions + "/queries/" + qid, headers=other).json() == {
+        **change,
+        "folder": "Work",
+    }
+    assert "SELECT 99" not in client.get(DASH, headers=other).text
     assert client.post(source + "/query", headers=other, json={"sql": sql}).is_success
     assert not client.post(
         source + "/query", headers=other, json={"sql": "select 1/0"}

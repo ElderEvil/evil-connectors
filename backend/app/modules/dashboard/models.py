@@ -38,4 +38,5 @@ class SavedQuery(BaseUUIDModel, table=True):
         foreign_key="connector.id", ondelete="CASCADE", index=True
     )
     name: str = Field(max_length=80)
+    folder: str | None = Field(default=None, max_length=64)
     sql_encrypted: str = Field(sa_type=Text)

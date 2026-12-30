@@ -41,7 +41,7 @@ Open [Evil Connectors](http://localhost:8000) and sign in with the local default
 
 ## Dashboard
 
-Open a recent connection, star it for quick access, or choose **SQL console**. **Save query** adds a private favorite that reopens in read-only mode for review. The dashboard shows seven days of activity. Bucket counts come from your last storage listings, so opening the dashboard never probes sources.
+Open a recent connection, star it for quick access, or choose **SQL console**. **Save query** adds a private favorite that reopens in read-only mode for review. Use **Query library** to search by name or folder, filter by connection, edit SQL, duplicate drafts and organize them into folders. The dashboard shows seven days of activity. Bucket counts come from your last storage listings, so opening the dashboard never probes sources.
 
 History includes the first 160 characters of SQL from your signed-in sessions. Keep secrets out of queries. See [history and privacy](./docs/access.md#dashboard-and-query-history) for retention and API key behavior.
 
@@ -59,7 +59,7 @@ Open **Connections → New connection** and choose a driver.
 
 Choose **Test connection**, then **Create connection**. Testing can create a file in the owner’s database folder. [See storage and upgrade instructions](./docs/access.md#file-storage) for existing files and container mounts. Deleting a saved connection leaves the file intact.
 
-Open the connection and run this in the **SQL console** to check the connection. This query works on all three drivers.
+Open the connection and run this in the **SQL console** to check the connection. This query works on all SQL drivers.
 
 ```sql
 SELECT 'Hello from Evil Connectors' AS message;

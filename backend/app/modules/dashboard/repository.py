@@ -104,7 +104,12 @@ class DashboardRepository:
 
     def saved(self):
         return self.session.exec(
-            select(SavedQuery.id, SavedQuery.connector_id, SavedQuery.name)
+            select(
+                SavedQuery.id,
+                SavedQuery.connector_id,
+                SavedQuery.name,
+                SavedQuery.folder,
+            )
             .join(Connector)
             .where(SavedQuery.user_id == self.actor.user_id, *self.visibility)
             .order_by(col(SavedQuery.id).desc())

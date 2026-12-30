@@ -81,6 +81,10 @@ export type Body_storage_upload_object = {
  */
 export type Bookmark = {
     /**
+     * Folder
+     */
+    folder?: string | null;
+    /**
      * Id
      */
     id: string;
@@ -950,6 +954,10 @@ export type RunSummary = {
  * SaveRequest
  */
 export type SaveRequest = {
+    /**
+     * Folder
+     */
+    folder?: string | null;
     /**
      * Name
      */
@@ -2457,6 +2465,36 @@ export type dashboardDeleteQueryResponses = {
 };
 
 export type dashboardDeleteQueryResponse = dashboardDeleteQueryResponses[keyof dashboardDeleteQueryResponses];
+
+export type dashboardEditQueryData = {
+    body: SaveRequest;
+    path: {
+        /**
+         * Query Id
+         */
+        query_id: string;
+    };
+    query?: never;
+    url: '/api/v1/dashboard/queries/{query_id}';
+};
+
+export type dashboardEditQueryErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type dashboardEditQueryError = dashboardEditQueryErrors[keyof dashboardEditQueryErrors];
+
+export type dashboardEditQueryResponses = {
+    /**
+     * Successful Response
+     */
+    200: Bookmark;
+};
+
+export type dashboardEditQueryResponse = dashboardEditQueryResponses[keyof dashboardEditQueryResponses];
 
 export type accessListAccessData = {
     body?: never;
