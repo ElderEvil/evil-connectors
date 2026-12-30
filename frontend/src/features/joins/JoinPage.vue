@@ -86,7 +86,13 @@ async function run() {
               class="h-9 min-w-0 rounded-md border bg-background px-2"
             >
               <option value="" disabled>Select connection</option>
-              <option v-for="c in data?.connections" :key="c.id" :value="c.id">
+              <option
+                v-for="c in data?.connections.filter(
+                  (c) => c.driver !== 'redis',
+                )"
+                :key="c.id"
+                :value="c.id"
+              >
                 {{ c.name }}
               </option>
             </select></label

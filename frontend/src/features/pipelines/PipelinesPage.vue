@@ -25,7 +25,7 @@ const { data: connections, isError: unavailable } = useQuery({
       const { data } = await ConnectorsService.readConnectors({
         query: { skip, limit: 100 },
       })
-      all.push(...data.data)
+      all.push(...data.data.filter((c) => c.driver !== "redis"))
       if (skip + data.data.length >= data.count || !data.data.length) return all
     }
   },

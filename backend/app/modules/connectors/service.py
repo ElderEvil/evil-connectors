@@ -11,6 +11,7 @@ from app.core.crypto import decrypt_secret, encrypt_secret
 from app.modules.connectors.adapters import (
     AdapterError,
     ConnectionConfig,
+    KeyValueAdapter,
     ObjectStorageAdapter,
     SourceAdapter,
     SQLAdapter,
@@ -97,6 +98,7 @@ def _normalize_connection(
     no_storage = {"endpoint": None, "region": None, "access_key_id": None}
     ports = {
         ConnectorDriver.POSTGRES: 5432,
+        ConnectorDriver.REDIS: 6379,
         ConnectorDriver.CLICKHOUSE: 8443 if sslmode == "verify-full" else 8123,
         ConnectorDriver.MYSQL: 3306,
         ConnectorDriver.MARIADB: 3306,
@@ -116,11 +118,19 @@ def _normalize_connection(
             raise InvalidConnection(
                 "Host is required for this server",
             )
+        if driver == ConnectorDriver.REDIS:
+            database_value = database_value or "0"
+            if (
+                not re.fullmatch(r"[0-9]{1,10}", database_value)
+                or int(database_value) > 2147483647
+            ):
+                raise InvalidConnection("Enter a non-negative Redis database index")
+            database_value = str(int(database_value))
         if not database_value:
             raise InvalidConnection(
                 "Database is required for this server",
             )
-        if not username_value:
+        if not username_value and driver != ConnectorDriver.REDIS:
             raise InvalidConnection(
                 "Username is required for this server",
             )
@@ -129,7 +139,7 @@ def _normalize_connection(
             "host": host_value,
             "port": port or ports[driver],
             "database": database_value,
-            "username": username_value,
+            "username": username_value or None,
             "sslmode": (sslmode or "").strip() or None,
             "path": None,
         }
@@ -202,7 +212,8 @@ class ConnectorService:
             update={
                 "has_password": bool(connector.password_encrypted),
                 "access_key_id": connector.access_key_id if rights.manage else None,
-                "assistant_enabled": connector.driver != ConnectorDriver.S3
+                "assistant_enabled": connector.driver
+                not in (ConnectorDriver.S3, ConnectorDriver.REDIS)
                 and settings.AI_ENABLED
                 and self.principal.key_connector_id is None,
                 "can_write": rights.write,
@@ -247,6 +258,15 @@ class ConnectorService:
         adapter = _adapter_for(connector)
         if not isinstance(adapter, SQLAdapter):
             raise InvalidConnection("This connector does not support SQL")
+        return adapter
+
+    def key_value_for(
+        self, connector_id: uuid.UUID, *, write: bool = False
+    ) -> KeyValueAdapter:
+        connector = self._get(connector_id, write=write)
+        adapter = _adapter_for(connector)
+        if not isinstance(adapter, KeyValueAdapter):
+            raise InvalidConnection("This connector does not support key operations")
         return adapter
 
     def storage_for(
@@ -330,6 +350,11 @@ class ConnectorService:
         if test_in.connector_id is not None:
             connector = self._get(test_in.connector_id, manage=True)
             owner_id = connector.owner_id
+            if connector.driver != test_in.driver and ConnectorDriver.REDIS in (
+                connector.driver,
+                test_in.driver,
+            ):
+                raise InvalidConnection("Create a separate Redis connection")
             if connector.driver != test_in.driver and ConnectorDriver.S3 in (
                 connector.driver,
                 test_in.driver,
@@ -449,6 +474,11 @@ class ConnectorService:
             region=merged("region"),
             access_key_id=merged("access_key_id"),
         )
+        if connector.driver != driver and ConnectorDriver.REDIS in (
+            connector.driver,
+            driver,
+        ):
+            raise InvalidConnection("Create a separate Redis connection")
         if connector.driver != driver and ConnectorDriver.S3 in (
             driver,
             connector.driver,

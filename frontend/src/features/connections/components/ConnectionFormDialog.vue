@@ -28,6 +28,7 @@ import { useZodForm } from "@/lib/form"
 import { extractErrorMessage, handleError } from "@/utils"
 
 type ConnectionDriver =
+  | "redis"
   | "clickhouse"
   | "mysql"
   | "mariadb"
@@ -43,6 +44,7 @@ const schema = z
   .object({
     name: z.string().min(1, { message: "Name is required" }),
     driver: z.enum([
+      "redis",
       "clickhouse",
       "mysql",
       "mariadb",
@@ -100,6 +102,18 @@ const schema = z
           message: "Host is required",
         })
       }
+      if (values.driver === "redis") {
+        if (
+          !/^[0-9]{1,10}$/.test(values.database.trim()) ||
+          Number(values.database) > 2147483647
+        )
+          ctx.addIssue({
+            code: "custom",
+            path: ["database"],
+            message: "Enter a non-negative database index",
+          })
+        return
+      }
       if (!values.database.trim()) {
         ctx.addIssue({
           code: "custom",
@@ -136,7 +150,7 @@ function initialValues(connector?: ConnectorPublic | null) {
     host: connector?.host ?? "localhost",
     port: String(connector?.port ?? 5432),
     database: connector?.database ?? "",
-    username: connector?.username ?? "postgres",
+    username: connector?.username ?? (driver === "postgres" ? "postgres" : ""),
     sslmode: connector?.sslmode ?? "",
     password: "",
     path: connector?.path ?? "",
@@ -189,7 +203,9 @@ watch(open, (value) => {
 })
 
 function isServer(driver: string) {
-  return ["clickhouse", "mysql", "mariadb", "postgres"].includes(driver)
+  return ["redis", "clickhouse", "mysql", "mariadb", "postgres"].includes(
+    driver,
+  )
 }
 watch(
   () => form.values.sslmode,
@@ -203,8 +219,15 @@ watch(
 )
 function changeDriver(event: Event) {
   const driver = (event.target as HTMLSelectElement).value
+  form.values.database = driver === "redis" ? "0" : ""
   form.values.port =
-    driver === "postgres" ? "5432" : driver === "clickhouse" ? "8123" : "3306"
+    driver === "redis"
+      ? "6379"
+      : driver === "postgres"
+        ? "5432"
+        : driver === "clickhouse"
+          ? "8123"
+          : "3306"
   form.values.sslmode = ""
   form.values.username = driver === "postgres" ? "postgres" : ""
 }
@@ -245,9 +268,7 @@ function buildTestBody(): ConnectorTest {
     body.connector_id = props.connector.id
   }
   if (
-    ["clickhouse", "mysql", "mariadb", "postgres", "s3"].includes(
-      form.values.driver,
-    ) &&
+    (isServer(form.values.driver) || form.values.driver === "s3") &&
     form.values.password
   ) {
     body.password = form.values.password
@@ -281,9 +302,7 @@ function onSubmit() {
   if (props.connector) {
     const body: ConnectorUpdate = { name, ...fields }
     if (
-      ["clickhouse", "mysql", "mariadb", "postgres", "s3"].includes(
-        form.values.driver,
-      ) &&
+      (isServer(form.values.driver) || form.values.driver === "s3") &&
       form.values.password
     ) {
       body.password = form.values.password
@@ -295,11 +314,10 @@ function onSubmit() {
     body: {
       name,
       ...fields,
-      password: ["clickhouse", "mysql", "mariadb", "postgres", "s3"].includes(
-        form.values.driver,
-      )
-        ? form.values.password || null
-        : null,
+      password:
+        isServer(form.values.driver) || form.values.driver === "s3"
+          ? form.values.password || null
+          : null,
     },
   })
 }
@@ -343,7 +361,9 @@ function onSubmit() {
             <Label for="connection-driver">Driver</Label>
             <select
               id="connection-driver"
-              :disabled="connector?.driver === 's3'"
+              :disabled="
+                connector?.driver === 's3' || connector?.driver === 'redis'
+              "
               @change="
                 changeDriver($event);
                 form.values.password = '';
@@ -355,6 +375,12 @@ function onSubmit() {
             >
               <option v-if="!isEdit || connector?.driver === 's3'" value="s3">
                 RustFS / S3
+              </option>
+              <option
+                v-if="!isEdit || connector?.driver === 'redis'"
+                value="redis"
+              >
+                Redis
               </option>
               <option value="clickhouse">ClickHouse</option>
               <option value="mysql">MySQL</option>
@@ -403,12 +429,17 @@ function onSubmit() {
             <div class="grid gap-4 sm:grid-cols-2">
               <div class="grid gap-2">
                 <Label for="connection-database">
-                  Database <span class="text-destructive">*</span>
+                  {{
+                    form.values.driver === "redis"
+                      ? "Database index"
+                      : "Database"
+                  }}
+                  <span class="text-destructive">*</span>
                 </Label>
                 <Input
                   id="connection-database"
                   v-model="form.values.database"
-                  placeholder="app"
+                  :placeholder="form.values.driver === 'redis' ? '0' : 'app'"
                   :aria-invalid="!!form.errors.database"
                   @blur="form.validateField('database')"
                 />
@@ -418,12 +449,21 @@ function onSubmit() {
               </div>
               <div class="grid gap-2">
                 <Label for="connection-username">
-                  Username <span class="text-destructive">*</span>
+                  Username
+                  <span
+                    v-if="form.values.driver !== 'redis'"
+                    class="text-destructive"
+                    >*</span
+                  >
                 </Label>
                 <Input
                   id="connection-username"
                   v-model="form.values.username"
-                  placeholder="postgres"
+                  :placeholder="
+                    form.values.driver === 'redis'
+                      ? 'Optional ACL user'
+                      : 'postgres'
+                  "
                   :aria-invalid="!!form.errors.username"
                   @blur="form.validateField('username')"
                 />
