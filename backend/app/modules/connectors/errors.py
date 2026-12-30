@@ -1,18 +1,14 @@
-class ConnectorError(Exception):
-    """A connector operation failed with a user-facing message."""
+from evillab_kit import AccessDenied as AccessDenied
+from evillab_kit import Conflict, InvalidInput, NotFound
 
 
-class ConnectorNotFound(ConnectorError):
+class ConnectorNotFound(NotFound):
     pass
 
 
-class AccessDenied(ConnectorError):
+class DuplicateName(Conflict):
     pass
 
 
-class DuplicateName(ConnectorError):
-    pass
-
-
-class InvalidConnection(ConnectorError):
+class InvalidConnection(InvalidInput):
     pass

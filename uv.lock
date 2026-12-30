@@ -759,7 +759,7 @@ requires-dist = [
     { name = "duckdb", specifier = ">=1.4,<2" },
     { name = "email-validator", specifier = ">=2.1.0.post1,<3.0.0.0" },
     { name = "emails", specifier = ">=1.1.2,<2.0" },
-    { name = "evillab-kit", specifier = ">=0.1.0,<0.2.0" },
+    { name = "evillab-kit", specifier = ">=0.1.1,<0.2.0" },
     { name = "fastapi", extras = ["standard"], specifier = ">=0.141.1,<1.0.0" },
     { name = "httpx", specifier = ">=0.25.1,<1.0.0" },
     { name = "jinja2", specifier = ">=3.1.4,<4.0.0" },
@@ -785,7 +785,7 @@ dev = [
 
 [[package]]
 name = "evillab-kit"
-version = "0.1.0"
+version = "0.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
@@ -793,9 +793,9 @@ dependencies = [
     { name = "sqlmodel" },
     { name = "starlette" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c0/2b/1363782e39f0a4afd3846ff36b716aeaafb1d6db83408729e12fab64ce6f/evillab_kit-0.1.0.tar.gz", hash = "sha256:91ce3c7dec31afd93e21bc59b80824e4081449b2db1d322daa437d95effa54a3", size = 10870, upload-time = "2026-12-27T16:51:13.93Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/06/33/6474d7e8a0bec8101dbb6e6921e80fe25dc6ad38899bca511622d6754285/evillab_kit-0.1.1.tar.gz", hash = "sha256:477024e6d6ddbb1baa9fd0e6405bd041b574a39188865948b824799187597bab", size = 12407, upload-time = "2026-12-30T08:25:14.459Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d3/b1/37b2ee3b335e2429a1d95f9014e8488361cf45263545a6dd587067ff9403/evillab_kit-0.1.0-py3-none-any.whl", hash = "sha256:c7018daa4a446cfc83a0bd83e014648e417764c1fa7f4648af1da8fedad1ac08", size = 9464, upload-time = "2026-12-27T16:51:13.214Z" },
+    { url = "https://files.pythonhosted.org/packages/4b/1f/884d70be85f02ee0d365c597bc10c3b92206bea92b18b5fe762c032b14a9/evillab_kit-0.1.1-py3-none-any.whl", hash = "sha256:70f7091329426f0554bc7218e981b75b55abc4de3f83a24dbca0a6e4b46509b3", size = 10584, upload-time = "2026-12-30T08:25:13.513Z" },
 ]
 
 [[package]]
