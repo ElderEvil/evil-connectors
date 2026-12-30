@@ -15,6 +15,7 @@ from app.modules.connectors.adapters import (
     SQLAdapter,
     build_adapter,
 )
+from app.modules.connectors.adapters.kafka import KafkaAdapter
 from app.modules.connectors.configuration import (
     prepare_connection,
     resolve_config,
@@ -122,6 +123,12 @@ class ConnectorService:
         adapter = _adapter_for(connector)
         if not isinstance(adapter, SQLAdapter):
             raise InvalidConnection("This connector does not support SQL")
+        return adapter
+
+    def events_for(self, connector_id: uuid.UUID) -> KafkaAdapter:
+        adapter = _adapter_for(self._get(connector_id))
+        if not isinstance(adapter, KafkaAdapter):
+            raise InvalidConnection("This connector does not support Kafka events")
         return adapter
 
     def documents_for(self, connector_id: uuid.UUID) -> DocumentAdapter:

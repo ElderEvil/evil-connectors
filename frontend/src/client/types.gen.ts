@@ -297,7 +297,7 @@ export type ConnectorCreate = {
  *
  * Supported source drivers.
  */
-export type ConnectorDriver = 'clickhouse' | 'redis' | 'mongodb' | 'mysql' | 'mariadb' | 'postgres' | 'turso' | 'sqlite' | 'duckdb' | 's3';
+export type ConnectorDriver = 'clickhouse' | 'redis' | 'kafka' | 'mongodb' | 'mysql' | 'mariadb' | 'postgres' | 'turso' | 'sqlite' | 'duckdb' | 's3';
 
 /**
  * ConnectorPublic
@@ -542,6 +542,39 @@ export type DocumentPreview = {
      * Content
      */
     content: string;
+    /**
+     * Truncated
+     */
+    truncated: boolean;
+};
+
+/**
+ * Event
+ */
+export type Event = {
+    /**
+     * Offset
+     */
+    offset: string;
+    /**
+     * Timestamp Ms
+     */
+    timestamp_ms: number | null;
+    /**
+     * Key
+     */
+    key: string | null;
+    /**
+     * Headers
+     */
+    headers: Array<[
+        string,
+        string | null
+    ]>;
+    /**
+     * Value
+     */
+    value: string | null;
     /**
      * Truncated
      */
@@ -839,6 +872,24 @@ export type KeyRequest = {
 };
 
 /**
+ * Lag
+ */
+export type Lag = {
+    /**
+     * Committed
+     */
+    committed: string | null;
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Lag
+     */
+    lag: string | null;
+};
+
+/**
  * Message
  */
 export type Message = {
@@ -858,6 +909,28 @@ export type MessageResponse = {
      * Msg
      */
     msg: string;
+};
+
+/**
+ * Messages
+ */
+export type Messages = {
+    /**
+     * Earliest
+     */
+    earliest: string;
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Messages
+     */
+    messages: Array<Event>;
+    /**
+     * Next Offset
+     */
+    next_offset?: string | null;
 };
 
 /**
@@ -1428,6 +1501,20 @@ export type Token = {
      * Token Type
      */
     token_type?: string;
+};
+
+/**
+ * Topic
+ */
+export type Topic = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Partitions
+     */
+    partitions: Array<number>;
 };
 
 /**
@@ -2791,6 +2878,160 @@ export type documentsFindDocumentsResponses = {
 };
 
 export type documentsFindDocumentsResponse = documentsFindDocumentsResponses[keyof documentsFindDocumentsResponses];
+
+export type eventsListTopicsData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: never;
+    url: '/api/v1/connectors/{connector_id}/kafka/topics';
+};
+
+export type eventsListTopicsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type eventsListTopicsError = eventsListTopicsErrors[keyof eventsListTopicsErrors];
+
+export type eventsListTopicsResponses = {
+    /**
+     * Response Events-List Topics
+     *
+     * Successful Response
+     */
+    200: Array<Topic>;
+};
+
+export type eventsListTopicsResponse = eventsListTopicsResponses[keyof eventsListTopicsResponses];
+
+export type eventsBrowseMessagesData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query: {
+        /**
+         * Topic
+         */
+        topic: string;
+        /**
+         * Partition
+         */
+        partition: number;
+        /**
+         * Start
+         */
+        start?: string;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/connectors/{connector_id}/kafka/messages';
+};
+
+export type eventsBrowseMessagesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type eventsBrowseMessagesError = eventsBrowseMessagesErrors[keyof eventsBrowseMessagesErrors];
+
+export type eventsBrowseMessagesResponses = {
+    /**
+     * Successful Response
+     */
+    200: Messages;
+};
+
+export type eventsBrowseMessagesResponse = eventsBrowseMessagesResponses[keyof eventsBrowseMessagesResponses];
+
+export type eventsListConsumerGroupsData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: never;
+    url: '/api/v1/connectors/{connector_id}/kafka/groups';
+};
+
+export type eventsListConsumerGroupsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type eventsListConsumerGroupsError = eventsListConsumerGroupsErrors[keyof eventsListConsumerGroupsErrors];
+
+export type eventsListConsumerGroupsResponses = {
+    /**
+     * Response Events-List Consumer Groups
+     *
+     * Successful Response
+     */
+    200: Array<string>;
+};
+
+export type eventsListConsumerGroupsResponse = eventsListConsumerGroupsResponses[keyof eventsListConsumerGroupsResponses];
+
+export type eventsConsumerLagData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query: {
+        /**
+         * Topic
+         */
+        topic: string;
+        /**
+         * Partition
+         */
+        partition: number;
+        /**
+         * Group
+         */
+        group: string;
+    };
+    url: '/api/v1/connectors/{connector_id}/kafka/lag';
+};
+
+export type eventsConsumerLagErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type eventsConsumerLagError = eventsConsumerLagErrors[keyof eventsConsumerLagErrors];
+
+export type eventsConsumerLagResponses = {
+    /**
+     * Successful Response
+     */
+    200: Lag;
+};
+
+export type eventsConsumerLagResponse = eventsConsumerLagResponses[keyof eventsConsumerLagResponses];
 
 export type redisScanKeysData = {
     body?: never;

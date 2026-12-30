@@ -56,6 +56,38 @@ export function useConnectionForm(
       path: z.string(),
     })
     .superRefine((values, ctx) => {
+      if (values.driver === "kafka") {
+        if (
+          !values.endpoint.split(",").every((item) => {
+            const match = /^[a-zA-Z0-9][a-zA-Z0-9.-]*:([0-9]{1,5})$/.exec(
+              item.trim(),
+            )
+            return match && Number(match[1]) > 0 && Number(match[1]) <= 65535
+          })
+        )
+          ctx.addIssue({
+            code: "custom",
+            path: ["endpoint"],
+            message: "Enter one or more host:port pairs",
+          })
+        const saved = connector()
+        const reuse =
+          saved?.has_password &&
+          saved.endpoint === values.endpoint.trim() &&
+          saved.username === values.username.trim() &&
+          saved.sslmode === values.sslmode
+        if (
+          values.sslmode !== "disable" &&
+          values.sslmode !== "verify-full" &&
+          (!values.username.trim() || (!values.password && !reuse))
+        )
+          ctx.addIssue({
+            code: "custom",
+            path: ["password"],
+            message: "Enter the SASL username and password",
+          })
+        return
+      }
       if (values.driver === "mongodb") {
         const uri = values.endpoint.trim()
         const saved = connector()
@@ -203,17 +235,25 @@ export function useConnectionForm(
   )
   function changeDriver(event: Event) {
     const driver = (event.target as HTMLSelectElement).value as ConnectorDriver
-    if (driver === "turso" || driver === "mongodb") form.values.endpoint = ""
+    if (driver === "kafka" || driver === "turso" || driver === "mongodb")
+      form.values.endpoint = ""
     if (driver === "s3") form.values.endpoint = "http://127.0.0.1:9000"
     form.values.database = driver === "redis" ? "0" : ""
     form.values.port = portFor(driver, "")
-    form.values.sslmode = ""
+    form.values.sslmode = driver === "kafka" ? "verify-full" : ""
     form.values.username = driver === "postgres" ? "postgres" : ""
     form.values.password = ""
     form.clearErrors()
   }
   function buildConnectionFields() {
     const driver = form.values.driver
+    if (driver === "kafka")
+      return {
+        driver,
+        endpoint: form.values.endpoint.trim(),
+        username: form.values.username.trim() || null,
+        sslmode: form.values.sslmode,
+      }
     if (driver === "mongodb")
       return {
         driver,

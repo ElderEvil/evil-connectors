@@ -13,6 +13,17 @@ export const drivers = {
     query: true,
     upsert: false,
   },
+  kafka: {
+    label: "Kafka / Redpanda",
+    shortLabel: "Kafka",
+    form: "kafka",
+    port: null,
+    tlsPort: null,
+    fixedDriver: true,
+    catalog: false,
+    query: false,
+    upsert: false,
+  },
   mongodb: {
     label: "MongoDB",
     shortLabel: "MongoDB",

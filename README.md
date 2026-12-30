@@ -1,6 +1,6 @@
 # Evil Connectors
 
-Evil Connectors is a self-hosted workspace for **PostgreSQL, MySQL, MariaDB, ClickHouse, SQLite, Turso, DuckDB, MongoDB, Redis and S3-compatible storage**. Browse schemas, inspect columns and primary keys, page through table rows, and run SQL in your browser. Explore RustFS buckets and preview CSV, JSON and Parquet files.
+Evil Connectors is a self-hosted workspace for **PostgreSQL, MySQL, MariaDB, ClickHouse, SQLite, Turso, DuckDB, MongoDB, Kafka / Redpanda, Redis and S3-compatible storage**. Browse schemas, inspect columns and primary keys, page through table rows, and run SQL in your browser. Explore RustFS buckets and preview CSV, JSON and Parquet files.
 
 The console starts in **Read-only** mode. Switch to **Read / Write** to edit data or change a schema. After a successful write, the workspace refreshes the catalog and table data.
 
@@ -56,6 +56,7 @@ Open **Connections → New connection** and choose a driver.
 | ClickHouse | HTTP host, port (default `8123`, or `8443` for verified TLS), database, username and password. Omit SQL `FORMAT` clauses. |
 | MySQL / MariaDB | Host, port (default `3306`), database, username and password. Choose `verify-full` for verified TLS. |
 | PostgreSQL | Host, port (default `5432`), database, username and password if required. |
+| Kafka / Redpanda | Comma-separated bootstrap brokers such as `broker-1:9092,broker-2:9092`. TLS is enabled by default. |
 | MongoDB | A database URI such as `mongodb://localhost:27017/shop` or `mongodb+srv://cluster.example/shop`. Enter the username and password separately. |
 | Redis | Host, port (default `6379`), database index (default `0`), optional ACL username and password. Choose `verify-full` for verified TLS. |
 | Turso / libSQL | Database URL such as `libsql://my-db.turso.io` and a database auth token. HTTPS is also supported. For a local libSQL server, use HTTP on `127.0.0.1` or `localhost`. |
@@ -65,6 +66,8 @@ Open **Connections → New connection** and choose a driver.
 Choose **Test connection**, then **Create connection**. Testing can create a file in the owner’s database folder. [See storage and upgrade instructions](./docs/access.md#file-storage) for existing files and container mounts. Deleting a saved connection leaves the file intact.
 
 For **Turso**, use the [SQL over HTTP](https://docs.turso.tech/sdk/http/reference) endpoint of a remote database. Enter the token separately from the URL and re-enter it if you change servers. Use a read-only token for browsing. Writes and pipeline destinations need a writable token and app write access.
+
+For **Kafka / Redpanda**, select a topic and partition, then browse the latest messages, start at the earliest retained offset or jump to an offset. Pick a consumer group to see its committed offset and lag. Browsing leaves group offsets unchanged. [See authentication and preview limits](docs/access.md#kafka-and-redpanda).
 
 For **MongoDB**, select a collection and use a JSON filter such as `{"customer.city":"Kyiv","status":"paid"}`. The read-only browser shows 20 documents per page in Extended JSON. Direct connections accept `?tls=true&authSource=admin`. Use a database read account. [See supported filters and limits](docs/access.md#mongodb-document-access).
 

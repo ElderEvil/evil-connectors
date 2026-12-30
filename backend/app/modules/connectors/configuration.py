@@ -32,6 +32,34 @@ def _normalize_connection(
 ) -> dict[str, Any]:
     driver = ConnectorDriver(driver)
     spec = DRIVERS[driver]
+    if spec.form == "kafka":
+        brokers = [item.strip() for item in (endpoint or "").split(",")]
+        for broker in brokers:
+            match = re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*:([0-9]{1,5})", broker)
+            if not match or not 1 <= int(match[1]) <= 65535:
+                raise InvalidConnection(
+                    "Enter comma-separated host:port pairs without credentials"
+                )
+        mode = sslmode or "verify-full"
+        if mode not in {
+            "disable",
+            "verify-full",
+            "PLAIN",
+            "SCRAM-SHA-256",
+            "SCRAM-SHA-512",
+        }:
+            raise InvalidConnection("Unsupported Kafka security mode")
+        return {
+            "endpoint": ",".join(brokers),
+            "sslmode": mode,
+            "username": (username or "").strip() or None,
+            "database": None,
+            "region": None,
+            "access_key_id": None,
+            "path": None,
+            "host": None,
+            "port": None,
+        }
     if spec.form == "mongodb":
         url = (endpoint or "").strip()
         # Never accept credentials or arbitrary client options in this public field.
@@ -241,6 +269,23 @@ def prepare_connection(
             raise InvalidConnection("Re-enter the password when changing servers")
         if existing.endpoint != normalized["endpoint"]:
             raise InvalidConnection("Re-enter the secret key when changing endpoints")
+    if spec.form == "kafka":
+        if (
+            reuse
+            and existing
+            and (
+                existing.username != normalized["username"]
+                or existing.sslmode != normalized["sslmode"]
+            )
+        ):
+            raise InvalidConnection(
+                "Re-enter the password when changing Kafka authentication"
+            )
+        sasl = normalized["sslmode"] not in {"disable", "verify-full"}
+        if bool(normalized["username"]) != sasl or bool(reuse or body.password) != sasl:
+            raise InvalidConnection(
+                "Use a username and password only with SASL over TLS"
+            )
     if spec.form == "mongodb":
         if reuse and existing and existing.username != normalized["username"]:
             raise InvalidConnection("Re-enter the MongoDB password when changing users")

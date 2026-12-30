@@ -61,3 +61,22 @@ Read grants and scoped keys can call `GET /api/v1/connectors/{id}/mongodb/collec
 Use dotted field paths with scalar equality, `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$exists` or `$in` with up to 100 scalar values. Use `{"_id":{"$oid":"507f1f77bcf86cd799439011"}}` for an ObjectId. Filters are limited to 4,096 characters. There is no shell, aggregation or document mutation API.
 
 Documents larger than 64 KiB of BSON are omitted from previews. Extended JSON that exceeds 64 KiB is truncated. Only complete previews can be copied.
+
+## Kafka and Redpanda
+
+Use DNS names or IPv4 addresses with ports. The backend must reach the bootstrap brokers and every advertised broker. Choose verified TLS, TLS with SASL (PLAIN, SCRAM-SHA-256 or SCRAM-SHA-512), or unauthenticated plaintext for a trusted local broker. Keep credentials out of the broker list. Re-enter the password when changing brokers, username or authentication mode.
+
+Anyone with read access, including a scoped API key, can see the topics, messages and group information available to the broker account. Use broker ACLs to limit topic reads and group inspection. Group lookup can fail independently of message reads.
+
+The following GET routes are under `/api/v1/connectors/{id}/kafka`.
+
+| Route | Purpose |
+| --- | --- |
+| `/topics` | List up to 500 topics and their partition IDs. Names beginning with `__` are excluded. |
+| `/messages` | Supply `topic`, `partition`, optional `start` (latest, earliest or a decimal offset) and `limit` (1–50, default 20). Pass `next_offset` as the next start when present. |
+| `/groups` | List up to 500 consumer groups. |
+| `/lag` | Supply `topic`, `partition` and `group`. Lag is the partition end offset minus the committed offset, floored at zero. A missing commit gives null lag. |
+
+The end offset is exclusive. Latest starts one page of offsets before the end. Compaction and retention can leave gaps. Offsets and lag use decimal strings to preserve 64-bit precision. Previews include up to 1 KiB of key, 16 KiB of value and 20 headers with up to 512 bytes per header value. Binary previews use a `base64:` prefix. A null value is a tombstone.
+
+The browser assigns one partition directly. It never produces records, creates topics, joins groups or commits offsets.
