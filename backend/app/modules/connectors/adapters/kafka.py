@@ -21,8 +21,10 @@ from evillab_kit import InvalidInput
 from app.modules.connectors.adapters.base import AdapterError, ConnectionConfig
 from app.modules.connectors.schemas import ConnectionTestResult
 from app.modules.events.schemas import (
+    Batch,
     Browse,
     Event,
+    Follow,
     GroupPartition,
     Lag,
     Messages,
@@ -82,6 +84,10 @@ def _preview(message: Message) -> Event:
         headers=pairs,
         truncated=truncated or len(headers) > 20,
     )
+
+
+class OffsetExpired(InvalidInput):
+    """The saved cursor is outside the retained partition."""
 
 
 class KafkaAdapter:
@@ -188,6 +194,34 @@ class KafkaAdapter:
                 if following < high:
                     result.next_offset = str(following)
             return result
+
+    def follow(self, query: Follow) -> Generator[Batch]:
+        """Keep one assigned consumer until disconnect. Each pull is nonblocking."""
+        with _request(), self._partition(query) as (consumer, tp, low, high):
+            cursor = high if query.offset is None else int(query.offset)
+            if not low <= cursor <= high:
+                raise OffsetExpired("Offset no longer available")
+            consumer.assign([TopicPartition(tp.topic, tp.partition, cursor)])
+            # Confirm the exact starting position even when the partition is idle.
+            yield Batch(next_offset=str(cursor), messages=[])
+            while True:
+                records = []
+                for _ in range(20):
+                    msg = consumer.poll(0)
+                    if msg is None:
+                        break
+                    if error := msg.error():
+                        if error.code() == KafkaError._PARTITION_EOF:
+                            break
+                        if error.code() == KafkaError._AUTO_OFFSET_RESET:
+                            raise OffsetExpired("Offset no longer available")
+                        raise AdapterError(ERROR)
+                    offset = msg.offset()
+                    if offset is None or offset < cursor:
+                        raise AdapterError(ERROR)
+                    records.append(_preview(msg))
+                    cursor = offset + 1
+                yield Batch(next_offset=str(cursor), messages=records)
 
     def groups(self) -> list[str]:
         with _request():

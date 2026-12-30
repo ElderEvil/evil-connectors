@@ -67,7 +67,7 @@ Choose **Test connection**, then **Create connection**. Testing can create a fil
 
 For **Turso**, use the [SQL over HTTP](https://docs.turso.tech/sdk/http/reference) endpoint of a remote database. Enter the token separately from the URL and re-enter it if you change servers. Use a read-only token for browsing. Writes and pipeline destinations need a writable token and app write access.
 
-For **Kafka / Redpanda**, select a topic and partition, then browse the latest messages, start at the earliest retained offset or jump to an offset. Pick a consumer group to see its committed offset and lag. Browsing leaves group offsets unchanged. [See authentication and preview limits](docs/access.md#kafka-and-redpanda).
+For **Kafka / Redpanda**, select a topic and partition, then browse the latest messages, start at the earliest retained offset or jump to an offset. Pick a consumer group to see its committed offset and lag. Choose **Live** to follow new messages, filter keys, headers and values, or pause and resume from the last received offset. Both views leave consumer group offsets unchanged. [See authentication and preview limits](docs/access.md#kafka-and-redpanda).
 
 For **MongoDB**, select a collection and use a JSON filter such as `{"customer.city":"Kyiv","status":"paid"}`. The read-only browser shows 20 documents per page in Extended JSON. Direct connections accept `?tls=true&authSource=admin`. Use a database read account. [See supported filters and limits](docs/access.md#mongodb-document-access).
 
