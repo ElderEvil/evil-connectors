@@ -19,6 +19,7 @@ class ConnectorDriver(CaseInsensitiveEnum):
 
     CLICKHOUSE = "clickhouse"
     REDIS = "redis"
+    KAFKA = "kafka"
     MONGODB = "mongodb"
     MYSQL = "mysql"
     MARIADB = "mariadb"

@@ -26,6 +26,7 @@ import useCustomToast from "@/composables/useCustomToast"
 import { extractErrorMessage, handleError } from "@/utils"
 
 import ServerFields from "./ServerFields.vue"
+import KafkaFields from "./KafkaFields.vue"
 import MongoFields from "./MongoFields.vue"
 import TursoFields from "./TursoFields.vue"
 import StorageFields from "./StorageFields.vue"
@@ -162,6 +163,11 @@ function onSubmit() {
           </div>
           <ServerFields
             v-if="driverSpec.port !== null"
+            :form="form"
+            :is-edit="isEdit"
+          />
+          <KafkaFields
+            v-else-if="driverSpec.form === 'kafka'"
             :form="form"
             :is-edit="isEdit"
           />
