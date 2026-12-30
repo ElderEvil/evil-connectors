@@ -80,3 +80,11 @@ The following GET routes are under `/api/v1/connectors/{id}/kafka`.
 The end offset is exclusive. Latest starts one page of offsets before the end. Compaction and retention can leave gaps. Offsets and lag use decimal strings to preserve 64-bit precision. Previews include up to 1 KiB of key, 16 KiB of value and 20 headers with up to 512 bytes per header value. Binary previews use a `base64:` prefix. A null value is a tombstone.
 
 The browser assigns one partition directly. It never produces records, creates topics, joins groups or commits offsets.
+
+### Live messages
+
+Choose **Live** to follow one partition from its current end. The browser keeps the newest 200 previews in memory. Filtering searches keys, header names and values, and message values without changing the stream. The rate counts previews received over five seconds before filtering. A busy partition can outpace this view.
+
+**Pause** closes the consumer. **Resume** and **Reconnect** request the next offset after the last received batch. If retention has removed that offset, **Start at end** discards the local buffer and follows new arrivals. Switching topics or partitions, leaving Live or reloading the page also clears the buffer and cursor.
+
+The WebSocket at `/api/v1/connectors/{id}/kafka/live` accepts signed-in sessions only. Send the access token as the first text frame and a JSON selection such as `{"topic":"shop.orders","partition":0}` as the second. Include an optional decimal string `offset` to resume. The first response confirms the cursor with an empty message list. Send `next` within 30 seconds after each response to receive another batch of up to 20 previews and a `next_offset`. The server checks access before each response and waits at least half a second between batches. Connector API keys can still browse via HTTP.

@@ -5,6 +5,7 @@ from app.core.config import settings
 from app.modules.connectors import routes as connectors
 from app.modules.dashboard import routes as dashboard
 from app.modules.documents import routes as documents
+from app.modules.events import live as live_events
 from app.modules.events import routes as events
 from app.modules.execution import live
 from app.modules.execution import routes as execution
@@ -22,6 +23,7 @@ api_router.include_router(connectors.router)
 api_router.include_router(dashboard.router)
 api_router.include_router(documents.router)
 api_router.include_router(events.router)
+api_router.include_router(live_events.router)
 api_router.include_router(keyvalue.router)
 api_router.include_router(execution.router)
 api_router.include_router(live.router)

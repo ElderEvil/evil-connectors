@@ -41,3 +41,12 @@ class Lag(BaseModel):
     committed: str | None
     end: str
     lag: str | None
+
+
+class Follow(Partition):
+    offset: str | None = Field(default=None, pattern=r"^[0-9]{1,19}$")
+
+
+class Batch(BaseModel):
+    next_offset: str
+    messages: list[Event]
