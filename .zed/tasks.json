@@ -1,5 +1,11 @@
 [
   {
+    "label": "Evil Connectors: Start pipeline worker",
+    "command": "uv run python -m app.modules.pipelines.worker",
+    "cwd": "$ZED_WORKTREE_ROOT/backend",
+    "allow_concurrent_runs": false
+  },
+  {
     "label": "Evil Connectors: Start dev servers",
     "command": "bash scripts/dev.sh",
     "cwd": "$ZED_WORKTREE_ROOT",

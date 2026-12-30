@@ -88,3 +88,10 @@ pnpm exec vp toolchain      # show bundled Vite+ tool versions
 
 - Root `.env` holds local development defaults and is read by the backend from `backend/` via `../.env`.
 - Never commit real secrets or API keys; deployment secrets belong in deployment configuration, not `.env`.
+
+## Cross-connector execution
+
+- MySQL and MariaDB share the PyMySQL adapter. ClickHouse uses HTTP or verified HTTPS. Their common catalog interface lives in `connectors/adapters/server.py`.
+- The private query library uses the dashboard repository's visibility checks. Load SQL only on demand. Keep saved SQL and pipeline SQL encrypted.
+- Route join inputs and transfers through `ExecutionService.snapshot`. Reject incomplete sources. Keep external access and extension loading disabled in the temporary join database.
+- Pipelines live in `backend/app/modules/pipelines/`. Check permissions on every run. Reserve scheduled runs before source execution, which commits query history. Bind SQL values separately from validated destination identifiers. See [worker operations](docs/pipelines.md).

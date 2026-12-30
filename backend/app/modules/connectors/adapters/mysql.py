@@ -1,5 +1,3 @@
-"""MySQL and MariaDB over the MySQL wire protocol."""
-
 import re
 import ssl
 from time import perf_counter
@@ -9,8 +7,8 @@ import pymysql.cursors
 
 from app.modules.connectors.adapters.base import AdapterError
 from app.modules.connectors.adapters.server import ServerAdapter
-from app.modules.connectors.adapters.sql import first_keyword, json_value
-from app.modules.connectors.schemas import StatementResult
+from app.modules.connectors.adapters.sql import first_keyword, insert_sql, json_value
+from app.modules.connectors.schemas import QueryResult, StatementResult
 
 
 class MySQLAdapter(ServerAdapter):
@@ -34,24 +32,9 @@ class MySQLAdapter(ServerAdapter):
             raise AdapterError(
                 "File output and executable comments are disabled in read-only mode"
             )
-        c = self.config
-        tls = c.sslmode == "verify-full"
         start = perf_counter()
         try:
-            with pymysql.connect(
-                host=c.host or "",
-                port=c.port or 3306,
-                user=c.username,
-                password=c.password or "",
-                database=c.database,
-                ssl=ssl.create_default_context() if tls else None,
-                ssl_disabled=not tls,
-                connect_timeout=5,
-                read_timeout=15,
-                write_timeout=15,
-                local_infile=False,
-                cursorclass=pymysql.cursors.SSCursor,
-            ) as conn:
+            with self._connect() as conn:
                 cursor = conn.cursor()
                 if "mariadb" in conn.get_server_info().lower():
                     cursor.execute("SET SESSION max_statement_time=15")
@@ -85,3 +68,28 @@ class MySQLAdapter(ServerAdapter):
             truncated=len(raw) > limit,
             duration_ms=(perf_counter() - start) * 1000,
         )
+
+    def _connect(self):
+        c = self.config
+        tls = c.sslmode == "verify-full"
+        return pymysql.connect(
+            host=c.host or "",
+            port=c.port or 3306,
+            user=c.username,
+            password=c.password or "",
+            database=c.database,
+            ssl=ssl.create_default_context() if tls else None,
+            ssl_disabled=not tls,
+            connect_timeout=5,
+            read_timeout=15,
+            write_timeout=15,
+            local_infile=False,
+            cursorclass=pymysql.cursors.SSCursor,
+        )
+
+    def append_rows(self, target: str, data: QueryResult) -> None:
+        with self._connect() as conn:
+            conn.cursor().executemany(
+                insert_sql(target, data.columns, "%s", mysql=True), data.rows
+            )
+            conn.commit()

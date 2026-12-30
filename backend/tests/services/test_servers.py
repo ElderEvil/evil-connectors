@@ -77,10 +77,13 @@ def test_live_server(driver: str, port: int) -> None:
         adapter.execute_statement("INSERT INTO ec_check VALUES (1),(2)")
         assert "ec_check" in [t.name for t in adapter.list_tables("warehouse")]
         assert adapter.list_columns("warehouse", "ec_check")[0].is_primary_key
+        adapter.append_rows(
+            "ec_check", adapter.execute_query("SELECT 3 AS id", max_rows=1)
+        )
         assert adapter.fetch_rows("warehouse", "ec_check", limit=1, offset=0).truncated
         assert adapter.execute_query(
             "SELECT count(*) FROM ec_check", max_rows=2
-        ).rows == [[2]]
+        ).rows == [[3]]
     finally:
         adapter.execute_statement("DROP TABLE ec_check")
 

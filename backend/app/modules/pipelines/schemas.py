@@ -1,0 +1,29 @@
+from datetime import datetime
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+from app.modules.storage.schemas import Bucket
+
+
+class Definition(BaseModel):
+    name: str = Field(max_length=80, pattern=r"\S")
+    source_id: UUID
+    destination_id: UUID
+    target: str = Field(min_length=1, max_length=127)
+    bucket: Bucket | None = None
+    interval_minutes: int | None = Field(default=None, ge=5, le=43200)
+
+
+class PipelineCreate(Definition):
+    sql: str = Field(min_length=1, max_length=100000, pattern=r"\S")
+
+
+class PipelinePublic(Definition):
+    id: UUID
+    next_run: datetime | None
+    last_run: datetime | None
+    last_rows: int | None
+    last_error: str | None
+    last_output: str | None
+    status: str

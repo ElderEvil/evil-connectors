@@ -1,0 +1,306 @@
+<script setup lang="ts">
+import { computed, ref } from "vue"
+import { useQuery } from "@tanstack/vue-query"
+import { ArrowRight, Play, Plus, Trash2, Workflow } from "lucide-vue-next"
+import { ConnectorsService, PipelinesService as api } from "@/client"
+import { useAuth } from "@/stores/auth"
+import Button from "@/components/ui/Button.vue"
+import Input from "@/components/ui/Input.vue"
+import Textarea from "@/components/ui/Textarea.vue"
+import Dialog from "@/components/ui/Dialog.vue"
+import DialogContent from "@/components/ui/DialogContent.vue"
+import DialogTitle from "@/components/ui/DialogTitle.vue"
+import useCustomToast from "@/composables/useCustomToast"
+import { handleError } from "@/utils"
+const { user } = useAuth()
+const { showErrorToast } = useCustomToast()
+const { data: connections, isError: unavailable } = useQuery({
+  queryKey: computed(() => ["pipeline-connections", user.value?.id]),
+  queryFn: async () => {
+    const all = []
+    for (let skip = 0; ; skip += 100) {
+      const { data } = await ConnectorsService.readConnectors({
+        query: { skip, limit: 100 },
+      })
+      all.push(...data.data)
+      if (skip + data.data.length >= data.count || !data.data.length) return all
+    }
+  },
+  gcTime: 0,
+})
+const { data, isError, isPending, refetch } = useQuery({
+  queryKey: computed(() => ["pipelines", user.value?.id]),
+  queryFn: async () => (await api.listPipelines()).data,
+  refetchInterval: 15000,
+  gcTime: 0,
+})
+const names = computed(
+  () => new Map(connections.value?.map((c) => [c.id, c.name])),
+)
+const busy = ref(false),
+  creating = ref(false)
+function blank() {
+  return {
+    name: "",
+    source_id: "",
+    destination_id: "",
+    sql: "",
+    bucket: "",
+    target: "",
+    minutes: 0,
+  }
+}
+const draft = ref(blank())
+const destinations = computed(() =>
+  connections.value?.filter((c) => c.can_write),
+)
+const storage = computed(
+  () =>
+    destinations.value?.find((c) => c.id === draft.value.destination_id)
+      ?.driver === "s3",
+)
+async function act(fn: () => Promise<unknown>) {
+  if (busy.value) return
+  busy.value = true
+  try {
+    await fn()
+    await refetch()
+  } catch (e) {
+    handleError(showErrorToast, e)
+  } finally {
+    busy.value = false
+  }
+}
+function create() {
+  void act(async () => {
+    const { minutes, bucket, ...fields } = draft.value
+    await api.createPipeline({
+      body: {
+        ...fields,
+        interval_minutes: minutes || null,
+        bucket: storage.value ? bucket : null,
+      },
+    })
+    creating.value = false
+    draft.value = blank()
+  })
+}
+function remove(pid: string) {
+  if (
+    window.confirm(
+      "Delete this pipeline? Previously transferred data will remain.",
+    )
+  )
+    void act(() => api.deletePipeline({ path: { pid } }))
+}
+const review = ref("")
+function inspect(pid: string) {
+  void act(async () => {
+    review.value = (await api.reviewPipeline({ path: { pid } })).data
+  })
+}
+function toggle(pid: string, enabled: boolean) {
+  if (
+    !enabled ||
+    window.confirm(
+      "Enable recurring writes? Each run transfers the full query result.",
+    )
+  )
+    void act(() => api.schedulePipeline({ path: { pid }, query: { enabled } }))
+}
+function run(pid: string) {
+  if (
+    window.confirm(
+      "Run this transfer now? Repeating an append can duplicate rows.",
+    )
+  )
+    void act(() => api.runPipeline({ path: { pid } }))
+}
+</script>
+<template>
+  <section class="mx-auto max-w-5xl space-y-5">
+    <header class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-2xl font-semibold">Pipelines</h1>
+        <p class="mt-1 text-sm text-muted-foreground">
+          Transfer query results on demand or on a schedule.
+        </p>
+      </div>
+      <Button @click="creating = true"><Plus />New pipeline</Button>
+    </header>
+    <p v-if="isError || unavailable" role="alert" class="text-red">
+      Could not load pipelines or connections.
+    </p>
+    <p v-else-if="isPending">Loading…</p>
+    <div
+      v-else-if="!data?.length"
+      class="rounded-xl border bg-card px-6 py-12 text-center"
+    >
+      <Workflow class="mx-auto mb-3 size-8 text-lavender" />
+      <h2 class="font-semibold">No pipelines yet</h2>
+      <p class="mt-2 text-sm text-muted-foreground">
+        Append rows to an existing table or export JSON Lines to RustFS or S3.
+      </p>
+    </div>
+    <article
+      v-for="job in data"
+      :key="job.id"
+      class="space-y-3 rounded-xl border bg-card p-5"
+    >
+      <header class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="break-all font-semibold">{{ job.name }}</h2>
+        <span
+          class="rounded-full bg-muted px-3 py-1 text-xs capitalize"
+          :class="{
+            'text-green': job.status === 'succeeded',
+            'text-red': job.status === 'failed',
+          }"
+          >{{ job.status }}</span
+        >
+      </header>
+      <div class="flex flex-wrap items-center gap-2 break-all text-sm">
+        <span>{{ names.get(job.source_id) || "Unavailable" }}</span
+        ><ArrowRight class="size-4 text-lavender" /><span
+          >{{ names.get(job.destination_id) || "Unavailable" }} ·
+          {{ job.bucket ? job.bucket + "/" : "" }}{{ job.target }}</span
+        >
+      </div>
+      <p class="text-sm text-muted-foreground">
+        {{
+          job.interval_minutes
+            ? "Every " +
+              job.interval_minutes +
+              " min · " +
+              (job.next_run
+                ? "Next run " + new Date(job.next_run).toLocaleString()
+                : "Paused")
+            : "Manual only"
+        }}
+      </p>
+      <p v-if="job.last_run" class="break-all text-sm text-muted-foreground">
+        Last run {{ new Date(job.last_run).toLocaleString()
+        }}<template v-if="job.last_rows != null">
+          · {{ job.last_rows }} rows · {{ job.last_output }}</template
+        >
+      </p>
+      <p v-if="job.last_error" class="text-sm text-red">{{ job.last_error }}</p>
+      <div class="flex flex-wrap items-center gap-2">
+        <Button
+          size="sm"
+          :disabled="busy || job.status === 'running'"
+          @click="run(job.id)"
+          ><Play />Run now</Button
+        >
+        <Button
+          size="sm"
+          variant="outline"
+          :disabled="busy"
+          @click="inspect(job.id)"
+          >Review SQL</Button
+        ><Button
+          v-if="job.interval_minutes"
+          size="sm"
+          variant="outline"
+          :disabled="busy || job.status === 'running'"
+          @click="toggle(job.id, !job.next_run)"
+          >{{ job.next_run ? "Pause" : "Enable schedule" }}</Button
+        >
+        <Button
+          class="ml-auto"
+          size="icon-sm"
+          variant="ghost"
+          :aria-label="'Delete ' + job.name"
+          :disabled="busy"
+          @click="remove(job.id)"
+          ><Trash2
+        /></Button>
+      </div>
+    </article>
+    <p class="text-xs text-muted-foreground">
+      Scheduled transfers require a running pipeline worker. Each run copies the
+      full result and may repeat rows.
+    </p>
+    <Dialog :open="!!review" @update:open="review = ''"
+      ><DialogContent
+        ><DialogTitle>Source SQL</DialogTitle>
+        <pre
+          class="max-h-[60vh] overflow-auto rounded-md bg-muted p-4 text-sm whitespace-pre-wrap break-all"
+          >{{ review }}</pre>
+      </DialogContent></Dialog
+    >
+    <Dialog v-model:open="creating"
+      ><DialogContent class="max-h-[90vh] overflow-y-auto">
+        <DialogTitle>New pipeline</DialogTitle>
+        <form class="grid gap-4 text-sm" @submit.prevent="create">
+          <label
+            >Pipeline name<Input v-model="draft.name" maxlength="80" required
+          /></label>
+          <label class="grid gap-1"
+            >Source connection<select
+              v-model="draft.source_id"
+              required
+              class="h-9 min-w-0 rounded-md border bg-background px-2"
+            >
+              <option value="" disabled>Select connection</option>
+              <option v-for="c in connections" :key="c.id" :value="c.id">
+                {{ c.name }}
+              </option>
+            </select></label
+          >
+          <label
+            >Read-only SQL<Textarea
+              v-model="draft.sql"
+              required
+              :rows="4"
+              class="font-mono text-xs"
+              placeholder="SELECT id, total FROM orders"
+          /></label>
+          <label class="grid gap-1"
+            >Destination connection<select
+              v-model="draft.destination_id"
+              required
+              class="h-9 min-w-0 rounded-md border bg-background px-2"
+            >
+              <option value="" disabled>Select writable connection</option>
+              <option v-for="c in destinations" :key="c.id" :value="c.id">
+                {{ c.name }}
+              </option>
+            </select></label
+          >
+          <label v-if="storage"
+            >Bucket<Input v-model="draft.bucket" required
+          /></label>
+          <label
+            >{{ storage ? "Folder prefix" : "Existing table"
+            }}<Input
+              v-model="draft.target"
+              maxlength="127"
+              required
+              :placeholder="storage ? 'reports/orders' : 'orders_archive'"
+          /></label>
+          <label class="grid gap-1"
+            >Schedule<select
+              v-model="draft.minutes"
+              class="h-9 rounded-md border bg-background px-2"
+            >
+              <option :value="0">Manual only</option>
+              <option :value="15">Every 15 minutes</option>
+              <option :value="60">Hourly</option>
+              <option :value="1440">Daily</option>
+            </select></label
+          >
+          <p class="text-xs text-muted-foreground">
+            Up to 2,000 rows and 8 MiB.
+            {{
+              storage
+                ? "Each run creates a new JSON Lines file."
+                : "Each run appends rows by column name. Use compatible target columns."
+            }}
+            Schedules start paused.
+          </p>
+          <Button type="submit" :disabled="busy">Create pipeline</Button>
+        </form></DialogContent
+      ></Dialog
+    >
+  </section>
+</template>

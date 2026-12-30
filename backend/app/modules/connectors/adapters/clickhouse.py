@@ -7,8 +7,8 @@ import httpx
 
 from app.modules.connectors.adapters.base import AdapterError
 from app.modules.connectors.adapters.server import ServerAdapter
-from app.modules.connectors.adapters.sql import first_keyword
-from app.modules.connectors.schemas import StatementResult
+from app.modules.connectors.adapters.sql import first_keyword, insert_target
+from app.modules.connectors.schemas import QueryResult, StatementResult
 
 
 class ClickHouseAdapter(ServerAdapter):
@@ -95,4 +95,16 @@ class ClickHouseAdapter(ServerAdapter):
             row_count=min(limit, len(rows)),
             truncated=len(rows) > limit,
             duration_ms=(perf_counter() - start) * 1000,
+        )
+
+    def append_rows(self, target: str, data: QueryResult) -> None:
+        statement = (
+            insert_target(target, data.columns, mysql=True)
+            + " FORMAT JSONCompactEachRow\n"
+        )
+        self.run(
+            statement
+            + "\n".join(json.dumps(row, allow_nan=False) for row in data.rows),
+            500,
+            write=True,
         )
