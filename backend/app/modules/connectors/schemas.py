@@ -25,6 +25,8 @@ class ConnectorUpdate(SQLModel):
 
 
 class ConnectorPublic(ConnectorBase):
+    can_write: bool
+    can_manage: bool
     id: uuid.UUID
     owner_id: uuid.UUID
     has_password: bool = False

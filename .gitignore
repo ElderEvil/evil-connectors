@@ -7,3 +7,5 @@ backend/app/frontend/
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+/backend/connector-data/
+/.env.local

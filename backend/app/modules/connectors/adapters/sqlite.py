@@ -48,6 +48,15 @@ class SQLiteAdapter:
         if read_only and not Path(path).is_file():
             raise AdapterError(f"SQLite database file not found: {path}")
         conn = sqlite3.connect(path, timeout=5.0)
+        conn.setlimit(sqlite3.SQLITE_LIMIT_ATTACHED, 0)
+        conn.setconfig(sqlite3.SQLITE_DBCONFIG_DEFENSIVE, True)
+        conn.set_authorizer(
+            lambda action, *_: (
+                sqlite3.SQLITE_DENY
+                if action == sqlite3.SQLITE_ATTACH
+                else sqlite3.SQLITE_OK
+            )
+        )
         if read_only:
             conn.execute("PRAGMA query_only = ON")
         return conn

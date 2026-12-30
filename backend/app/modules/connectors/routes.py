@@ -2,9 +2,9 @@ import uuid
 from typing import Annotated
 
 from evillab_kit import MessageResponse, Pagination
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.api.deps import CurrentUser, SessionDep
+from app.api.deps import SessionDep, TokenDep, get_current_user
 from app.modules.connectors.repository import ConnectorRepository
 from app.modules.connectors.schemas import (
     CatalogColumnsPublic,
@@ -24,14 +24,19 @@ from app.modules.connectors.schemas import (
 )
 from app.modules.connectors.service import ConnectorService
 from app.modules.execution.service import ExecutionService
+from app.modules.permissions.service import authenticate_key
 from app.shared.principal import Principal
 
 router = APIRouter(prefix="/connectors", tags=["connectors"])
 
 
-def get_connector_service(
-    session: SessionDep, current_user: CurrentUser
-) -> ConnectorService:
+def get_connector_service(session: SessionDep, token: TokenDep) -> ConnectorService:
+    if token.startswith("ec_"):
+        actor = authenticate_key(session, token)
+        if actor is None:
+            raise HTTPException(status_code=401, detail="Invalid or expired API key")
+        return ConnectorService(ConnectorRepository(session), actor)
+    current_user = get_current_user(session, token)
     principal = Principal(
         user_id=current_user.id, is_superuser=current_user.is_superuser
     )

@@ -88,6 +88,7 @@ services:
       - FIRST_SUPERUSER=${FIRST_SUPERUSER:?Variable not set}
       - FIRST_SUPERUSER_PASSWORD=${FIRST_SUPERUSER_PASSWORD:?Variable not set}
       - PLAYWRIGHT_BASE_URL=http://backend:8000
+      - CONNECTOR_TEST_HOST=db
       - VITE_API_URL=http://backend:8000
       - MAILPIT_HOST=http://mailpit:8025
       # For the reports when run locally

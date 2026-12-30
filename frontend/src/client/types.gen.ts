@@ -5,6 +5,20 @@ export type ClientOptions = {
 };
 
 /**
+ * AccessList
+ */
+export type AccessList = {
+    /**
+     * Grants
+     */
+    grants: Array<GrantPublic>;
+    /**
+     * Keys
+     */
+    keys: Array<KeyPublic>;
+};
+
+/**
  * Body_login-login_access_token
  */
 export type Body_login_login_access_token = {
@@ -226,6 +240,14 @@ export type ConnectorPublic = {
      */
     path?: string | null;
     /**
+     * Can Write
+     */
+    can_write: boolean;
+    /**
+     * Can Manage
+     */
+    can_manage: boolean;
+    /**
      * Id
      */
     id: string;
@@ -350,6 +372,38 @@ export type ExecuteRequest = {
 };
 
 /**
+ * GrantPublic
+ */
+export type GrantPublic = {
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Can Write
+     */
+    can_write?: boolean;
+    /**
+     * User Id
+     */
+    user_id: string;
+};
+
+/**
+ * GrantRequest
+ */
+export type GrantRequest = {
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Can Write
+     */
+    can_write?: boolean;
+};
+
+/**
  * HTTPValidationError
  */
 export type HTTPValidationError = {
@@ -357,6 +411,32 @@ export type HTTPValidationError = {
      * Detail
      */
     detail?: Array<ValidationError>;
+};
+
+/**
+ * IssuedKey
+ */
+export type IssuedKey = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Can Write
+     */
+    can_write: boolean;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Token
+     */
+    token: string;
 };
 
 /**
@@ -425,6 +505,46 @@ export type ItemsPublic = {
      * Count
      */
     count: number;
+};
+
+/**
+ * KeyPublic
+ */
+export type KeyPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Can Write
+     */
+    can_write: boolean;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+};
+
+/**
+ * KeyRequest
+ */
+export type KeyRequest = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Can Write
+     */
+    can_write?: boolean;
+    /**
+     * Days
+     */
+    days?: number;
 };
 
 /**
@@ -1769,6 +1889,164 @@ export type connectorsExecuteConnectorStatementResponses = {
 };
 
 export type connectorsExecuteConnectorStatementResponse = connectorsExecuteConnectorStatementResponses[keyof connectorsExecuteConnectorStatementResponses];
+
+export type accessListAccessData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: never;
+    url: '/api/v1/connectors/{connector_id}/access';
+};
+
+export type accessListAccessErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type accessListAccessError = accessListAccessErrors[keyof accessListAccessErrors];
+
+export type accessListAccessResponses = {
+    /**
+     * Successful Response
+     */
+    200: AccessList;
+};
+
+export type accessListAccessResponse = accessListAccessResponses[keyof accessListAccessResponses];
+
+export type accessGrantAccessData = {
+    body: GrantRequest;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: never;
+    url: '/api/v1/connectors/{connector_id}/grants';
+};
+
+export type accessGrantAccessErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type accessGrantAccessError = accessGrantAccessErrors[keyof accessGrantAccessErrors];
+
+export type accessGrantAccessResponses = {
+    /**
+     * Successful Response
+     */
+    200: GrantPublic;
+};
+
+export type accessGrantAccessResponse = accessGrantAccessResponses[keyof accessGrantAccessResponses];
+
+export type accessRevokeAccessData = {
+    body?: never;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: never;
+    url: '/api/v1/connectors/{connector_id}/grants/{user_id}';
+};
+
+export type accessRevokeAccessErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type accessRevokeAccessError = accessRevokeAccessErrors[keyof accessRevokeAccessErrors];
+
+export type accessRevokeAccessResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type accessRevokeAccessResponse = accessRevokeAccessResponses[keyof accessRevokeAccessResponses];
+
+export type accessCreateKeyData = {
+    body: KeyRequest;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: never;
+    url: '/api/v1/connectors/{connector_id}/keys';
+};
+
+export type accessCreateKeyErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type accessCreateKeyError = accessCreateKeyErrors[keyof accessCreateKeyErrors];
+
+export type accessCreateKeyResponses = {
+    /**
+     * Successful Response
+     */
+    201: IssuedKey;
+};
+
+export type accessCreateKeyResponse = accessCreateKeyResponses[keyof accessCreateKeyResponses];
+
+export type accessRevokeKeyData = {
+    body?: never;
+    path: {
+        /**
+         * Key Id
+         */
+        key_id: string;
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: never;
+    url: '/api/v1/connectors/{connector_id}/keys/{key_id}';
+};
+
+export type accessRevokeKeyErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type accessRevokeKeyError = accessRevokeKeyErrors[keyof accessRevokeKeyErrors];
+
+export type accessRevokeKeyResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type accessRevokeKeyResponse = accessRevokeKeyResponses[keyof accessRevokeKeyResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;

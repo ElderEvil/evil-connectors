@@ -9,6 +9,7 @@ from pydantic import EmailStr
 from sqlmodel import Field, Relationship, SQLModel
 
 from app.modules.connectors.models import Connector
+from app.modules.permissions import models as permission_models  # noqa: F401
 
 
 # Shared properties
