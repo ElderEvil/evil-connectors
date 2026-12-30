@@ -51,3 +51,8 @@ def load_query(dashboard: Overview, connector_id: UUID, query_id: UUID) -> SaveR
 @router.delete("/queries/{query_id}", status_code=204)
 def delete_query(dashboard: Overview, query_id: UUID) -> None:
     dashboard.remove(query_id)
+
+
+@router.put("/queries/{query_id}")
+def edit_query(dashboard: Overview, query_id: UUID, body: SaveRequest) -> Bookmark:
+    return dashboard.edit(query_id, body)

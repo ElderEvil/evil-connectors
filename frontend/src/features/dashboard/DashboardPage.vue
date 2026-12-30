@@ -356,6 +356,11 @@ function workspace(id: string, tab?: string, saved?: string) {
         <section class="min-w-0 rounded-xl border bg-card p-5">
           <header class="mb-3 flex items-center justify-between">
             <h2 class="font-semibold">Favorites</h2>
+            <RouterLink
+              to="/queries"
+              class="text-xs text-lavender hover:underline"
+              >View library</RouterLink
+            >
             <button
               v-if="connections.length"
               class="text-xs text-lavender hover:underline"
@@ -381,7 +386,7 @@ function workspace(id: string, tab?: string, saved?: string) {
             ></RouterLink
           >
           <div
-            v-for="q in data.saved"
+            v-for="q in data.saved.slice(0, 5)"
             :key="q.id"
             class="flex items-center gap-2 py-1"
           >

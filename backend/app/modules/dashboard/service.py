@@ -92,8 +92,8 @@ class DashboardService:
             runs=runs,
             activity=days,
             saved=[
-                Bookmark(id=qid, connector_id=cid, name=name)
-                for qid, cid, name in repo.saved()
+                Bookmark(id=qid, connector_id=cid, name=name, folder=folder)
+                for qid, cid, name, folder in repo.saved()
             ],
             assistant_enabled=settings.AI_ENABLED,
         )
@@ -170,6 +170,7 @@ class DashboardService:
             user_id=repo.actor.user_id,
             connector_id=cid,
             name=body.name.strip(),
+            folder=(body.folder or "").strip() or None,
             sql_encrypted=encrypt_secret(body.sql),
         )
         repo.save(item)
@@ -187,9 +188,21 @@ class DashboardService:
         item = self.find(query_id)
         if item.connector_id != cid:
             raise NotFound("Saved query not found")
-        return SaveRequest(name=item.name, sql=decrypt_secret(item.sql_encrypted))
+        return SaveRequest(
+            name=item.name, folder=item.folder, sql=decrypt_secret(item.sql_encrypted)
+        )
 
     def remove(self, query_id: UUID) -> None:
         repo = self.repo
         repo.remove(self.find(query_id))
         repo.session.commit()
+
+    def edit(self, query_id: UUID, body: SaveRequest) -> Bookmark:
+        item = self.find(query_id)
+        item.name = body.name.strip()
+        item.folder = (body.folder or "").strip() or None
+        item.sql_encrypted = encrypt_secret(body.sql)
+        repo = self.repo
+        repo.save(item)
+        repo.session.commit()
+        return Bookmark.model_validate(item, from_attributes=True)

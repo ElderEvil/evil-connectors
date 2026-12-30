@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Database, Home, Palette, Users } from "lucide-vue-next"
+import { Library, Database, Home, Palette, Users } from "lucide-vue-next"
 import { computed } from "vue"
 import { RouterLink, useRoute } from "vue-router"
 
@@ -13,6 +13,7 @@ const items = computed(() => {
   const base = [
     { icon: Home, title: "Dashboard", path: "/" },
     { icon: Database, title: "Connections", path: "/connections" },
+    { icon: Library, title: "Query library", path: "/queries" },
     { icon: Palette, title: "Styleguide", path: "/styleguide" },
   ]
   if (user.value?.is_superuser) {

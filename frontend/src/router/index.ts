@@ -42,6 +42,12 @@ const router = createRouter({
           meta: { title: "Dashboard - Evil Connectors" },
         },
         {
+          path: "queries",
+          name: "queries",
+          component: () => import("@/features/dashboard/QueryLibrary.vue"),
+          meta: { title: "Query library - Evil Connectors" },
+        },
+        {
           path: "connections",
           name: "connections",
           component: () =>

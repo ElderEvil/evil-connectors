@@ -34,11 +34,13 @@ class RunSummary(BaseModel):
 
 
 class SaveRequest(BaseModel):
+    folder: str | None = Field(default=None, max_length=64)
     name: str = Field(min_length=1, max_length=80, pattern=r"\S")
     sql: str = Field(min_length=1, max_length=100000, pattern=r"\S")
 
 
 class Bookmark(BaseModel):
+    folder: str | None = None
     id: UUID
     connector_id: UUID
     name: str
