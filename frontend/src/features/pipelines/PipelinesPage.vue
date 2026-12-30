@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from "vue"
+import { useProgress } from "@/features/execution/useProgress"
+import { computed, ref, watch } from "vue"
 import PipelineHealth from "./PipelineHealth.vue"
 import { type PipelinePublic } from "@/client"
 import { useQuery, useQueryClient } from "@tanstack/vue-query"
@@ -40,6 +41,22 @@ const names = computed(
   () => new Map(connections.value?.map((c) => [c.id, c.name])),
 )
 const cache = useQueryClient()
+const progress = useProgress(() => !!user.value)
+const live = computed(
+  () => new Map(progress.value?.pipelines?.map((job) => [job.id, job])),
+)
+watch(
+  () =>
+    JSON.stringify(
+      progress.value?.pipelines?.map((p) => [p.id, p.status, p.started]),
+    ),
+  (next) => {
+    if (!next) return
+    void refetch()
+    void cache.invalidateQueries({ queryKey: ["pipeline-health"] })
+    void cache.invalidateQueries({ queryKey: ["pipeline-history"] })
+  },
+)
 const editing = ref("")
 const history = ref("")
 const runs = useQuery({
@@ -197,6 +214,13 @@ function run(pid: string) {
           >{{ job.status }}</span
         >
       </header>
+      <p
+        role="status"
+        v-if="live.get(job.id)?.status === 'running'"
+        class="text-sm text-lavender"
+      >
+        {{ live.get(job.id)?.phase }} · {{ live.get(job.id)?.seconds }}s elapsed
+      </p>
       <div class="flex flex-wrap items-center gap-2 break-all text-sm">
         <span>{{ names.get(job.source_id) || "Unavailable" }}</span
         ><ArrowRight class="size-4 text-lavender" /><span

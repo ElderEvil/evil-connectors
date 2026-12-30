@@ -66,3 +66,17 @@ class PipelineRepository:
 
     def record(self, run: PipelineRun):
         self.session.add(run)
+
+    def progress(self, uid: UUID):
+        return self.session.exec(
+            select(Pipeline.id, Pipeline.status, Pipeline.last_run, PipelineRun.phase)
+            .select_from(Pipeline)
+            .outerjoin(
+                PipelineRun,
+                (col(PipelineRun.pipeline_id) == Pipeline.id)
+                & (col(PipelineRun.started_at) == Pipeline.last_run),
+            )
+            .where(Pipeline.user_id == uid)
+            .order_by(col(Pipeline.id).desc())
+            .limit(100)
+        ).all()

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useProgress } from "@/features/execution/useProgress"
 import StorageBrowser from "@/features/storage/StorageBrowser.vue"
 import AccessDialog from "@/features/permissions/AccessDialog.vue"
 import { useCatalog } from "@/features/workspace/queries"
@@ -96,6 +97,7 @@ const writeMode = ref(false)
 const queryResult = ref<QueryResult | null>(null)
 const statementResult = ref<StatementResult | null>(null)
 const queryError = ref<string | null>(null)
+const progress = useProgress(() => activeTab.value === "sql", connectorId)
 const queryRunning = ref(false)
 
 const saveOpen = ref(false)
@@ -625,6 +627,13 @@ function onDeleted() {
                 />
                 <div class="flex flex-wrap items-center justify-between gap-3">
                   <p class="text-xs text-muted-foreground">
+                    <span
+                      v-if="progress?.queries?.length"
+                      class="text-lavender"
+                      role="status"
+                      >{{ progress.queries.length }} active ·
+                      {{ progress.queries[0]?.seconds }}s elapsed ·
+                    </span>
                     Single statement ·
                     {{ writeMode ? "writes committed" : "read-only" }}
                     <template v-if="connector?.driver === 'postgres'">

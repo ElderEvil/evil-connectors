@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from uuid import UUID, uuid4
 
 from evillab_kit import InvalidInput
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.modules.connectors.adapters import (
     ObjectStorageAdapter,
@@ -25,6 +26,7 @@ from app.modules.execution.joins import (
     join_results,
     validate_join,
 )
+from app.modules.execution.repository import ActivityRepository
 from app.modules.storage.query import query_objects
 
 
@@ -63,10 +65,26 @@ class ExecutionService:
     ) -> T:
         started = time.monotonic()
         result = None
+        actor = self.connectors.principal
+        session = self.connectors.repository.session
+        activity = ActivityRepository(session, actor.user_id)
+        qid = None
+        if actor.key_connector_id is None:
+            try:
+                qid = activity.start(cid, write)
+                session.commit()
+            except SQLAlchemyError:
+                session.rollback()
         try:
             result = run()
             return result
         finally:
+            if qid:
+                try:
+                    activity.finish(qid)
+                    session.commit()
+                except SQLAlchemyError:
+                    session.rollback()
             rows = None
             if result is not None:
                 rows = result.row_count

@@ -67,7 +67,7 @@ Open the connection and run this in the **SQL console** to check the connection.
 SELECT 'Hello from Evil Connectors' AS message;
 ```
 
-The console accepts one statement at a time. **Read / Write** commits successful changes immediately. The 500-row display limit only affects what you see. A statement can change more rows than it returns.
+The console shows live elapsed time for active queries over WebSocket and accepts one statement at a time. **Read / Write** commits successful changes immediately. The 500-row display limit only affects what you see. A statement can change more rows than it returns.
 
 ## Transfer data
 

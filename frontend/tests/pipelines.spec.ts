@@ -31,7 +31,15 @@ test("run and pause a SQLite to DuckDB pipeline", async ({ page }) => {
       })
       expect(init.ok()).toBeTruthy()
     }
+    let received = false
+    page.on("websocket", (socket) => {
+      if (socket.url().includes("/api/v1/live"))
+        socket.on("framereceived", ({ payload }) => {
+          if (String(payload).includes("pipelines")) received = true
+        })
+    })
     await page.goto("/pipelines")
+    await expect.poll(() => received).toBe(true)
     await button("New pipeline").click()
     await dialog.getByLabel("Pipeline name").fill("Nightly")
     await dialog

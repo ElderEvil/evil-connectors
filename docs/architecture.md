@@ -50,6 +50,11 @@ Use TanStack Query for server state and Vue composables for feature-local state.
 
 The [permissions module](./access.md) adds shared access, scoped API keys and owner-specific file storage in Slice 3. Execution history and auditing, AI chat and pipelines follow in later slices.
 
-## Future streaming transports
 
-Evaluate WebSockets when pipeline runs need two-way controls such as pause, resume or cancellation. Compare them with server-sent events for one-way progress and chat output. Before choosing a transport, test reconnects, slow consumers, authorization changes during a run and cleanup on disconnect. Keep execution and access checks in the existing services. Reconnecting must never replay a write.
+## Live activity
+
+The SQL console and pipeline page use a read-only WebSocket at `/api/v1/live`. The first text frame carries the session token. Each subsequent `next` acknowledges one snapshot and requests another. The server caps the rate at one per second, rechecks session and connector access, and releases the database session before sending. An idle client times out. Reconnecting requests current state and cannot replay an execution.
+
+The server reads shared application tables so API processes and pipeline workers can run separately. The connector feed includes only active session queries, mode and elapsed seconds. Entries left by an interrupted process expire from view after one hour. Pipeline snapshots show up to 100 recent definitions and their current phase. SQL and results stay on HTTP. The pipelines page also refreshes over HTTP every 15 seconds.
+
+The handshake and acknowledgement loop are candidates for evillab-kit if another application needs them. Authorization and progress models belong to Evil Connectors.
