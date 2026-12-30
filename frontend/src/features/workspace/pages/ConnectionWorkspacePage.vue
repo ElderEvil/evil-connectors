@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useProgress } from "@/features/execution/useProgress"
+import SchemaExplorer from "@/features/workspace/components/SchemaExplorer.vue"
 import StorageBrowser from "@/features/storage/StorageBrowser.vue"
 import AccessDialog from "@/features/permissions/AccessDialog.vue"
 import { useCatalog } from "@/features/workspace/queries"
@@ -81,6 +82,7 @@ const {
   tablesError,
   filteredTables,
   columnsData,
+  columnsError,
   rowsData,
   rowsPending,
   rowsError,
@@ -410,11 +412,12 @@ function onDeleted() {
                 storage,
             }"
           >
-            <TabsList>
+            <TabsList class="max-w-full overflow-x-auto justify-start">
               <TabsTrigger value="data">{{
                 storage ? "Objects" : "Data"
               }}</TabsTrigger>
-              <TabsTrigger value="sql">SQL console</TabsTrigger>
+              <TabsTrigger v-if="!storage" value="schema">Schema</TabsTrigger
+              ><TabsTrigger value="sql">SQL console</TabsTrigger>
               <TabsTrigger v-if="connector?.assistant_enabled" value="assistant"
                 >Assistant</TabsTrigger
               >
@@ -427,6 +430,18 @@ function onDeleted() {
             />
           </div>
 
+          <TabsContent v-if="!storage" value="schema"
+            ><SchemaExplorer
+              :key="selectedSchema"
+              :connector-id="connectorId"
+              :schema="selectedSchema"
+              :tables="tables"
+              :selected="selectedTable?.table.name"
+              :columns="columnsData?.columns"
+              :column-error="columnsError"
+              @focus-table="selectTable"
+              @browse="activeTab = 'data'"
+          /></TabsContent>
           <div
             v-if="connector?.assistant_enabled"
             v-show="activeTab === 'assistant'"

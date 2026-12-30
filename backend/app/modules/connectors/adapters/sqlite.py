@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from app.modules.connectors.adapters.base import AdapterError, ConnectionConfig
+from app.modules.connectors.adapters.relationships import relationships
 from app.modules.connectors.adapters.sql import (
     error_message,
     first_keyword,
@@ -20,6 +21,7 @@ from app.modules.connectors.schemas import (
     CatalogColumn,
     CatalogTable,
     ConnectionTestResult,
+    ForeignKey,
     QueryResult,
     StatementResult,
     TableRowsResult,
@@ -242,3 +244,18 @@ class SQLiteAdapter:
     def append_rows(self, target: str, data: QueryResult) -> None:
         with closing(self._connect()) as conn, conn:
             conn.executemany(insert_sql(target, data.columns, "?"), data.rows)
+
+    def foreign_keys(self, schema: str) -> list[ForeignKey]:
+        if schema != "main":
+            return []
+        return relationships(
+            self._read_all("""
+        SELECT f.id,t.name,f."from",'main',coalesce(p.name,f."table"),
+               coalesce(f."to",pk.name,'(primary key)')
+        FROM sqlite_schema t JOIN pragma_foreign_key_list(t.name) f
+        LEFT JOIN sqlite_schema p ON p.type='table' AND p.name=f."table" COLLATE NOCASE
+        LEFT JOIN pragma_table_info(f."table") pk ON pk.pk=f.seq+1
+        WHERE t.type='table'
+        ORDER BY t.name,f.id,f.seq
+        """)
+        )

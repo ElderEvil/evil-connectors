@@ -6,9 +6,10 @@ import pymysql
 import pymysql.cursors
 
 from app.modules.connectors.adapters.base import AdapterError
+from app.modules.connectors.adapters.relationships import relationships
 from app.modules.connectors.adapters.server import ServerAdapter
 from app.modules.connectors.adapters.sql import first_keyword, insert_sql, json_value
-from app.modules.connectors.schemas import QueryResult, StatementResult
+from app.modules.connectors.schemas import ForeignKey, QueryResult, StatementResult
 
 
 class MySQLAdapter(ServerAdapter):
@@ -93,3 +94,17 @@ class MySQLAdapter(ServerAdapter):
                 insert_sql(target, data.columns, "%s", mysql=True), data.rows
             )
             conn.commit()
+
+    def foreign_keys(self, schema: str) -> list[ForeignKey]:
+        return relationships(
+            self.catalog(
+                """
+        SELECT constraint_name,table_name,column_name,referenced_table_schema,
+               referenced_table_name,referenced_column_name
+        FROM information_schema.key_column_usage
+        WHERE table_schema=%(db)s AND referenced_table_name IS NOT NULL
+        ORDER BY table_name,constraint_name,ordinal_position
+        """,
+                db=schema,
+            )
+        )

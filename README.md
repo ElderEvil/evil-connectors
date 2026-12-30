@@ -61,6 +61,8 @@ Open **Connections → New connection** and choose a driver.
 
 Choose **Test connection**, then **Create connection**. Testing can create a file in the owner’s database folder. [See storage and upgrade instructions](./docs/access.md#file-storage) for existing files and container mounts. Deleting a saved connection leaves the file intact.
 
+Choose **Schema** in a database workspace to inspect columns and follow foreign keys between tables. Switch to **Entire schema** to search all declared relationships in that schema. **Browse rows** opens the selected table.
+
 Open the connection and run this in the **SQL console** to check the connection. This query works on all SQL drivers.
 
 ```sql

@@ -128,3 +128,17 @@ class StatementResult(BaseModel):
     row_count: int = 0
     truncated: bool = False
     duration_ms: float
+
+
+class ForeignKey(BaseModel):
+    name: str
+    table: str
+    columns: list[str]
+    referenced_schema: str
+    referenced_table: str
+    referenced_columns: list[str]
+
+
+class Relationships(BaseModel):
+    schema_name: str
+    foreign_keys: list[ForeignKey]

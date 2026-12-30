@@ -115,6 +115,22 @@ test.describe("Connections", () => {
         .fill("INSERT INTO notes (title) VALUES ('hello')")
       await page.getByRole("button", { name: "Execute statement" }).click()
       await expect(page.getByText("1 row affected")).toBeVisible()
+      await page
+        .locator("#sql-editor")
+        .fill("CREATE TABLE comments (note_id INTEGER REFERENCES notes(id))")
+      await page.getByRole("button", { name: "Execute statement" }).click()
+      await expect(page.getByText("CREATE", { exact: true })).toBeVisible()
+      await page.getByRole("tab", { name: "Schema", exact: true }).click()
+      await page
+        .getByLabel("Explore table", { exact: true })
+        .selectOption("comments")
+      await page.getByRole("button", { name: "Explore notes" }).click()
+      await expect(
+        page.getByLabel("Explore table", { exact: true }),
+      ).toHaveValue("notes")
+      await page.getByRole("button", { name: "Browse rows" }).click()
+      await expect(page.getByRole("cell", { name: "hello" })).toBeVisible()
+      await page.getByRole("tab", { name: "SQL console" }).click()
 
       await page.getByRole("button", { name: "Read-only" }).click()
       await page.locator("#sql-editor").fill("SELECT title FROM notes")

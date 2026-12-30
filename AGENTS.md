@@ -95,3 +95,8 @@ pnpm exec vp toolchain      # show bundled Vite+ tool versions
 - The private query library uses the dashboard repository's visibility checks. Load SQL only on demand. Keep saved SQL and pipeline SQL encrypted.
 - Route join inputs and transfers through `ExecutionService.snapshot`. Reject incomplete sources. Keep external access and extension loading disabled in the temporary join database.
 - Pipelines live in `backend/app/modules/pipelines/`. Check permissions on every run. Reserve scheduled runs before source execution, which commits query history. Bind SQL values separately from validated destination identifiers. See [worker operations](docs/pipelines.md).
+
+## Live activity and schema exploration
+
+- Keep the WebSocket in `backend/app/modules/execution/live.py` read-only. Authenticate each snapshot and send no SQL, results or credentials. Pipeline phases and worker heartbeats are shared through PostgreSQL.
+- Keep foreign key metadata in the SQL adapters. Preserve column order within composite keys. The workspace Schema tab reads catalog metadata only. Use explicit **Browse rows** to open data.

@@ -10,6 +10,7 @@ from app.modules.connectors.schemas import (
     CatalogColumn,
     CatalogTable,
     ConnectionTestResult,
+    ForeignKey,
     QueryResult,
     StatementResult,
     TableRowsResult,
@@ -45,6 +46,7 @@ class SourceAdapter(Protocol):
 
 @runtime_checkable
 class SQLAdapter(SourceAdapter, Protocol):
+    def foreign_keys(self, schema: str) -> list[ForeignKey]: ...
     def append_rows(self, target: str, data: QueryResult) -> None: ...
     def list_schemas(self) -> list[str]: ...
 

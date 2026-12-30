@@ -531,6 +531,36 @@ export type ExecuteRequest = {
 };
 
 /**
+ * ForeignKey
+ */
+export type ForeignKey = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Table
+     */
+    table: string;
+    /**
+     * Columns
+     */
+    columns: Array<string>;
+    /**
+     * Referenced Schema
+     */
+    referenced_schema: string;
+    /**
+     * Referenced Table
+     */
+    referenced_table: string;
+    /**
+     * Referenced Columns
+     */
+    referenced_columns: Array<string>;
+};
+
+/**
  * GrantPublic
  */
 export type GrantPublic = {
@@ -1028,6 +1058,20 @@ export type QueryResult = {
      * Duration Ms
      */
     duration_ms: number;
+};
+
+/**
+ * Relationships
+ */
+export type Relationships = {
+    /**
+     * Schema Name
+     */
+    schema_name: string;
+    /**
+     * Foreign Keys
+     */
+    foreign_keys: Array<ForeignKey>;
 };
 
 /**
@@ -2470,6 +2514,41 @@ export type connectorsAskConnectorSchemaResponses = {
 };
 
 export type connectorsAskConnectorSchemaResponse = connectorsAskConnectorSchemaResponses[keyof connectorsAskConnectorSchemaResponses];
+
+export type connectorsReadRelationshipsData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query: {
+        /**
+         * Schema
+         */
+        schema: string;
+    };
+    url: '/api/v1/connectors/{connector_id}/catalog/relationships';
+};
+
+export type connectorsReadRelationshipsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type connectorsReadRelationshipsError = connectorsReadRelationshipsErrors[keyof connectorsReadRelationshipsErrors];
+
+export type connectorsReadRelationshipsResponses = {
+    /**
+     * Successful Response
+     */
+    200: Relationships;
+};
+
+export type connectorsReadRelationshipsResponse = connectorsReadRelationshipsResponses[keyof connectorsReadRelationshipsResponses];
 
 export type dashboardReadDashboardData = {
     body?: never;

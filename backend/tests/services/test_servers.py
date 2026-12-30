@@ -74,6 +74,16 @@ def test_live_server(driver: str, port: int) -> None:
         else "CREATE TABLE ec_check (id INT PRIMARY KEY)"
     )
     try:
+        if not ch:
+            adapter.execute_statement(
+                "CREATE TABLE ec_child (parent_id INT, FOREIGN KEY(parent_id) REFERENCES ec_check(id))"
+            )
+            try:
+                assert adapter.foreign_keys("warehouse")[0].columns == ["parent_id"]
+            finally:
+                adapter.execute_statement("DROP TABLE ec_child")
+        else:
+            assert adapter.foreign_keys("warehouse") == []
         adapter.execute_statement("INSERT INTO ec_check VALUES (1),(2)")
         assert "ec_check" in [t.name for t in adapter.list_tables("warehouse")]
         assert adapter.list_columns("warehouse", "ec_check")[0].is_primary_key

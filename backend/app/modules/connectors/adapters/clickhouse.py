@@ -8,7 +8,7 @@ import httpx
 from app.modules.connectors.adapters.base import AdapterError
 from app.modules.connectors.adapters.server import ServerAdapter
 from app.modules.connectors.adapters.sql import first_keyword, insert_target
-from app.modules.connectors.schemas import QueryResult, StatementResult
+from app.modules.connectors.schemas import ForeignKey, QueryResult, StatementResult
 
 
 class ClickHouseAdapter(ServerAdapter):
@@ -108,3 +108,6 @@ class ClickHouseAdapter(ServerAdapter):
             500,
             write=True,
         )
+
+    def foreign_keys(self, schema: str) -> list[ForeignKey]:
+        return []
