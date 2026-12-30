@@ -9,6 +9,8 @@ Create a pipeline with a signed-in account. You need read access to the source a
 
 Each run reads the full result of one read-only statement. Filter in the query to stay within 2,000 rows, 256 uniquely named columns and 8 MiB. JSON Lines output is also limited to 8 MiB. Transfer compatible scalar values and use explicit SQL casts where necessary. Use a test destination for the first run.
 
+For a Turso destination, each transfer uses one parameterized insert. Limit the number of rows multiplied by the column count to 32,766. Turso responses are capped at 16 MiB before the app applies the snapshot size limit.
+
 ## Start a worker
 
 Manual runs execute in the API. Scheduled runs need a separate long-running process. Use the same app database, encryption settings, network access and connector files as the API. Apply migrations first.

@@ -22,6 +22,7 @@ class ConnectorDriver(CaseInsensitiveEnum):
     MYSQL = "mysql"
     MARIADB = "mariadb"
     POSTGRES = "postgres"
+    TURSO = "turso"
     SQLITE = "sqlite"
     DUCKDB = "duckdb"
     S3 = "s3"

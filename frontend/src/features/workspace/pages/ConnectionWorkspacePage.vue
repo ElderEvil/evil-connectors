@@ -243,6 +243,7 @@ async function runQuery() {
 function connectionSummary(connector: ConnectorPublic): string {
   if (connector.driver === "s3")
     return [connector.endpoint, connector.region].join(" · ")
+  if (connector.driver === "turso") return connector.endpoint ?? "Turso"
   if (connector.driver === "redis")
     return `${connector.host}:${connector.port} · DB ${connector.database}`
   if (connector.host) {

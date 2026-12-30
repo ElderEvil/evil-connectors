@@ -28,6 +28,7 @@ import { useZodForm } from "@/lib/form"
 import { extractErrorMessage, handleError } from "@/utils"
 
 type ConnectionDriver =
+  | "turso"
   | "redis"
   | "clickhouse"
   | "mysql"
@@ -44,6 +45,7 @@ const schema = z
   .object({
     name: z.string().min(1, { message: "Name is required" }),
     driver: z.enum([
+      "turso",
       "redis",
       "clickhouse",
       "mysql",
@@ -69,6 +71,25 @@ const schema = z
     path: z.string(),
   })
   .superRefine((values, ctx) => {
+    if (values.driver === "turso") {
+      if (!values.endpoint.trim())
+        ctx.addIssue({
+          code: "custom",
+          path: ["endpoint"],
+          message: "Enter a database URL",
+        })
+      if (
+        !values.password &&
+        (!props.connector?.has_password ||
+          values.endpoint.trim() !== props.connector.endpoint)
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: ["password"],
+          message: "Enter the database auth token for this URL",
+        })
+      return
+    }
     if (values.driver === "s3") {
       if (!/^https?:\/\/[^/?#@\s]+\/?$/i.test(values.endpoint.trim()))
         ctx.addIssue({
@@ -219,6 +240,8 @@ watch(
 )
 function changeDriver(event: Event) {
   const driver = (event.target as HTMLSelectElement).value
+  if (driver === "turso") form.values.endpoint = ""
+  if (driver === "s3") form.values.endpoint = "http://127.0.0.1:9000"
   form.values.database = driver === "redis" ? "0" : ""
   form.values.port =
     driver === "redis"
@@ -233,6 +256,8 @@ function changeDriver(event: Event) {
 }
 function buildConnectionFields() {
   const driver = form.values.driver as ConnectionDriver
+  if (driver === "turso")
+    return { driver, endpoint: form.values.endpoint.trim() }
   if (driver === "s3")
     return {
       driver,
@@ -268,7 +293,8 @@ function buildTestBody(): ConnectorTest {
     body.connector_id = props.connector.id
   }
   if (
-    (isServer(form.values.driver) || form.values.driver === "s3") &&
+    (isServer(form.values.driver) ||
+      ["s3", "turso"].includes(form.values.driver)) &&
     form.values.password
   ) {
     body.password = form.values.password
@@ -302,7 +328,8 @@ function onSubmit() {
   if (props.connector) {
     const body: ConnectorUpdate = { name, ...fields }
     if (
-      (isServer(form.values.driver) || form.values.driver === "s3") &&
+      (isServer(form.values.driver) ||
+        ["s3", "turso"].includes(form.values.driver)) &&
       form.values.password
     ) {
       body.password = form.values.password
@@ -315,7 +342,8 @@ function onSubmit() {
       name,
       ...fields,
       password:
-        isServer(form.values.driver) || form.values.driver === "s3"
+        isServer(form.values.driver) ||
+        ["s3", "turso"].includes(form.values.driver)
           ? form.values.password || null
           : null,
     },
@@ -362,7 +390,9 @@ function onSubmit() {
             <select
               id="connection-driver"
               :disabled="
-                connector?.driver === 's3' || connector?.driver === 'redis'
+                connector?.driver === 's3' ||
+                connector?.driver === 'redis' ||
+                connector?.driver === 'turso'
               "
               @change="
                 changeDriver($event);
@@ -386,6 +416,12 @@ function onSubmit() {
               <option value="mysql">MySQL</option>
               <option value="mariadb">MariaDB</option>
               <option value="postgres">PostgreSQL</option>
+              <option
+                v-if="!isEdit || connector?.driver === 'turso'"
+                value="turso"
+              >
+                Turso / libSQL
+              </option>
               <option value="sqlite">SQLite</option>
               <option value="duckdb">DuckDB</option>
             </select>
@@ -506,6 +542,36 @@ function onSubmit() {
             </div>
           </template>
 
+          <template v-else-if="form.values.driver === 'turso'">
+            <div class="grid gap-2">
+              <Label for="turso-endpoint">Database URL</Label>
+              <Input
+                id="turso-endpoint"
+                v-model="form.values.endpoint"
+                placeholder="libsql://my-database.turso.io"
+              />
+              <p v-if="form.errors.endpoint" class="text-sm text-destructive">
+                {{ form.errors.endpoint }}
+              </p>
+              <p class="text-xs text-muted-foreground">
+                Use libsql:// or HTTPS. Local servers can use HTTP on localhost
+                or 127.0.0.1.
+              </p>
+            </div>
+            <div class="grid gap-2">
+              <Label for="turso-token">Database auth token</Label>
+              <Input
+                id="turso-token"
+                type="password"
+                autocomplete="new-password"
+                v-model="form.values.password"
+                :placeholder="isEdit ? 'Re-enter if changing the URL' : ''"
+              />
+              <p v-if="form.errors.password" class="text-sm text-destructive">
+                {{ form.errors.password }}
+              </p>
+            </div>
+          </template>
           <template v-else-if="form.values.driver === 's3'">
             <div class="grid gap-2">
               <Label for="storage-endpoint">Endpoint URL</Label>

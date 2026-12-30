@@ -43,6 +43,7 @@ const names = computed(
 )
 const pins = computed(() => connections.value.filter((c) => c.pinned))
 const drivers = {
+  turso: "Turso",
   redis: "Redis",
   clickhouse: "ClickHouse",
   mysql: "MySQL",

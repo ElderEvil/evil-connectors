@@ -297,7 +297,7 @@ export type ConnectorCreate = {
  *
  * Supported source drivers.
  */
-export type ConnectorDriver = 'clickhouse' | 'redis' | 'mysql' | 'mariadb' | 'postgres' | 'sqlite' | 'duckdb' | 's3';
+export type ConnectorDriver = 'clickhouse' | 'redis' | 'mysql' | 'mariadb' | 'postgres' | 'turso' | 'sqlite' | 'duckdb' | 's3';
 
 /**
  * ConnectorPublic

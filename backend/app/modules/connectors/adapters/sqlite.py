@@ -2,6 +2,7 @@
 
 import sqlite3
 import time
+from abc import ABC, abstractmethod
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,8 +33,69 @@ def _quote_identifier(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
+class SQLiteCatalog(ABC):
+    """Shared SQLite and libSQL catalog queries."""
+
+    @abstractmethod
+    def _read_all(self, query: str) -> list[tuple[Any, ...]]: ...
+
+    def list_schemas(self) -> list[str]:
+        rows = self._read_all("PRAGMA database_list")
+        return [str(row[1]) for row in rows if str(row[1]) != "temp"]
+
+    def list_tables(self, schema: str) -> list[CatalogTable]:
+        query = (
+            f"SELECT name, type FROM {_quote_identifier(schema)}.sqlite_master "
+            "WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' "
+            "ORDER BY name"
+        )
+        rows = self._read_all(query)
+        return [
+            CatalogTable(
+                schema_name=schema,
+                name=str(name),
+                kind="view" if table_type == "view" else "table",
+            )
+            for name, table_type in rows
+        ]
+
+    def list_columns(self, schema: str, table: str) -> list[CatalogColumn]:
+        query = (
+            f"PRAGMA {_quote_identifier(schema)}.table_info({_quote_identifier(table)})"
+        )
+        rows = self._read_all(query)
+        columns: list[CatalogColumn] = []
+        for cid, name, data_type, notnull, default, pk in rows:
+            columns.append(
+                CatalogColumn(
+                    name=str(name),
+                    data_type=str(data_type) if data_type else "ANY",
+                    nullable=not bool(notnull),
+                    default=None if default is None else str(default),
+                    is_primary_key=bool(pk),
+                    ordinal_position=int(cid) + 1,
+                )
+            )
+        return columns
+
+    def foreign_keys(self, schema: str) -> list[ForeignKey]:
+        if schema != "main":
+            return []
+        return relationships(
+            self._read_all("""
+        SELECT f.id,t.name,f."from",'main',coalesce(p.name,f."table"),
+               coalesce(f."to",pk.name,'(primary key)')
+        FROM sqlite_schema t JOIN pragma_foreign_key_list(t.name) f
+        LEFT JOIN sqlite_schema p ON p.type='table' AND p.name=f."table" COLLATE NOCASE
+        LEFT JOIN pragma_table_info(f."table") pk ON pk.pk=f.seq+1
+        WHERE t.type='table'
+        ORDER BY t.name,f.id,f.seq
+        """)
+        )
+
+
 @dataclass(frozen=True)
-class SQLiteAdapter:
+class SQLiteAdapter(SQLiteCatalog):
     """SQLite adapter backed by the stdlib sqlite3 module."""
 
     config: ConnectionConfig
@@ -96,45 +158,6 @@ class SQLiteAdapter:
                 return list(cursor.fetchall())
         except sqlite3.Error as exc:
             raise AdapterError(error_message(exc)) from exc
-
-    def list_schemas(self) -> list[str]:
-        rows = self._read_all("PRAGMA database_list")
-        return [str(row[1]) for row in rows if str(row[1]) != "temp"]
-
-    def list_tables(self, schema: str) -> list[CatalogTable]:
-        query = (
-            f"SELECT name, type FROM {_quote_identifier(schema)}.sqlite_master "
-            "WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' "
-            "ORDER BY name"
-        )
-        rows = self._read_all(query)
-        return [
-            CatalogTable(
-                schema_name=schema,
-                name=str(name),
-                kind="view" if table_type == "view" else "table",
-            )
-            for name, table_type in rows
-        ]
-
-    def list_columns(self, schema: str, table: str) -> list[CatalogColumn]:
-        query = (
-            f"PRAGMA {_quote_identifier(schema)}.table_info({_quote_identifier(table)})"
-        )
-        rows = self._read_all(query)
-        columns: list[CatalogColumn] = []
-        for cid, name, data_type, notnull, default, pk in rows:
-            columns.append(
-                CatalogColumn(
-                    name=str(name),
-                    data_type=str(data_type) if data_type else "ANY",
-                    nullable=not bool(notnull),
-                    default=None if default is None else str(default),
-                    is_primary_key=bool(pk),
-                    ordinal_position=int(cid) + 1,
-                )
-            )
-        return columns
 
     def fetch_rows(
         self,
@@ -244,18 +267,3 @@ class SQLiteAdapter:
     def append_rows(self, target: str, data: QueryResult) -> None:
         with closing(self._connect()) as conn, conn:
             conn.executemany(insert_sql(target, data.columns, "?"), data.rows)
-
-    def foreign_keys(self, schema: str) -> list[ForeignKey]:
-        if schema != "main":
-            return []
-        return relationships(
-            self._read_all("""
-        SELECT f.id,t.name,f."from",'main',coalesce(p.name,f."table"),
-               coalesce(f."to",pk.name,'(primary key)')
-        FROM sqlite_schema t JOIN pragma_foreign_key_list(t.name) f
-        LEFT JOIN sqlite_schema p ON p.type='table' AND p.name=f."table" COLLATE NOCASE
-        LEFT JOIN pragma_table_info(f."table") pk ON pk.pk=f.seq+1
-        WHERE t.type='table'
-        ORDER BY t.name,f.id,f.seq
-        """)
-        )
