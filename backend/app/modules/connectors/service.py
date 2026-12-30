@@ -58,6 +58,41 @@ def _normalize_connection(
     access_key_id: str | None,
 ) -> dict[str, Any]:
     driver = ConnectorDriver(driver)
+    if driver is ConnectorDriver.TURSO:
+        url = (endpoint or "").strip().removesuffix("/")
+        try:
+            parsed = urlsplit(url)
+            valid = (
+                parsed.hostname
+                and parsed.port != 0
+                and re.fullmatch(r"[a-zA-Z0-9.-]+(?::[0-9]+)?", parsed.netloc)
+                and not re.search(r"[\\\s?#]", url)
+                and not parsed.path
+                and (
+                    parsed.scheme in {"https", "libsql"}
+                    or (
+                        parsed.scheme == "http"
+                        and parsed.hostname in {"localhost", "127.0.0.1"}
+                    )
+                )
+            )
+        except ValueError:
+            valid = False
+        if not valid:
+            raise InvalidConnection(
+                "Use a libsql:// or HTTPS database URL without credentials, paths or query parameters. HTTP is only allowed on loopback."
+            )
+        return {
+            "endpoint": url,
+            "region": None,
+            "access_key_id": None,
+            "path": None,
+            "host": None,
+            "port": None,
+            "database": None,
+            "username": None,
+            "sslmode": None,
+        }
     if driver is ConnectorDriver.S3:
         url = (endpoint or "").strip().rstrip("/")
         try:
@@ -154,6 +189,31 @@ def _normalize_connection(
         "sslmode": None,
         "path": path_value,
     }
+
+
+def _check_turso(
+    driver: ConnectorDriver,
+    endpoint: str | None,
+    token: str | None,
+    existing: Connector | None = None,
+) -> None:
+    if (
+        existing
+        and existing.driver != driver
+        and ConnectorDriver.TURSO in (existing.driver, driver)
+    ):
+        raise InvalidConnection("Create a separate Turso connection")
+    if driver != ConnectorDriver.TURSO:
+        return
+    if (
+        token is None
+        and existing
+        and endpoint == existing.endpoint
+        and existing.password_encrypted
+    ):
+        return
+    if not token or not re.fullmatch(r"[!-~]+", token):
+        raise InvalidConnection("Enter the database auth token for this Turso endpoint")
 
 
 def _password_for_connector(connector: Connector) -> str | None:
@@ -327,6 +387,7 @@ class ConnectorService:
             region=connector_in.region,
             access_key_id=connector_in.access_key_id,
         )
+        _check_turso(connector_in.driver, normalized["endpoint"], connector_in.password)
         if connector_in.driver == ConnectorDriver.S3 and not connector_in.password:
             raise InvalidConnection("Secret key is required")
         connector = Connector(
@@ -389,6 +450,12 @@ class ConnectorService:
             )
         ):
             raise InvalidConnection("Re-enter the password when changing servers")
+        _check_turso(
+            test_in.driver,
+            normalized["endpoint"],
+            test_in.password or None,
+            connector if test_in.connector_id else None,
+        )
         if test_in.driver == ConnectorDriver.S3:
             if not password:
                 raise InvalidConnection("Secret key is required")
@@ -473,6 +540,12 @@ class ConnectorService:
             endpoint=merged("endpoint"),
             region=merged("region"),
             access_key_id=merged("access_key_id"),
+        )
+        _check_turso(
+            driver,
+            normalized["endpoint"],
+            (connector_in.password or "") if "password" in fields_set else None,
+            connector,
         )
         if connector.driver != driver and ConnectorDriver.REDIS in (
             connector.driver,

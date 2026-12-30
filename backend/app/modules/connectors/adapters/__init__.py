@@ -21,6 +21,7 @@ from app.modules.connectors.adapters.sql import (
     validate_single_statement,
 )
 from app.modules.connectors.adapters.sqlite import SQLiteAdapter
+from app.modules.connectors.adapters.turso import TursoAdapter
 from app.modules.connectors.models import ConnectorDriver
 
 ADAPTERS: dict[ConnectorDriver, Callable[[ConnectionConfig], SourceAdapter]] = {
@@ -31,6 +32,7 @@ ADAPTERS: dict[ConnectorDriver, Callable[[ConnectionConfig], SourceAdapter]] = {
     ConnectorDriver.S3: S3Adapter,
     ConnectorDriver.POSTGRES: PostgresAdapter,
     ConnectorDriver.SQLITE: SQLiteAdapter,
+    ConnectorDriver.TURSO: TursoAdapter,
     ConnectorDriver.DUCKDB: DuckDBAdapter,
 }
 
