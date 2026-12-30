@@ -2,6 +2,9 @@
 
 ## Local Development
 
+> [!IMPORTANT]
+> New setups use PostgreSQL 19. If you already have an 18 database, keep using its existing container until you [migrate the data](./deployment-docker-compose.md#upgrading-postgresql-18-to-19).
+
 Run FastAPI and Vite on the host. Start PostgreSQL and Mailpit from the repository root with either Docker Compose or rootless Podman.
 
 | Runtime | Start services | Stop services |
@@ -74,7 +77,7 @@ podman run -d --name evil-connectors-db \
   -p 127.0.0.1:5432:5432 \
   -e POSTGRES_DB=app -e POSTGRES_PASSWORD=changethis \
   -v evil-connectors-pgdata:/var/lib/postgresql \
-  docker.io/library/postgres:18-alpine
+  docker.io/library/postgres:19-alpine
 
 podman run -d --name evil-connectors-mailpit \
   -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 \
