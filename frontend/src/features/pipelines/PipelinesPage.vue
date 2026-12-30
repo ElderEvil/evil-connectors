@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { drivers } from "@/features/connections/drivers.gen"
 import { useProgress } from "@/features/execution/useProgress"
-import { computed, ref, watch } from "vue"
+import { computed, ref, shallowRef, watch } from "vue"
 import StreamOptions from "./StreamOptions.vue"
 import TransferOptions from "./TransferOptions.vue"
+import PipelineConfirmation from "./PipelineConfirmation.vue"
 import PipelineHealth from "./PipelineHealth.vue"
 import { type PipelinePublic, type StreamSource } from "@/client"
 import { useQuery, useQueryClient } from "@tanstack/vue-query"
@@ -170,55 +171,80 @@ function create() {
     draft.value = blank()
   })
 }
-function remove(pid: string) {
-  if (
-    window.confirm(
-      "Delete this pipeline? Previously transferred data will remain.",
-    )
-  )
-    void act(() => api.deletePipeline({ path: { pid } }))
-}
 const review = ref("")
 function inspect(pid: string) {
   void act(async () => {
     review.value = (await api.reviewPipeline({ path: { pid } })).data
   })
 }
-function toggle(pid: string, enabled: boolean) {
-  if (
-    !enabled ||
-    window.confirm("Enable recurring writes using these transfer settings?")
-  )
-    void act(() => api.schedulePipeline({ path: { pid }, query: { enabled } }))
+type Action = "schedule" | "run" | "offset" | "watermark" | "delete"
+type PendingAction = { job: PipelinePublic; kind: Action }
+const pending = shallowRef<PendingAction>()
+const confirmation = computed(
+  () => pending.value && describeAction(pending.value),
+)
+function describeAction({ job, kind }: PendingAction) {
+  const path = { pid: job.id }
+  switch (kind) {
+    case "schedule":
+      return {
+        action: job.stream ? "Start stream" : "Enable schedule",
+        description: job.stream
+          ? "The worker will check for new events every 15 seconds. Matching event IDs will be updated."
+          : `The worker will repeat this transfer every ${job.interval_minutes} minutes. ${writeEffect(job)}`,
+        submit: () => api.schedulePipeline({ path, query: { enabled: true } }),
+      }
+    case "run":
+      return {
+        action: job.status === "failed" ? "Retry" : "Run now",
+        description: job.stream
+          ? "Transfer one Kafka batch. Matching event IDs will be updated."
+          : writeEffect(job),
+        submit: () => api.runPipeline({ path }),
+      }
+    case "offset":
+      return {
+        action: "Reset offset",
+        description:
+          "This pauses the stream. The next run will use the original starting position. Existing rows will remain.",
+        submit: () => api.resetPipelineOffset({ path }),
+      }
+    case "watermark":
+      return {
+        action: "Reset watermark",
+        description:
+          "This pauses the schedule. The next run will start from the beginning. Existing destination rows will remain.",
+        submit: () => api.resetWatermark({ path }),
+      }
+    case "delete":
+      return {
+        action: "Delete pipeline",
+        description:
+          "This permanently deletes the pipeline and its run history. Previously transferred data will remain.",
+        submit: () => api.deletePipeline({ path }),
+      }
+  }
 }
-function resetOffset(pid: string) {
-  if (
-    window.confirm(
-      "Pause and reset this partition? The next run will use the original starting position. Existing rows will remain.",
-    )
-  )
-    void act(() => api.resetPipelineOffset({ path: { pid } }))
+function writeEffect(job: PipelinePublic) {
+  if (job.bucket) return "Each run creates a new JSON Lines file."
+  return job.upsert_key
+    ? "Matching destination rows will be updated."
+    : "Rows will be appended. Repeating this transfer can create duplicates."
 }
-function resetWatermark(pid: string) {
-  if (
-    window.confirm(
-      "Reset the watermark and pause scheduling? The next run will start from the beginning. Existing destination rows will remain.",
-    )
-  )
-    void act(() => api.resetWatermark({ path: { pid } }))
+function confirmAction() {
+  const request = confirmation.value
+  pending.value = undefined
+  if (request) void act(request.submit)
 }
-function run(job: PipelinePublic) {
-  const pid = job.id
-  if (
-    window.confirm(
-      job.stream
-        ? "Transfer one Kafka batch? Matching event IDs will be updated."
-        : job.upsert_key
-          ? "Run now? Matching destination rows will be updated."
-          : "Run this transfer now? Repeating an append can duplicate rows.",
+function toggle(job: PipelinePublic) {
+  if (job.next_run)
+    void act(() =>
+      api.schedulePipeline({
+        path: { pid: job.id },
+        query: { enabled: false },
+      }),
     )
-  )
-    void act(() => api.runPipeline({ path: { pid } }))
+  else pending.value = { job, kind: "schedule" }
 }
 </script>
 <template>
@@ -347,7 +373,7 @@ function run(job: PipelinePublic) {
         <Button
           size="sm"
           :disabled="busy || job.status === 'running'"
-          @click="run(job)"
+          @click="pending = { job, kind: 'run' }"
           ><Play />{{ job.status === "failed" ? "Retry" : "Run now" }}</Button
         >
         <Button
@@ -362,7 +388,7 @@ function run(job: PipelinePublic) {
           size="sm"
           variant="outline"
           :disabled="busy || job.status === 'running'"
-          @click="toggle(job.id, !job.next_run)"
+          @click="toggle(job)"
           >{{
             job.next_run
               ? "Pause"
@@ -376,7 +402,7 @@ function run(job: PipelinePublic) {
           variant="outline"
           size="sm"
           :disabled="busy"
-          @click="resetOffset(job.id)"
+          @click="pending = { job, kind: 'offset' }"
           >Reset offset</Button
         >
         <Button
@@ -384,7 +410,7 @@ function run(job: PipelinePublic) {
           variant="outline"
           size="sm"
           :disabled="busy || job.status === 'running'"
-          @click="resetWatermark(job.id)"
+          @click="pending = { job, kind: 'watermark' }"
           >Reset watermark</Button
         >
         <Button variant="outline" size="sm" @click="history = job.id"
@@ -410,7 +436,7 @@ function run(job: PipelinePublic) {
           variant="ghost"
           :aria-label="'Delete ' + job.name"
           :disabled="busy"
-          @click="remove(job.id)"
+          @click="pending = { job, kind: 'delete' }"
           ><Trash2
         /></Button>
       </div>
@@ -419,6 +445,29 @@ function run(job: PipelinePublic) {
       Scheduled transfers require a running pipeline worker. Full append runs
       can repeat rows.
     </p>
+    <PipelineConfirmation
+      v-if="pending && confirmation"
+      :title="confirmation.action + '?'"
+      :action="confirmation.action"
+      :description="confirmation.description"
+      :destructive="pending.kind === 'delete'"
+      @cancel="pending = undefined"
+      @confirm="confirmAction"
+    >
+      <div
+        class="grid min-w-0 gap-1 rounded-lg bg-muted px-3 py-2 text-sm [overflow-wrap:anywhere]"
+      >
+        <strong>{{ pending.job.name }}</strong>
+        <span class="text-muted-foreground"
+          >{{ names.get(pending.job.source_id) || "Unavailable" }} →
+          {{ names.get(pending.job.destination_id) || "Unavailable" }}</span
+        >
+        <code class="text-xs text-lavender"
+          >{{ pending.job.bucket ? pending.job.bucket + "/" : ""
+          }}{{ pending.job.target }}</code
+        >
+      </div>
+    </PipelineConfirmation>
     <Dialog :open="!!review" @update:open="review = ''"
       ><DialogContent
         ><DialogTitle>Source SQL</DialogTitle>
