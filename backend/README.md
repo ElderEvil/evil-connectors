@@ -5,6 +5,13 @@
 * [Docker](https://www.docker.com/).
 * [uv](https://docs.astral.sh/uv/) for Python package and environment management.
 
+## Authentication
+
+`evillab-kit[auth]` handles password hashing, token signing and verification.
+The app uses `JWT_SECRET_KEY` when configured and falls back to `SECRET_KEY`.
+Keep the signing key unchanged across upgrades to preserve sessions and reset links.
+Connector API keys and stored credential encryption are managed separately.
+
 ## Local Development
 
 Run the backend locally and connect it to PostgreSQL in Docker Compose.

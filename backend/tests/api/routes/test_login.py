@@ -1,7 +1,9 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 from uuid import uuid4
 
+import jwt
+import pytest
 from fastapi.testclient import TestClient
 from pwdlib.hashers.bcrypt import BcryptHasher
 from sqlmodel import Session
@@ -81,7 +83,8 @@ def test_recovery_password_user_not_exits(
     }
 
 
-def test_reset_password(client: TestClient, db: Session) -> None:
+@pytest.mark.parametrize("legacy", [False, True])
+def test_reset_password(client: TestClient, db: Session, legacy: bool) -> None:
     email = random_email()
     password = random_lower_string()
     new_password = random_lower_string()
@@ -94,7 +97,16 @@ def test_reset_password(client: TestClient, db: Session) -> None:
         is_superuser=False,
     )
     user = create_user(session=db, user_create=user_create)
-    token = generate_password_reset_token(email=email)
+    if legacy:
+        # Links issued before evillab-kit 0.2 used nbf and a floating-point exp.
+        now = datetime.now(UTC)
+        token = jwt.encode(
+            {"exp": (now + timedelta(hours=1)).timestamp(), "nbf": now, "sub": email},
+            settings.jwt_signing_key,
+            algorithm="HS256",
+        )
+    else:
+        token = generate_password_reset_token(email=email)
     headers = user_authentication_headers(client=client, email=email, password=password)
     data = {"new_password": new_password, "token": token}
 
@@ -202,3 +214,27 @@ def test_stale_session_requires_login(client: TestClient) -> None:
         )
         assert response.status_code == 401
         assert response.headers["www-authenticate"] == "Bearer"
+
+
+def test_legacy_session_http_and_websocket(
+    client: TestClient,
+    normal_user_token_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = settings.API_V1_STR
+    me = client.get(f"{root}/users/me", headers=normal_user_token_headers).json()
+    key = uuid4().hex
+    monkeypatch.setattr(settings, "JWT_SECRET_KEY", key)
+    # The previous issuer signed just the user ID and expiration.
+    token = jwt.encode(
+        {"sub": me["id"], "exp": datetime.now(UTC) + timedelta(minutes=5)},
+        key,
+        algorithm="HS256",
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+    assert client.get(f"{root}/users/me", headers=headers).json()["id"] == me["id"]
+    with client.websocket_connect(f"{root}/live") as ws:
+        ws.send_text(token)
+        assert "pipelines" in ws.receive_json()
+    monkeypatch.setattr(settings, "JWT_SECRET_KEY", uuid4().hex)
+    assert client.get(f"{root}/users/me", headers=headers).status_code == 401
