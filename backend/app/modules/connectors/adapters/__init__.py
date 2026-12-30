@@ -1,5 +1,7 @@
 """Source adapter registry."""
 
+from collections.abc import Callable
+
 from app.modules.connectors.adapters.base import (
     AdapterError,
     ConnectionConfig,
@@ -14,7 +16,7 @@ from app.modules.connectors.adapters.sql import (
 from app.modules.connectors.adapters.sqlite import SQLiteAdapter
 from app.modules.connectors.models import ConnectorDriver
 
-ADAPTERS: dict[ConnectorDriver, type[SourceAdapter]] = {
+ADAPTERS: dict[ConnectorDriver, Callable[[ConnectionConfig], SourceAdapter]] = {
     ConnectorDriver.POSTGRES: PostgresAdapter,
     ConnectorDriver.SQLITE: SQLiteAdapter,
     ConnectorDriver.DUCKDB: DuckDBAdapter,
@@ -26,7 +28,7 @@ def build_adapter(driver: ConnectorDriver, config: ConnectionConfig) -> SourceAd
     adapter_cls = ADAPTERS.get(driver)
     if adapter_cls is None:
         raise AdapterError(f"Unsupported connector driver: {driver}")
-    return adapter_cls(config=config)  # type: ignore[call-arg]
+    return adapter_cls(config)
 
 
 __all__ = [

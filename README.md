@@ -1,173 +1,84 @@
 # Evil Connectors
 
-A self-hosted connector workspace: connect to databases and data sources, browse their catalogs, run queries and change data or schemas. The backend is FastAPI + SQLModel (+ `evillab-kit` primitives), the frontend is Vue 3 + Vite + Tailwind v4 with the Catppuccin Mocha design system (`/styleguide` in the app).
+Evil Connectors is a self-hosted SQL workspace for **PostgreSQL, SQLite and DuckDB**. Browse schemas, inspect columns and primary keys, page through table rows, and run SQL in your browser.
 
-Started from [ElderEvil/fastapi-vue-starter](https://github.com/ElderEvil/fastapi-vue-starter), which is a fork of
-[fastapi/full-stack-fastapi-template](https://github.com/fastapi/full-stack-fastapi-template),
-with the frontend rewritten in **Vue 3** and an **optional Pydantic AI** integration.
+The console starts in **Read-only** mode. Switch to **Read / Write** to edit data or change a schema. After a successful write, the workspace refreshes the catalog and table data.
 
-## Stack
+> [!IMPORTANT]
+> Run Evil Connectors in a trusted environment. Use dedicated source accounts with minimal privileges and restrict which PostgreSQL hosts the backend can reach. The checked-in `.env` contains public development defaults. Override the secrets and passwords before deployment.
 
-- ⚡ **FastAPI** backend: SQLModel, Pydantic, PostgreSQL, JWT auth, email password
-  recovery, Alembic migrations, pytest.
-- 🚀 **Vue 3** frontend (this fork): Vite+ (Vite 8 / Rolldown, Oxlint + Oxfmt via Oxc, `vp` CLI) on pnpm 12, TypeScript, Vue Router, TanStack Query
-  for Vue, Tailwind CSS v4, hand-written shadcn-vue style primitives, lucide icons,
-  vue-sonner toasts, zod validation, generated OpenAPI client (`@hey-api/openapi-ts`).
-  Built into `backend/app/frontend` and served by FastAPI on the same domain.
-- 🧪 **Playwright** end-to-end tests (the upstream suite, passing against the Vue UI).
-- 🤖 **Pydantic AI** (optional): a chat agent with typed output, a streaming SSE
-  endpoint, two dependency-aware tools, and tests that run offline with
-  `TestModel`/`FunctionModel`. Off by default.
-- 🐋 Docker Compose with Traefik, Mailpit and PostgreSQL; GitHub Actions CI/CD.
-- ✉️ [React Email](https://react.email) for email templates
-  ([backend/README.md](./backend/README.md)).
+## Quick start
 
-## Use it
-
-Click **Use this template** on GitHub, or:
+You'll need Docker Compose or Podman, [uv](https://docs.astral.sh/uv/), Python 3.14, Node.js 22.18+ or 24.11+, and pnpm 12. The app uses PostgreSQL for accounts and saved connections, even if you only connect to SQLite or DuckDB.
 
 ```bash
-git clone <your-repo-url> my-project && cd my-project
+git clone https://github.com/ElderEvil/evil-connectors.git
+cd evil-connectors
 ```
 
-## Quick start (local)
+Start PostgreSQL and Mailpit with the command for your runtime.
+
+- **Docker** — `docker compose up -d --wait db mailpit`
+- **Podman** — `podman compose up -d --wait db mailpit`
+
+If your Podman installation lacks a Compose provider or `--wait` support, follow the [standalone Podman instructions](./development.md#standalone-podman).
+
+Then build and start the app from the repository root.
 
 ```bash
-docker compose up -d db mailpit          # Postgres + Mailpit
+pnpm install
+pnpm run build
 
 cd backend
 uv sync
-uv run bash scripts/prestart.sh          # migrate + create first superuser
-uv run fastapi dev                       # API on :8000
-
-# in another terminal, from the repo root (Node 22.18+ / 24.11+, pnpm 12+)
-pnpm install
-pnpm dev                                 # Vite+ dev server on :5173
+uv run bash scripts/prestart.sh
+uv run fastapi dev
 ```
 
-Open <http://localhost:8000/docs> for the API and <http://localhost:8000> once the
-frontend is built (`pnpm run build`). Full details:
-[development.md](./development.md), [deployment.md](./deployment.md),
-[deployment-docker-compose.md](./deployment-docker-compose.md).
+Open [Evil Connectors](http://localhost:8000) and sign in with the local defaults `admin@example.com` and `changethis`. The [interactive API docs](http://localhost:8000/docs) run on the same server.
 
-## Database connections
+## Try your first connection
 
-Open **Connections** (`/connections`) and choose **New connection**.
+Open **Connections → New connection** and choose a driver.
 
-- **PostgreSQL** requires a host, database and username. The port defaults to 5432. The backend encrypts passwords using a key derived from `SECRET_KEY` and omits them from API responses.
-- **SQLite** and **DuckDB** use a file path on the backend server. For container deployments, use a path inside a mounted volume. The parent directory must exist. **Test connection** can create a missing file. In-memory databases are unsupported. Deleting a connection leaves its database file intact.
+| Driver | Connection details |
+| --- | --- |
+| PostgreSQL | Host, port (default `5432`), database, username and password if required. |
+| SQLite | A filename such as `evil-demo.sqlite`. |
+| DuckDB | A filename such as `evil-demo.duckdb`. |
 
-Open a connection to browse schemas, tables, views, columns and paginated rows. The **SQL console** accepts one statement at a time.
+Choose **Test connection**, then **Create connection**. Testing can create a file in the owner’s database folder. [See storage and upgrade instructions](./docs/access.md#file-storage) for existing files and container mounts. Deleting a saved connection leaves the file intact.
 
-| Mode | API endpoint | Behavior |
-| --- | --- | --- |
-| **Read-only** (default) | `POST /api/v1/connectors/{id}/query` | Runs a query with a configurable row cap. |
-| **Read / Write** | `POST /api/v1/connectors/{id}/execute` | Commits successful writes and DDL, then refreshes the catalog and row data in the UI. |
+Open the connection and run this in the **SQL console** to check the connection. This query works on all three drivers.
 
-Both endpoints accept a JSON body such as `{"sql":"SELECT 1"}`. The write endpoint returns up to 500 rows and reports affected rows when available. The row cap limits the response only. PostgreSQL statements have a 15-second timeout.
+```sql
+SELECT 'Hello from Evil Connectors' AS message;
+```
 
-**Use a trusted environment.** File paths are unrestricted within the backend process's filesystem permissions. Restrict access to trusted users and give the backend and source database accounts only the permissions they need.
+The console accepts one statement at a time. **Read / Write** commits successful changes immediately. The 500-row display limit only affects what you see. A statement can change more rows than it returns.
 
-## Optional Pydantic AI assistant
+## Sharing and API keys
 
-The AI code is a self-contained module that the base install never imports:
+Open **Manage access** in a connection to share it with another account or issue an expiring API key for a coding assistant. Both default to read-only. Enabling writes allows data and schema changes. See [access levels and an API example](./docs/access.md).
+
+## Development
+
+The backend uses FastAPI and SQLModel. The Vue 3 frontend uses TypeScript, TanStack Query and Vite+. For live frontend updates, run `pnpm dev` from the repository root while the API is running, then open [localhost:5173](http://localhost:5173).
+
+Run these checks from the repository root.
 
 ```bash
-cd backend
-uv sync --extra ai                       # installs pydantic-ai>=2.84,<3
+pnpm run check
+pnpm run build
+(cd backend && uv run pytest tests/services -q)
 ```
 
-Enable it in `.env`:
+The full backend suite **deletes users, items and connections** from the configured application database during teardown. Use a disposable PostgreSQL database for integration tests.
 
-```dotenv
-AI_ENABLED=true
-AI_MODEL=openai:gpt-6.1-sol              # any pydantic-ai model string
-```
+The optional Pydantic AI assistant is off by default. Its current tools read the signed-in user's profile and items. To enable it, run `AI_ENABLED=true uv run --extra ai fastapi dev` from `backend/` with your provider credentials set in the environment. Keep API keys out of the tracked `.env` file.
 
-Provider credentials come from the provider's own environment variable (for example
-`OPENAI_API_KEY`) — not from `Settings`, not from committed `.env`.
+[Development guide](./development.md) · [Architecture](./docs/architecture.md) · [Docker Compose deployment](./deployment-docker-compose.md) · [Contributing](./CONTRIBUTING.md)
 
-With `AI_ENABLED=true` two routes appear under `/api/v1/ai`:
+## License
 
-- `POST /ai/chat` — `{"message": "..."}` → typed `AIAnswer {answer, used_tool}`.
-- `POST /ai/chat/stream` — same body, SSE `text/event-stream` of text deltas.
-
-The agent (`backend/app/ai/agent.py`) receives the DB session and current user as
-`AgentDeps` via `RunContext` and ships two tools — `list_my_items`, `my_account` —
-that read the authenticated user's data. Tests live in `backend/tests/ai/` and run
-with no database, network or API keys:
-
-```bash
-cd backend
-env -u PYTHONPATH uv run --extra ai pytest tests/ai -q
-```
-
-Useful starting points: `backend/app/ai/deps.py`, `backend/app/ai/agent.py`,
-`backend/app/api/routes/ai.py`. To add a tool, decorate a function on the agent
-with `@ai_agent.tool` and take `ctx: RunContext[AgentDeps]`.
-
-## Agent skills
-
-`.agents/skills/` (mirrored in `.claude/skills/`) contains:
-
-- `pydantic-ai-backend` — this repo's conventions for the AI module.
-- Pydantic AI's own bundled skills (`building-pydantic-ai-agents`,
-  `advising-pydantic-ai-repos`, migration skills, …) vendored as real files.
-- `fastapi`, `sqlmodel`, `typer`, `library-skills` — framework skills from the
-  same install.
-
-Refresh the vendored skills after upgrading dependencies with
-`uvx library-skills --all --claude --yes` (then re-copy any symlinks as real
-files before committing). [AGENTS.md](./AGENTS.md) holds the repo commands and
-layout for coding agents.
-
-## Keeping in sync with upstream
-
-```bash
-git remote add upstream https://github.com/fastapi/full-stack-fastapi-template.git
-git fetch upstream
-git merge upstream/master                # resolve conflicts in frontend/ by keeping ours
-```
-
-Rules of thumb:
-
-- **Backend, compose, CI, docs**: take upstream changes as-is.
-- **Frontend**: keep this port. If upstream changes a frontend behavior you want,
-  port the change by hand. `git checkout --ours frontend/` on conflict is the
-  starting point, then port what matters.
-
-## Tests
-
-```bash
-# Backend (needs Postgres; `docker compose up -d db` first, or point DATABASE_URL at one)
-cd backend && uv run pytest -q
-
-# Frontend format check, lint, typecheck and production build
-pnpm run check && pnpm run build
-
-# End-to-end (needs the stack running; defaults to localhost:5173)
-cd frontend && pnpm exec playwright test --project=chromium
-```
-
-## Frontend notes
-
-- Pages: login, signup, recover password, reset password, dashboard, items CRUD,
-  settings (profile / password / delete account), admin users, 404.
-- The generated API client in `frontend/src/client/` is framework-neutral and kept
-  as upstream generates it: `cd frontend && pnpm run generate-client`.
-- Frontend scripts run through the project-local [Vite+](https://viteplus.dev/)
-  CLI (`vp`, installed by `vite-plus`); `pnpm exec vp toolchain` prints the
-  bundled Vite, Rolldown, Vitest and Oxc versions.
-- Linting and formatting use **Oxc** via Vite+ (`vp lint`/`vp fmt`/`vp check`,
-  configured in the root `vite.config.ts`); `pnpm run fmt` formats.
-- Theme: dark by default, light/system switchable, persisted in
-  `localStorage['vite-ui-theme']`.
-- Sign-in stores the JWT in `localStorage['access_token']` (same contract as
-  upstream, which the e2e setup relies on). Harden to httpOnly cookies if your
-  threat model needs it.
-
-## Credits and license
-
-Built on [fastapi/full-stack-fastapi-template](https://github.com/fastapi/full-stack-fastapi-template)
-(MIT). See [LICENSE](./LICENSE) and [release-notes.md](./release-notes.md) for
-upstream history.
+Original Evil Connectors work is licensed under [MIT + NO CLAUDE (MITNC-1.0)](./LICENSE). Third-party material retains its original terms. The [upstream MIT notice](./LICENSE.upstream) covers the template code from [ElderEvil/fastapi-vue-starter](https://github.com/ElderEvil/fastapi-vue-starter), a Vue port of [fastapi/full-stack-fastapi-template](https://github.com/fastapi/full-stack-fastapi-template).

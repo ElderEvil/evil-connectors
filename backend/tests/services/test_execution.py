@@ -17,6 +17,7 @@ from app.shared.principal import Principal
 @pytest.mark.parametrize("write", [False, True])
 def test_other_owner_denied_before_adapter_creation(write: bool) -> None:
     repository = Mock(spec=ConnectorRepository)
+    repository.grant.return_value = None
     connector = Connector(name="private", owner_id=uuid4())
     repository.get.return_value = connector
     service = ExecutionService(ConnectorService(repository, Principal(uuid4())))

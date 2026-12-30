@@ -7,7 +7,7 @@ allowed through `execute_statement`, always limited to a single statement.
 
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, LiteralString
 
 import psycopg
 from psycopg import sql
@@ -90,7 +90,7 @@ class PostgresAdapter:
 
     def _read_all(
         self,
-        query: sql.Composed | str,
+        query: sql.Composed | LiteralString,
         params: tuple[Any, ...] | None = None,
     ) -> list[tuple[Any, ...]]:
         try:
@@ -235,7 +235,9 @@ class PostgresAdapter:
         start = time.perf_counter()
         try:
             with self._connect() as conn:
-                cursor = conn.execute(statement)
+                cursor = conn.execute(
+                    statement.encode(conn.info.encoding), prepare=True
+                )
                 if cursor.description:
                     columns = [col.name for col in cursor.description]
                     rows = [
@@ -266,7 +268,9 @@ class PostgresAdapter:
         start = time.perf_counter()
         try:
             with self._connect(read_only=False) as conn:
-                cursor = conn.execute(statement)
+                cursor = conn.execute(
+                    statement.encode(conn.info.encoding), prepare=True
+                )
                 if cursor.description:
                     columns = [col.name for col in cursor.description]
                     rows = [
