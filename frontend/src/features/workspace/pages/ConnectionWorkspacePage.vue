@@ -20,6 +20,7 @@ import { RouterLink, useRoute, useRouter } from "vue-router"
 import {
   type ConnectorPublic,
   ConnectorsService,
+  DashboardService,
   type QueryResult,
   type StatementResult,
 } from "@/client"
@@ -31,6 +32,9 @@ import Alert from "@/components/ui/Alert.vue"
 import Badge from "@/components/ui/Badge.vue"
 import Button from "@/components/ui/Button.vue"
 import Input from "@/components/ui/Input.vue"
+import Dialog from "@/components/ui/Dialog.vue"
+import DialogContent from "@/components/ui/DialogContent.vue"
+import DialogTitle from "@/components/ui/DialogTitle.vue"
 import Label from "@/components/ui/Label.vue"
 import Skeleton from "@/components/ui/Skeleton.vue"
 import Tabs from "@/components/ui/Tabs.vue"
@@ -93,6 +97,54 @@ const queryResult = ref<QueryResult | null>(null)
 const statementResult = ref<StatementResult | null>(null)
 const queryError = ref<string | null>(null)
 const queryRunning = ref(false)
+
+const saveOpen = ref(false)
+const saveName = ref("")
+const saving = ref(false)
+const path = { connector_id: connectorId }
+const savedId = route.query.saved
+if (route.query.tab === "sql" || typeof savedId === "string")
+  activeTab.value = "sql"
+watch(
+  connector,
+  async (value) => {
+    if (!value) return
+    if (route.query.tab === "assistant" && value.assistant_enabled)
+      activeTab.value = "assistant"
+    void DashboardService.visitConnection({ path }).catch(() =>
+      showErrorToast("Could not update recent connections"),
+    )
+    if (typeof savedId === "string") {
+      try {
+        const response = await DashboardService.loadQuery({
+          path: { ...path, query_id: savedId },
+        })
+        reviewDraft(response.data.sql)
+      } catch (err) {
+        handleError(showErrorToast, err)
+      }
+    }
+  },
+  { once: true, immediate: !!connector.value },
+)
+
+async function saveQuery() {
+  if (saving.value || !saveName.value.trim() || !sql.value.trim()) return
+  saving.value = true
+  try {
+    await DashboardService.saveQuery({
+      path,
+      body: { name: saveName.value.trim(), sql: sql.value },
+    })
+    saveOpen.value = false
+    saveName.value = ""
+    showSuccessToast("Query saved to dashboard favorites")
+  } catch (err) {
+    handleError(showErrorToast, err)
+  } finally {
+    saving.value = false
+  }
+}
 
 async function testConnection() {
   if (testing.value) return
@@ -510,7 +562,16 @@ function onDeleted() {
             <div class="flex flex-col gap-4">
               <div class="grid gap-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <Label for="sql-editor">SQL</Label>
+                  <div class="flex items-center gap-3">
+                    <Label for="sql-editor">SQL</Label>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      :disabled="!sql.trim()"
+                      @click="saveOpen = true"
+                      >Save query</Button
+                    >
+                  </div>
                   <div
                     class="inline-flex items-center rounded-lg bg-muted p-0.5 text-xs"
                   >
@@ -647,6 +708,22 @@ function onDeleted() {
       </section>
     </div>
 
+    <Dialog v-model:open="saveOpen">
+      <DialogContent>
+        <DialogTitle>Save query</DialogTitle>
+        <form class="grid gap-3" @submit.prevent="saveQuery">
+          <Label for="saved-name">Query name</Label>
+          <Input id="saved-name" v-model="saveName" maxlength="80" required />
+          <p class="text-sm text-muted-foreground">
+            Only you can open this query from Favorites. Remove any secrets
+            before saving.
+          </p>
+          <Button type="submit" :disabled="saving || !saveName.trim()"
+            >Save to favorites</Button
+          >
+        </form>
+      </DialogContent>
+    </Dialog>
     <AccessDialog
       v-if="accessOpen && connector?.can_manage"
       v-model:open="accessOpen"

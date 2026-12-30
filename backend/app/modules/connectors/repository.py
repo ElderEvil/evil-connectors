@@ -30,9 +30,8 @@ class ConnectorRepository:
             statement = statement.where(col(Connector.id) != exclude_id)
         return self.session.exec(statement).first() is not None
 
-    def page(
-        self, owner_id: UUID | None, pagination: Pagination
-    ) -> tuple[Sequence[Connector], int]:
+    @staticmethod
+    def visible_filters(owner_id: UUID | None) -> list[Any]:
         filters: list[Any] = [col(Connector.is_deleted).is_(False)]
         if owner_id is not None:
             shared = select(ConnectorGrant.connector_id).where(
@@ -41,6 +40,12 @@ class ConnectorRepository:
             filters.append(
                 or_(Connector.owner_id == owner_id, col(Connector.id).in_(shared))
             )
+        return filters
+
+    def page(
+        self, owner_id: UUID | None, pagination: Pagination
+    ) -> tuple[Sequence[Connector], int]:
+        filters = self.visible_filters(owner_id)
         count = self.session.exec(
             select(func.count()).select_from(Connector).where(*filters)
         ).one()

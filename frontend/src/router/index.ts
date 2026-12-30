@@ -38,7 +38,7 @@ const router = createRouter({
         {
           path: "",
           name: "dashboard",
-          component: () => import("@/pages/DashboardPage.vue"),
+          component: () => import("@/features/dashboard/DashboardPage.vue"),
           meta: { title: "Dashboard - Evil Connectors" },
         },
         {

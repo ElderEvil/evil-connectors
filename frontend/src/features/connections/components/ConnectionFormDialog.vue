@@ -157,6 +157,7 @@ const mutation = useMutation({
   onSuccess: (saved) => {
     showSuccessToast(isEdit.value ? "Connection updated" : "Connection created")
     queryClient.invalidateQueries({ queryKey: ["connectors"] })
+    void queryClient.invalidateQueries({ queryKey: ["dashboard"] })
     if (saved?.id) {
       queryClient.invalidateQueries({ queryKey: ["connector", saved.id] })
     }
