@@ -16,6 +16,12 @@ from app.modules.connectors.schemas import (
 )
 from app.modules.connectors.service import ConnectorService
 from app.modules.dashboard.service import DashboardService
+from app.modules.execution.joins import (
+    JoinRequest,
+    check_snapshot,
+    join_results,
+    validate_join,
+)
 from app.modules.storage.query import query_objects
 
 
@@ -74,3 +80,23 @@ class ExecutionService:
                 rows=rows,
                 duration_ms=round((time.monotonic() - started) * 1000, 2),
             )
+
+    def snapshot(self, connector_id: UUID, sql: str) -> QueryResult:
+        result = self.execute_connector_query(
+            connector_id, QueryRequest(sql=sql, max_rows=2000)
+        )
+        check_snapshot(result)
+        return result
+
+    def join(self, request: JoinRequest) -> QueryResult:
+        DashboardService(self.connectors).require_session()
+        sql = validate_join(request)
+        started = time.monotonic()
+        for source in request.sources:
+            self.connectors.read_connector(source.connector_id)
+            validate_read_only_sql(source.sql)
+        sources = {
+            source.alias: self.snapshot(source.connector_id, source.sql)
+            for source in request.sources
+        }
+        return join_results(sql, sources, request.max_rows, started)

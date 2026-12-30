@@ -43,6 +43,8 @@ Open [Evil Connectors](http://localhost:8000) and sign in with the local default
 
 Open a recent connection, star it for quick access, or choose **SQL console**. **Save query** adds a private favorite that reopens in read-only mode for review. Use **Query library** to search by name or folder, filter by connection, edit SQL, duplicate drafts and organize them into folders. The dashboard shows seven days of activity. Bucket counts come from your last storage listings, so opening the dashboard never probes sources.
 
+**Cross-connector joins** runs two to four read-only source queries and joins their results in a temporary DuckDB database. Use each alias as a table name. Filter each source to 2,000 rows, 256 columns and 8 MiB or less. The join stops if an input is truncated.
+
 History includes the first 160 characters of SQL from your signed-in sessions. Keep secrets out of queries. See [history and privacy](./docs/access.md#dashboard-and-query-history) for retention and API key behavior.
 
 ## Try a database connection
