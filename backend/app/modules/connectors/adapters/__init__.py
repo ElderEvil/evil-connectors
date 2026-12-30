@@ -1,6 +1,8 @@
 """Source adapter registry."""
 
 from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Literal
 
 from app.modules.connectors.adapters.base import (
     AdapterError,
@@ -24,29 +26,53 @@ from app.modules.connectors.adapters.sqlite import SQLiteAdapter
 from app.modules.connectors.adapters.turso import TursoAdapter
 from app.modules.connectors.models import ConnectorDriver
 
-ADAPTERS: dict[ConnectorDriver, Callable[[ConnectionConfig], SourceAdapter]] = {
-    ConnectorDriver.CLICKHOUSE: ClickHouseAdapter,
-    ConnectorDriver.MYSQL: MySQLAdapter,
-    ConnectorDriver.MARIADB: MySQLAdapter,
-    ConnectorDriver.REDIS: RedisAdapter,
-    ConnectorDriver.S3: S3Adapter,
-    ConnectorDriver.POSTGRES: PostgresAdapter,
-    ConnectorDriver.SQLITE: SQLiteAdapter,
-    ConnectorDriver.TURSO: TursoAdapter,
-    ConnectorDriver.DUCKDB: DuckDBAdapter,
+
+@dataclass(frozen=True)
+class DriverSpec:
+    label: str
+    adapter: Callable[[ConnectionConfig], SourceAdapter]
+    form: Literal["server", "file", "storage", "redis", "turso"]
+    port: int | None = None
+    tls_port: int | None = None
+
+    @property
+    def catalog(self) -> bool:
+        return self.form in {"server", "file", "turso"}
+
+    @property
+    def query(self) -> bool:
+        return self.catalog or self.form == "storage"
+
+    @property
+    def fixed_driver(self) -> bool:
+        return self.form not in {"server", "file"}
+
+
+DRIVERS = {
+    ConnectorDriver.S3: DriverSpec("RustFS / S3", S3Adapter, "storage"),
+    ConnectorDriver.REDIS: DriverSpec("Redis", RedisAdapter, "redis", 6379),
+    ConnectorDriver.CLICKHOUSE: DriverSpec(
+        "ClickHouse", ClickHouseAdapter, "server", 8123, 8443
+    ),
+    ConnectorDriver.MYSQL: DriverSpec("MySQL", MySQLAdapter, "server", 3306),
+    ConnectorDriver.MARIADB: DriverSpec("MariaDB", MySQLAdapter, "server", 3306),
+    ConnectorDriver.POSTGRES: DriverSpec("PostgreSQL", PostgresAdapter, "server", 5432),
+    ConnectorDriver.TURSO: DriverSpec("Turso / libSQL", TursoAdapter, "turso"),
+    ConnectorDriver.SQLITE: DriverSpec("SQLite", SQLiteAdapter, "file"),
+    ConnectorDriver.DUCKDB: DriverSpec("DuckDB", DuckDBAdapter, "file"),
 }
 
 
 def build_adapter(driver: ConnectorDriver, config: ConnectionConfig) -> SourceAdapter:
     """Build the adapter for a connector driver."""
-    adapter_cls = ADAPTERS.get(driver)
-    if adapter_cls is None:
+    spec = DRIVERS.get(driver)
+    if spec is None:
         raise AdapterError(f"Unsupported connector driver: {driver}")
-    return adapter_cls(config)
+    return spec.adapter(config)
 
 
 __all__ = [
-    "ADAPTERS",
+    "DRIVERS",
     "AdapterError",
     "ConnectionConfig",
     "DuckDBAdapter",

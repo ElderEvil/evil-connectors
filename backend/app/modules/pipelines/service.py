@@ -7,6 +7,7 @@ from evillab_kit import AccessDenied, InvalidInput, NotFound
 from sqlmodel import Session
 
 from app.core.crypto import decrypt_secret, encrypt_secret
+from app.modules.connectors.adapters import DRIVERS
 from app.modules.connectors.adapters.sql import insert_target, validate_read_only_sql
 from app.modules.connectors.repository import ConnectorRepository
 from app.modules.connectors.service import ConnectorService
@@ -36,8 +37,9 @@ class PipelineService:
         return decrypt_secret(item.sql_encrypted)
 
     def _check(self, item: Pipeline) -> None:
-        if self.connectors.read_connector(item.source_id).driver == "redis":
-            raise InvalidInput("Redis does not support pipeline queries")
+        source = DRIVERS[self.connectors.read_connector(item.source_id).driver]
+        if not source.query:
+            raise InvalidInput(f"{source.label} does not support pipeline queries")
         if item.bucket:
             self.connectors.storage_for(item.destination_id, write=True)
         else:
