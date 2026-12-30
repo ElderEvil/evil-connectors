@@ -5,10 +5,19 @@ import { computed, ref, shallowRef, watch } from "vue"
 import StreamOptions from "./StreamOptions.vue"
 import TransferOptions from "./TransferOptions.vue"
 import PipelineConfirmation from "./PipelineConfirmation.vue"
+import PipelineMetrics from "./PipelineMetrics.vue"
+import StreamMonitor from "./StreamMonitor.vue"
 import PipelineHealth from "./PipelineHealth.vue"
 import { type PipelinePublic, type StreamSource } from "@/client"
 import { useQuery, useQueryClient } from "@tanstack/vue-query"
-import { ArrowRight, Play, Plus, Trash2, Workflow } from "lucide-vue-next"
+import {
+  ChevronDown,
+  ArrowRight,
+  Play,
+  Plus,
+  Trash2,
+  Workflow,
+} from "lucide-vue-next"
 import { ConnectorsService, PipelinesService as api } from "@/client"
 import { useAuth } from "@/stores/auth"
 import Button from "@/components/ui/Button.vue"
@@ -63,6 +72,7 @@ watch(
     void refetch()
     void cache.invalidateQueries({ queryKey: ["pipeline-health"] })
     void cache.invalidateQueries({ queryKey: ["pipeline-history"] })
+    void cache.invalidateQueries({ queryKey: ["pipeline-metrics"] })
   },
 )
 const editing = ref("")
@@ -146,6 +156,7 @@ async function act(fn: () => Promise<unknown>) {
     await fn()
     await refetch()
     await cache.invalidateQueries({ queryKey: ["pipeline-health"] })
+    void cache.invalidateQueries({ queryKey: ["pipeline-metrics"] })
   } catch (e) {
     handleError(showErrorToast, e)
   } finally {
@@ -266,6 +277,7 @@ function toggle(job: PipelinePublic) {
       >
     </header>
     <PipelineHealth />
+    <PipelineMetrics v-if="data?.length" />
     <p v-if="isError || unavailable" role="alert" class="text-red">
       Could not load pipelines or connections.
     </p>
@@ -325,17 +337,7 @@ function toggle(job: PipelinePublic) {
             }}</span
           >
         </p>
-        <p>
-          {{
-            job.next_run
-              ? (job.retry_count
-                  ? "Retry " + job.retry_count + " of 3"
-                  : "Enabled") +
-                " · Next poll " +
-                new Date(job.next_run).toLocaleString()
-              : "Paused"
-          }}
-        </p>
+        <StreamMonitor :job="job" />
       </div>
       <p v-else class="text-sm text-muted-foreground">
         {{
@@ -477,31 +479,60 @@ function toggle(job: PipelinePublic) {
       </DialogContent></Dialog
     >
     <Dialog :open="!!history" @update:open="history = ''"
-      ><DialogContent class="max-h-[85vh] overflow-auto">
+      ><DialogContent class="max-h-[85vh] max-w-3xl overflow-auto">
         <DialogTitle>Run history</DialogTitle>
+        <PipelineMetrics v-if="history" :pid="history" />
         <p v-if="runs.isPending.value">Loading…</p>
         <p v-else-if="runs.isError.value">Unable to load runs.</p>
         <p v-else-if="!runs.data.value?.length">No runs yet.</p>
-        <div
-          v-for="r in runs.data.value"
-          :key="r.id"
-          class="space-y-1 border-t pt-3 text-sm"
-        >
-          <div class="flex justify-between">
-            <strong class="capitalize" :class="{ 'text-red': r.error }">{{
-              r.status
-            }}</strong><span>{{ r.trigger }}</span>
-          </div>
-          <p>
-            {{ new Date(r.started_at).toLocaleString() }} ·
-            {{ r.duration_ms == null ? r.phase : r.duration_ms + " ms"
-            }}<span v-if="r.rows != null"> · {{ r.rows }} rows</span>
+        <div v-else class="min-w-0">
+          <p class="mb-3 text-xs text-muted-foreground">
+            Latest runs · Up to 100 attempts
           </p>
-          <p v-if="r.next_offset != null">Next offset · {{ r.next_offset }}</p>
-          <p v-if="r.watermark != null">Watermark · {{ r.watermark }}</p>
-          <p class="break-all text-muted-foreground">
-            {{ r.error || r.output }}
-          </p>
+          <details
+            v-for="r in runs.data.value"
+            :key="r.id"
+            class="ml-1 border-l pb-4 pl-4 text-sm last:pb-0"
+          >
+            <summary
+              class="relative flex cursor-pointer pr-6 list-none flex-wrap items-center gap-x-3 gap-y-1 hover:text-lavender"
+            >
+              <span
+                class="absolute -left-[21px] size-2.5 rounded-full ring-4 ring-background"
+                :class="
+                  r.status === 'failed'
+                    ? 'bg-red'
+                    : r.status === 'running'
+                      ? 'bg-peach'
+                      : 'bg-green'
+                "
+              />
+              <strong class="capitalize" :class="{ 'text-red': r.error }">{{
+                r.status
+              }}</strong>
+              <span>{{ r.trigger }}</span>
+              <span class="text-muted-foreground">{{
+                new Date(r.started_at).toLocaleString()
+              }}</span>
+              <span class="sm:ml-auto"
+                >{{ r.duration_ms == null ? r.phase : r.duration_ms + " ms"
+                }}<span v-if="r.rows != null"> · {{ r.rows }} rows</span></span
+              >
+              <ChevronDown
+                class="absolute right-0 size-4 [details[open]_&]:rotate-180"
+              />
+            </summary>
+            <div class="mt-2 space-y-1 rounded-lg bg-muted p-3 break-all">
+              <p>Phase · {{ r.phase }}</p>
+              <p v-if="r.next_offset != null">
+                Next offset · {{ r.next_offset }}
+              </p>
+              <p v-if="r.watermark != null">Watermark · {{ r.watermark }}</p>
+              <p v-if="r.error" class="break-normal text-red">{{ r.error }}</p>
+              <p v-if="r.output">Output · {{ r.output }}</p>
+              <p class="text-xs text-muted-foreground">Run ID · {{ r.id }}</p>
+            </div>
+          </details>
         </div>
       </DialogContent></Dialog
     >

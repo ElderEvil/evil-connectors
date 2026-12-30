@@ -150,10 +150,14 @@ class ExecutionService:
         limit: int,
         destination: UUID,
         target: str,
+        *,
+        before_write: Callable[[], None] | None = None,
     ) -> tuple[int, str]:
         adapter = self.connectors.events_for(source)
         result, cursor = adapter.read_batch(source, partition, start, limit)
         check_snapshot(result)
+        if before_write:
+            before_write()
         writer = self.connectors.adapter_for(destination, write=True)
         if result.rows:
             writer.append_rows(target, result, upsert_key="event_id")

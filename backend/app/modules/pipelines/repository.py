@@ -1,7 +1,9 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
+from sqlalchemy import func
+from sqlalchemy import select as sa_select
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import Session, col, select
 
@@ -19,6 +21,47 @@ class PipelineRepository:
             .where(Pipeline.user_id == uid)
             .order_by(col(Pipeline.id).desc())
         ).all()
+
+    def find(self, uid: UUID, pid: UUID) -> Pipeline | None:
+        return self.session.exec(
+            select(Pipeline).where(Pipeline.user_id == uid, Pipeline.id == pid)
+        ).first()
+
+    def metrics(
+        self,
+        uid: UUID,
+        pid: UUID | None,
+        start: datetime,
+        end: datetime,
+        step: timedelta,
+    ):
+        # Aggregate in Postgres. The history dialog only fetches the last 100 runs.
+        run = PipelineRun
+        bucket = func.date_bin(step, col(run.started_at), start)
+        success = col(run.status) == "succeeded"
+        failure = col(run.status) == "failed"
+        query = (
+            sa_select(
+                bucket,
+                func.count().filter(success),
+                func.count().filter(failure),
+                func.coalesce(func.sum(col(run.rows)).filter(success), 0),
+                func.coalesce(func.sum(col(run.duration_ms)), 0),
+                func.count(col(run.duration_ms)),
+            )
+            .select_from(run)
+            .join(Pipeline)
+            .where(
+                col(Pipeline.user_id) == uid,
+                col(run.started_at) >= start,
+                col(run.started_at) < end,
+                success | failure,
+            )
+            .group_by(bucket)
+        )
+        if pid is not None:
+            query = query.where(col(Pipeline.id) == pid)
+        return self.session.connection().execute(query).all()
 
     def lock(self, uid: UUID, pid: UUID):
         return self.session.exec(

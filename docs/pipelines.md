@@ -2,6 +2,14 @@
 
 Create a pipeline with a signed-in account. You need read access to the source and write access to the destination. The app stores the SQL encrypted and checks permissions again for each run. Connector API keys cannot manage or run pipelines.
 
+## Monitor runs
+
+The dashboard summarizes the last 24 hours. In **Pipelines**, select **1h**, **24h** or **7d** for one-minute, hourly or six-hour intervals. Hover over a chart or focus it and use the arrow keys to inspect the same interval across all four charts. **History** scopes the charts to one pipeline. Expand any of the latest 100 attempts to see the phase, run ID and any checkpoint, output or error.
+
+Charts include all your completed attempts in the rolling window, grouped by start time. Retries count separately. Rows per minute divides successful rows by the full time span, including idle time. Duration averages timed attempts. Success rate divides successes by completed attempts. The failure chart counts failed attempts, while the worker summary counts pipelines whose latest status is failed.
+
+**Check lag** requests partition bounds using your current source access. It subtracts the saved next offset from the exclusive end offset. Gaps in the log mean the difference can exceed the number of readable records. Missing or out-of-range checkpoints show a status instead of an estimate. Checking lag reads no messages and advances no offsets. The retry countdown shows when the worker can try again. If a retry stays due, check the worker heartbeat.
+
 ## Prepare a destination
 
 - For a database, create the destination table first. Use a table name or `schema.table`. Give every selected column a matching target name and compatible type. Identifiers may contain letters, digits and underscores, must start with a letter or underscore, and must fit in 63 characters.
