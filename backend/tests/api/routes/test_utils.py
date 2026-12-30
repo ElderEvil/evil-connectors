@@ -16,3 +16,9 @@ def test_request_id_header_is_adopted(client: TestClient) -> None:
         headers={"X-Request-ID": "test-correlation-id"},
     )
     assert response.headers.get("x-request-id") == "test-correlation-id"
+
+
+def test_root_health_check(client: TestClient) -> None:
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json() is True

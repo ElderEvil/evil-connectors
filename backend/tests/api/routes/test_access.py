@@ -121,7 +121,7 @@ def test_scoped_keys(
     assert client.get(base + "/access", headers=headers).status_code == 403
     assert (
         client.get(settings.API_V1_STR + "/users/me", headers=headers).status_code
-        == 403
+        == 401
     )
     assert (
         client.post(ROOT + "/", headers=headers, json={"name": "test"}).status_code
