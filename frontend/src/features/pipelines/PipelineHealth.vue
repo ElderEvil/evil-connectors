@@ -33,6 +33,11 @@ const { data, isError } = useQuery({
     <span>{{ data.scheduled }} scheduled</span
     ><span>{{ data.running }} running</span
     ><span :class="{ 'text-red': data.failed }">{{ data.failed }} failed</span>
+    <span class="text-xs text-muted-foreground sm:ml-auto">{{
+      data.heartbeat
+        ? "Heartbeat " + new Date(data.heartbeat).toLocaleString()
+        : "No heartbeat yet"
+    }}</span>
   </RouterLink>
   <p v-else-if="isError" class="text-sm text-muted-foreground">
     Worker status unavailable

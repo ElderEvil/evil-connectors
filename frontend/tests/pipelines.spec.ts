@@ -88,6 +88,12 @@ test("run and pause a SQLite to DuckDB pipeline", async ({ page }) => {
     await expect(button("Enable schedule")).toBeVisible()
     await button("History").click()
     await expect(dialog.getByText("manual")).toBeVisible()
+    await dialog.getByRole("button", { name: "7d" }).click()
+    await expect(dialog.getByText(/Last 7d · 1 run ·/)).toBeVisible()
+    await expect(dialog.getByText("100%")).toBeVisible()
+    await dialog.locator("summary").click()
+    await expect(dialog.getByText("Phase · completed")).toBeVisible()
+    await expect(dialog.getByText(/Run ID/)).toBeVisible()
     await page.keyboard.press("Escape")
     await button("Edit").click()
     await dialog.getByLabel("Pipeline name").fill("Morning")
@@ -214,6 +220,20 @@ test("configure a paused Kafka pipeline and inspect its partition", async ({
     const response = await page.request.post(root, { headers, data })
     expect(response.ok()).toBeTruthy()
   }
+  let probes = 0
+  await page.route("**/pipelines/*/lag", (route) => {
+    probes++
+    return route.fulfill({
+      json: {
+        observed_at: new Date().toISOString(),
+        state: "uninitialized",
+        next_offset: null,
+        earliest: "0",
+        end: "9007199254740993",
+        lag: null,
+      },
+    })
+  })
   await page.route("**/kafka/topics", (route) =>
     route.fulfill({ json: [{ name: "orders", partitions: [0, 1] }] }),
   )
@@ -239,6 +259,11 @@ test("configure a paused Kafka pipeline and inspect its partition", async ({
   await button("Create pipeline").click()
   await expect(page.getByText(/orders · Partition 1 · Batch 35/)).toBeVisible()
   await expect(page.getByText("Next offset Latest")).toBeVisible()
+  expect(probes).toBe(0)
+  await button("Check lag").click()
+  await expect(page.getByText("No checkpoint yet")).toBeVisible()
+  await expect(page.getByText(/End 9007199254740993/)).toBeVisible()
+  expect(probes).toBe(1)
   await expect(button("Review SQL")).toHaveCount(0)
   await button("Start stream").click()
   await dialog

@@ -66,3 +66,29 @@ class PipelineOverview(BaseModel):
     running: int
     failed: int
     scheduled: int
+
+
+MetricWindow = Literal["1h", "24h", "7d"]
+
+
+class RunBucket(BaseModel):
+    started_at: datetime
+    succeeded: int = 0
+    failed: int = 0
+    rows: int = 0
+    duration_ms: int = 0
+    timed_runs: int = 0
+
+
+class PipelineMetrics(BaseModel):
+    interval_minutes: int
+    buckets: list[RunBucket]
+
+
+class PartitionLag(BaseModel):
+    observed_at: datetime
+    earliest: str
+    end: str
+    next_offset: str | None
+    lag: str | None
+    state: Literal["ready", "uninitialized", "expired"]

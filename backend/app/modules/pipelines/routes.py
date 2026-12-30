@@ -5,7 +5,10 @@ from fastapi import APIRouter, Depends, Response
 
 from app.modules.connectors.routes import Connectors
 from app.modules.pipelines.schemas import (
+    MetricWindow,
+    PartitionLag,
     PipelineCreate,
+    PipelineMetrics,
     PipelineOverview,
     PipelinePublic,
     RunPublic,
@@ -92,3 +95,15 @@ def reset_pipeline_offset(service: Pipelines, pid: UUID) -> PipelinePublic:
     return PipelinePublic.model_validate(
         service.reset_offset(pid), from_attributes=True
     )
+
+
+@router.get("/metrics")
+def pipeline_metrics(
+    service: Pipelines, window: MetricWindow = "24h", pid: UUID | None = None
+) -> PipelineMetrics:
+    return service.metrics(window, pid)
+
+
+@router.get("/{pid}/lag")
+def pipeline_lag(service: Pipelines, pid: UUID) -> PartitionLag:
+    return service.lag(pid)

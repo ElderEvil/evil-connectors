@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from time import monotonic
 from uuid import UUID
 
-from evillab_kit import AccessDenied, InvalidInput, NotFound
+from evillab_kit import AccessDenied, InvalidInput, NotFound, utcnow
 from sqlmodel import Session
 
 from app.core.crypto import decrypt_secret, encrypt_secret
@@ -16,7 +16,15 @@ from app.modules.connectors.service import ConnectorService
 from app.modules.execution.service import ExecutionService, TransferInputError
 from app.modules.pipelines.models import Pipeline, PipelineRun
 from app.modules.pipelines.repository import PipelineRepository
-from app.modules.pipelines.schemas import PipelineCreate, PipelineOverview, StreamSource
+from app.modules.pipelines.schemas import (
+    MetricWindow,
+    PartitionLag,
+    PipelineCreate,
+    PipelineMetrics,
+    PipelineOverview,
+    RunBucket,
+    StreamSource,
+)
 from app.shared.principal import Principal
 
 
@@ -157,6 +165,54 @@ class PipelineService:
     def history(self, pid: UUID):
         return self.repo.history(self.uid, pid)
 
+    def _owned(self, pid: UUID) -> Pipeline:
+        item = self.repo.find(self.uid, pid)
+        if item is None:
+            raise NotFound("Pipeline not found")
+        return item
+
+    def metrics(self, window: MetricWindow, pid: UUID | None) -> PipelineMetrics:
+        if pid is not None:
+            self._owned(pid)
+        minutes, count = {"1h": (1, 60), "24h": (60, 24), "7d": (360, 28)}[window]
+        step = timedelta(minutes=minutes)
+        end = utcnow()
+        start = end - step * count
+        buckets = [RunBucket(started_at=start + i * step) for i in range(count)]
+        for at, ok, failed, rows, duration, timed in self.repo.metrics(
+            self.uid, pid, start, end, step
+        ):
+            buckets[(at - start) // step] = RunBucket(
+                started_at=at,
+                succeeded=ok,
+                failed=failed,
+                rows=rows,
+                duration_ms=duration,
+                timed_runs=timed,
+            )
+        return PipelineMetrics(interval_minutes=minutes, buckets=buckets)
+
+    def lag(self, pid: UUID) -> PartitionLag:
+        item = self._owned(pid)
+        if not item.stream:
+            raise InvalidInput("Only Kafka pipelines have partition lag")
+        adapter = self.connectors.events_for(item.source_id)
+        low, high = adapter.bounds(StreamSource.model_validate(item.stream))
+        cursor = int(item.next_offset) if item.next_offset is not None else None
+        available = cursor is not None and low <= cursor <= high
+        return PartitionLag(
+            observed_at=utcnow(),
+            earliest=str(low),
+            end=str(high),
+            next_offset=item.next_offset,
+            lag=str(high - cursor) if cursor is not None and available else None,
+            state="uninitialized"
+            if cursor is None
+            else "ready"
+            if available
+            else "expired",
+        )
+
     def overview(self) -> PipelineOverview:
         beat = self.repo.heartbeat()
         jobs = self.all()
@@ -240,7 +296,11 @@ class PipelineService:
         )
         try:
             self._check(item)
-            run.phase = "transferring events"
+
+            def writing() -> None:
+                run.phase = "writing destination"
+
+            run.phase = "reading source"
             count, cursor = ExecutionService(self.connectors).transfer_events(
                 item.source_id,
                 stream,
@@ -248,6 +308,7 @@ class PipelineService:
                 stream.batch_size,
                 item.destination_id,
                 item.target,
+                before_write=writing,
             )
         except Exception as exc:
             item.status = "failed"
@@ -259,7 +320,11 @@ class PipelineService:
             elif isinstance(exc, (AccessDenied, NotFound, InvalidInput)):
                 item.last_error = "Check connector access and pipeline settings."
             else:
-                item.last_error = "Kafka transfer failed. Check the broker, table columns and event_id primary key."
+                item.last_error = (
+                    "Destination write failed. Check the table columns and event_id primary key."
+                    if run.phase == "writing destination"
+                    else "Kafka read failed. Check broker availability, the partition and read permissions."
+                )
                 if scheduled and item.retry_count < 3:
                     delay = 15 * 2**item.retry_count
                     item.retry_count += 1

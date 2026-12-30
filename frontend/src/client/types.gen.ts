@@ -1020,6 +1020,36 @@ export type ObjectPage = {
 };
 
 /**
+ * PartitionLag
+ */
+export type PartitionLag = {
+    /**
+     * Observed At
+     */
+    observed_at: string;
+    /**
+     * Earliest
+     */
+    earliest: string;
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Next Offset
+     */
+    next_offset: string | null;
+    /**
+     * Lag
+     */
+    lag: string | null;
+    /**
+     * State
+     */
+    state: 'ready' | 'uninitialized' | 'expired';
+};
+
+/**
  * PipelineCreate
  */
 export type PipelineCreate = {
@@ -1060,6 +1090,20 @@ export type PipelineCreate = {
      * Sql
      */
     sql?: string | null;
+};
+
+/**
+ * PipelineMetrics
+ */
+export type PipelineMetrics = {
+    /**
+     * Interval Minutes
+     */
+    interval_minutes: number;
+    /**
+     * Buckets
+     */
+    buckets: Array<RunBucket>;
 };
 
 /**
@@ -1277,6 +1321,36 @@ export type RenameRequest = {
      * Etag
      */
     etag: string;
+};
+
+/**
+ * RunBucket
+ */
+export type RunBucket = {
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * Succeeded
+     */
+    succeeded?: number;
+    /**
+     * Failed
+     */
+    failed?: number;
+    /**
+     * Rows
+     */
+    rows?: number;
+    /**
+     * Duration Ms
+     */
+    duration_ms?: number;
+    /**
+     * Timed Runs
+     */
+    timed_runs?: number;
 };
 
 /**
@@ -3658,6 +3732,70 @@ export type pipelinesResetPipelineOffsetResponses = {
 };
 
 export type pipelinesResetPipelineOffsetResponse = pipelinesResetPipelineOffsetResponses[keyof pipelinesResetPipelineOffsetResponses];
+
+export type pipelinesPipelineMetricsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Window
+         */
+        window?: '1h' | '24h' | '7d';
+        /**
+         * Pid
+         */
+        pid?: string | null;
+    };
+    url: '/api/v1/pipelines/metrics';
+};
+
+export type pipelinesPipelineMetricsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type pipelinesPipelineMetricsError = pipelinesPipelineMetricsErrors[keyof pipelinesPipelineMetricsErrors];
+
+export type pipelinesPipelineMetricsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PipelineMetrics;
+};
+
+export type pipelinesPipelineMetricsResponse = pipelinesPipelineMetricsResponses[keyof pipelinesPipelineMetricsResponses];
+
+export type pipelinesPipelineLagData = {
+    body?: never;
+    path: {
+        /**
+         * Pid
+         */
+        pid: string;
+    };
+    query?: never;
+    url: '/api/v1/pipelines/{pid}/lag';
+};
+
+export type pipelinesPipelineLagErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type pipelinesPipelineLagError = pipelinesPipelineLagErrors[keyof pipelinesPipelineLagErrors];
+
+export type pipelinesPipelineLagResponses = {
+    /**
+     * Successful Response
+     */
+    200: PartitionLag;
+};
+
+export type pipelinesPipelineLagResponse = pipelinesPipelineLagResponses[keyof pipelinesPipelineLagResponses];
 
 export type storageListBucketsData = {
     body?: never;

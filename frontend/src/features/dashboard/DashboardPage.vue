@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { drivers } from "@/features/connections/drivers.gen"
+import PipelineMetrics from "@/features/pipelines/PipelineMetrics.vue"
 import PipelineHealth from "@/features/pipelines/PipelineHealth.vue"
 import { computed, ref } from "vue"
 import { useQuery } from "@tanstack/vue-query"
@@ -181,6 +182,7 @@ function workspace(id: string, tab?: string, saved?: string) {
     </div>
     <template v-else-if="data">
       <PipelineHealth />
+      <PipelineMetrics compact />
       <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div
           v-for="item in stats"

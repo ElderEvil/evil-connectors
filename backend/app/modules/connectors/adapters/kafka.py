@@ -200,6 +200,10 @@ class KafkaAdapter:
             low, high = consumer.get_watermark_offsets(tp, timeout=TIMEOUT)
             yield consumer, tp, low, high
 
+    def bounds(self, query: Partition) -> tuple[int, int]:
+        with _request(), self._partition(query) as (_, _, low, high):
+            return low, high
+
     def messages(self, query: Browse) -> Messages:
         with _request(), self._partition(query) as (consumer, tp, low, high):
             if query.start == "latest":
