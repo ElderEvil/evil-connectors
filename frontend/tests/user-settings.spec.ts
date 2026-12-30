@@ -255,3 +255,26 @@ test("Selected mode is preserved across sessions", async ({ page }) => {
   )
   expect(isDarkMode).toBe(true)
 })
+
+test("User can switch color palettes", async ({ page }) => {
+  await page.goto("/settings")
+
+  await page.getByTestId("theme-button").click()
+  await page.getByTestId("palette-hetzner").click()
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "hetzner")
+  await expect(page.getByTestId("palette-hetzner")).not.toBeVisible()
+
+  await page.reload()
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "hetzner")
+
+  await page.getByTestId("theme-button").click()
+  await page.getByTestId("palette-kanagawa").click()
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "kanagawa")
+
+  await page.reload()
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "kanagawa")
+
+  await page.getByTestId("theme-button").click()
+  await page.getByTestId("palette-catppuccin").click()
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "catppuccin")
+})
