@@ -22,6 +22,9 @@ class ConnectorUpdate(SQLModel):
     username: str | None = Field(default=None, max_length=128)
     sslmode: str | None = Field(default=None, max_length=32)
     path: str | None = Field(default=None, max_length=1024)
+    endpoint: str | None = Field(default=None, max_length=512)
+    region: str | None = Field(default=None, max_length=64)
+    access_key_id: str | None = Field(default=None, max_length=128)
     password: str | None = Field(default=None, max_length=512)
 
 
@@ -50,6 +53,9 @@ class ConnectorTest(SQLModel):
     password: str | None = Field(default=None, max_length=512)
     sslmode: str | None = Field(default=None, max_length=32)
     path: str | None = Field(default=None, max_length=1024)
+    endpoint: str | None = Field(default=None, max_length=512)
+    region: str | None = Field(default=None, max_length=64)
+    access_key_id: str | None = Field(default=None, max_length=128)
 
 
 class ConnectionTestResult(BaseModel):

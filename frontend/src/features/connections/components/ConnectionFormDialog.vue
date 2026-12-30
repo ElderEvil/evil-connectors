@@ -27,7 +27,7 @@ import useCustomToast from "@/composables/useCustomToast"
 import { useZodForm } from "@/lib/form"
 import { extractErrorMessage, handleError } from "@/utils"
 
-type ConnectionDriver = "postgres" | "sqlite" | "duckdb"
+type ConnectionDriver = "postgres" | "sqlite" | "duckdb" | "s3"
 
 const props = defineProps<{ connector?: ConnectorPublic | null }>()
 const open = defineModel<boolean>("open", { default: false })
@@ -35,7 +35,10 @@ const open = defineModel<boolean>("open", { default: false })
 const schema = z
   .object({
     name: z.string().min(1, { message: "Name is required" }),
-    driver: z.enum(["postgres", "sqlite", "duckdb"]),
+    driver: z.enum(["postgres", "sqlite", "duckdb", "s3"]),
+    endpoint: z.string(),
+    region: z.string(),
+    accessKey: z.string(),
     host: z.string(),
     port: z.coerce
       .number()
@@ -49,6 +52,31 @@ const schema = z
     path: z.string(),
   })
   .superRefine((values, ctx) => {
+    if (values.driver === "s3") {
+      if (!/^https?:\/\/[^/?#@\s]+\/?$/i.test(values.endpoint.trim()))
+        ctx.addIssue({
+          code: "custom",
+          path: ["endpoint"],
+          message: "Enter an HTTP or HTTPS endpoint without a path",
+        })
+      if (!values.accessKey.trim())
+        ctx.addIssue({
+          code: "custom",
+          path: ["accessKey"],
+          message: "Access key ID is required",
+        })
+      if (
+        !values.password &&
+        (!props.connector?.has_password ||
+          values.endpoint.trim() !== props.connector.endpoint)
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: ["password"],
+          message: "Enter the secret key for this endpoint",
+        })
+      return
+    }
     if (values.driver === "postgres") {
       if (!values.host.trim()) {
         ctx.addIssue({
@@ -87,6 +115,9 @@ function initialValues(connector?: ConnectorPublic | null) {
   return {
     name: connector?.name ?? "",
     driver,
+    endpoint: connector?.endpoint ?? "http://127.0.0.1:9000",
+    region: connector?.region ?? "us-east-1",
+    accessKey: connector?.access_key_id ?? "",
     host: connector?.host ?? "localhost",
     port: String(connector?.port ?? 5432),
     database: connector?.database ?? "",
@@ -143,6 +174,13 @@ watch(open, (value) => {
 
 function buildConnectionFields() {
   const driver = form.values.driver as ConnectionDriver
+  if (driver === "s3")
+    return {
+      driver,
+      endpoint: form.values.endpoint.trim(),
+      region: form.values.region.trim() || "us-east-1",
+      access_key_id: form.values.accessKey.trim(),
+    }
   if (driver === "postgres") {
     return {
       driver,
@@ -170,7 +208,7 @@ function buildTestBody(): ConnectorTest {
   if (props.connector) {
     body.connector_id = props.connector.id
   }
-  if (form.values.driver === "postgres" && form.values.password) {
+  if (["postgres", "s3"].includes(form.values.driver) && form.values.password) {
     body.password = form.values.password
   }
   return body
@@ -201,7 +239,10 @@ function onSubmit() {
   const name = form.values.name.trim()
   if (props.connector) {
     const body: ConnectorUpdate = { name, ...fields }
-    if (form.values.driver === "postgres" && form.values.password) {
+    if (
+      ["postgres", "s3"].includes(form.values.driver) &&
+      form.values.password
+    ) {
       body.password = form.values.password
     }
     mutation.mutate({ id: props.connector.id, body })
@@ -211,8 +252,9 @@ function onSubmit() {
     body: {
       name,
       ...fields,
-      password:
-        form.values.driver === "postgres" ? form.values.password || null : null,
+      password: ["postgres", "s3"].includes(form.values.driver)
+        ? form.values.password || null
+        : null,
     },
   })
 }
@@ -220,7 +262,7 @@ function onSubmit() {
 
 <template>
   <Dialog v-model:open="open">
-    <DialogContent class="sm:max-w-lg">
+    <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-lg">
       <form novalidate @submit.prevent="onSubmit">
         <DialogHeader>
           <DialogTitle>
@@ -230,7 +272,7 @@ function onSubmit() {
             {{
               isEdit
                 ? "Update this connection."
-                : "Connect to PostgreSQL, SQLite or DuckDB."
+                : "Connect a database or S3-compatible store."
             }}
           </DialogDescription>
         </DialogHeader>
@@ -256,9 +298,18 @@ function onSubmit() {
             <Label for="connection-driver">Driver</Label>
             <select
               id="connection-driver"
+              :disabled="connector?.driver === 's3'"
+              @change="
+                form.values.password = '';
+                testResult = null;
+                form.clearErrors()
+              "
               v-model="form.values.driver"
               class="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] dark:bg-input/30"
             >
+              <option v-if="!isEdit || connector?.driver === 's3'" value="s3">
+                RustFS / S3
+              </option>
               <option value="postgres">PostgreSQL</option>
               <option value="sqlite">SQLite</option>
               <option value="duckdb">DuckDB</option>
@@ -354,6 +405,55 @@ function onSubmit() {
             </div>
           </template>
 
+          <template v-else-if="form.values.driver === 's3'">
+            <div class="grid gap-2">
+              <Label for="storage-endpoint">Endpoint URL</Label>
+              <Input
+                id="storage-endpoint"
+                v-model="form.values.endpoint"
+                placeholder="https://storage.example.com"
+              />
+              <p v-if="form.errors.endpoint" class="text-sm text-destructive">
+                {{ form.errors.endpoint }}
+              </p>
+              <p class="text-xs text-muted-foreground">
+                Use HTTPS for remote storage. The backend connects to this
+                address.
+              </p>
+            </div>
+            <div class="grid gap-2">
+              <Label for="storage-region">Region</Label>
+              <Input
+                id="storage-region"
+                v-model="form.values.region"
+                placeholder="us-east-1"
+              />
+            </div>
+            <div class="grid gap-2">
+              <Label for="storage-access">Access key ID</Label>
+              <Input
+                id="storage-access"
+                v-model="form.values.accessKey"
+                autocomplete="off"
+              />
+              <p v-if="form.errors.accessKey" class="text-sm text-destructive">
+                {{ form.errors.accessKey }}
+              </p>
+            </div>
+            <div class="grid gap-2">
+              <Label for="storage-secret">Secret key</Label>
+              <Input
+                id="storage-secret"
+                v-model="form.values.password"
+                type="password"
+                autocomplete="new-password"
+                :placeholder="isEdit ? 'Leave blank to keep existing' : ''"
+              />
+              <p v-if="form.errors.password" class="text-sm text-destructive">
+                {{ form.errors.password }}
+              </p>
+            </div>
+          </template>
           <div v-else class="grid gap-2">
             <Label for="connection-path">
               Database file <span class="text-destructive">*</span>

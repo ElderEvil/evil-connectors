@@ -97,8 +97,8 @@ function revoke(id: string, kind: "key" | "user") {
       <DialogHeader>
         <DialogTitle>Manage access</DialogTitle>
         <DialogDescription
-          >Access applies only to {{ name }}. Write access includes schema
-          changes and deletion of data.</DialogDescription
+          >Access applies only to {{ name }}. Write access includes changing and
+          deleting data or objects.</DialogDescription
         >
       </DialogHeader>
       <p v-if="isPending">Loading access…</p>

@@ -15,6 +15,7 @@ from pydantic_ai.models.test import TestModel
 
 from app.ai.schema import schema_agent
 from app.core.config import settings
+from app.modules.connectors.adapters import SQLAdapter
 from app.modules.connectors.models import Connector
 from app.modules.connectors.routes import get_connector_service, router
 from app.modules.connectors.schemas import CatalogColumn
@@ -32,7 +33,7 @@ def workspace(monkeypatch: pytest.MonkeyPatch):
     repo.get.return_value = connector
     repo.grant.return_value = None
     service = ConnectorService(repo, Principal(connector.owner_id))
-    adapter = Mock()
+    adapter = Mock(spec=SQLAdapter)
     adapter.list_columns.return_value = [
         CatalogColumn(
             name="id",

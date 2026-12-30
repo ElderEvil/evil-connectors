@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/vue-query"
 import {
   ArrowRight,
   Database,
+  Cloud,
   Loader2,
   Pencil,
   Plus,
@@ -88,6 +89,7 @@ function formatDate(value?: string | null): string {
 }
 
 function connectionSummary(connector: ConnectorPublic): string {
+  if (connector.driver === "s3") return connector.endpoint ?? "S3"
   if (connector.driver === "postgres") {
     return `${connector.host}:${connector.port} / ${connector.database}`
   }
@@ -100,9 +102,7 @@ function connectionSummary(connector: ConnectorPublic): string {
     <div class="flex items-center justify-between gap-4">
       <div>
         <h1 class="text-2xl font-bold tracking-tight">Connections</h1>
-        <p class="text-muted-foreground">
-          Connect to your databases and explore their data
-        </p>
+        <p class="text-muted-foreground">Browse databases and object storage</p>
       </div>
       <Button @click="openCreate">
         <Plus class="size-4" />
@@ -135,8 +135,7 @@ function connectionSummary(connector: ConnectorPublic): string {
       </div>
       <h3 class="text-lg font-semibold">No connections yet</h3>
       <p class="mt-1 mb-4 text-sm text-muted-foreground">
-        Connect to PostgreSQL, SQLite or DuckDB to browse its catalog and run
-        queries.
+        Connect PostgreSQL, SQLite, DuckDB or S3-compatible storage.
       </p>
       <Button @click="openCreate">
         <Plus class="size-4" />
@@ -150,7 +149,10 @@ function connectionSummary(connector: ConnectorPublic): string {
           <div class="flex items-start justify-between gap-3">
             <div class="flex min-w-0 items-center gap-3">
               <div class="rounded-lg bg-muted p-2 text-mauve">
-                <Database class="size-5" />
+                <Cloud
+                  v-if="connector.driver === 's3'"
+                  class="size-5"
+                /><Database v-else class="size-5" />
               </div>
               <div class="min-w-0">
                 <CardTitle class="truncate">{{ connector.name }}</CardTitle>

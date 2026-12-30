@@ -1,6 +1,8 @@
+import re
 import uuid
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
 from evillab_kit import MessageResponse, Pagination
 
@@ -9,7 +11,9 @@ from app.core.crypto import decrypt_secret, encrypt_secret
 from app.modules.connectors.adapters import (
     AdapterError,
     ConnectionConfig,
+    ObjectStorageAdapter,
     SourceAdapter,
+    SQLAdapter,
     build_adapter,
 )
 from app.modules.connectors.errors import (
@@ -47,8 +51,49 @@ def _normalize_connection(
     username: str | None,
     sslmode: str | None,
     path: str | None,
+    endpoint: str | None,
+    region: str | None,
+    access_key_id: str | None,
 ) -> dict[str, Any]:
     driver = ConnectorDriver(driver)
+    if driver is ConnectorDriver.S3:
+        url = (endpoint or "").strip().rstrip("/")
+        try:
+            parsed = urlsplit(url)
+            valid = (
+                parsed.scheme in {"http", "https"}
+                and parsed.hostname
+                and parsed.username is None
+                and not parsed.path
+                and not parsed.query
+                and not parsed.fragment
+                and parsed.port != 0
+                and not re.search(r"[\\\s?#]", url)
+            )
+        except ValueError:
+            valid = False
+        if not valid:
+            raise InvalidConnection(
+                "Use an HTTP or HTTPS endpoint without credentials, path or query"
+            )
+        area = (region or "us-east-1").strip()
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]{0,63}", area):
+            raise InvalidConnection("Invalid storage region")
+        access = (access_key_id or "").strip()
+        if not access or re.search(r"[\s/]", access):
+            raise InvalidConnection("Enter an access key ID")
+        return {
+            "endpoint": url,
+            "region": area,
+            "access_key_id": access,
+            "path": None,
+            "host": None,
+            "port": None,
+            "database": None,
+            "username": None,
+            "sslmode": None,
+        }
+    no_storage = {"endpoint": None, "region": None, "access_key_id": None}
     if driver is ConnectorDriver.POSTGRES:
         host_value = (host or "").strip()
         database_value = (database or "").strip()
@@ -66,6 +111,7 @@ def _normalize_connection(
                 "Username is required for PostgreSQL",
             )
         return {
+            **no_storage,
             "host": host_value,
             "port": port or 5432,
             "database": database_value,
@@ -76,6 +122,7 @@ def _normalize_connection(
 
     path_value = file_name(path)
     return {
+        **no_storage,
         "host": None,
         "port": None,
         "database": None,
@@ -96,6 +143,9 @@ def _password_for_connector(connector: Connector) -> str | None:
 
 def _config_from_connector(connector: Connector) -> ConnectionConfig:
     return ConnectionConfig(
+        endpoint=connector.endpoint,
+        region=connector.region,
+        access_key_id=connector.access_key_id,
         host=connector.host,
         port=connector.port,
         database=connector.database,
@@ -103,7 +153,7 @@ def _config_from_connector(connector: Connector) -> ConnectionConfig:
         password=_password_for_connector(connector),
         sslmode=connector.sslmode,
         path=database_path(connector.owner_id, connector.path)
-        if connector.driver != ConnectorDriver.POSTGRES
+        if connector.driver in (ConnectorDriver.SQLITE, ConnectorDriver.DUCKDB)
         else None,
     )
 
@@ -137,7 +187,9 @@ class ConnectorService:
             connector,
             update={
                 "has_password": bool(connector.password_encrypted),
-                "assistant_enabled": settings.AI_ENABLED
+                "access_key_id": connector.access_key_id if rights.manage else None,
+                "assistant_enabled": connector.driver != ConnectorDriver.S3
+                and settings.AI_ENABLED
                 and self.principal.key_connector_id is None,
                 "can_write": rights.write,
                 "can_manage": rights.manage,
@@ -164,8 +216,25 @@ class ConnectorService:
 
     def adapter_for(
         self, connector_id: uuid.UUID, *, write: bool = False
-    ) -> SourceAdapter:
-        return _adapter_for(self._get(connector_id, write=write))
+    ) -> SQLAdapter:
+        connector = self._get(connector_id, write=write)
+        if connector.driver == ConnectorDriver.S3:
+            raise InvalidConnection("SQL is unavailable for object storage")
+        adapter = _adapter_for(connector)
+        if not isinstance(adapter, SQLAdapter):
+            raise InvalidConnection("This connector does not support SQL")
+        return adapter
+
+    def storage_for(
+        self, connector_id: uuid.UUID, *, write: bool = False
+    ) -> ObjectStorageAdapter:
+        connector = self._get(connector_id, write=write)
+        if connector.driver != ConnectorDriver.S3:
+            raise InvalidConnection("This connector does not support object storage")
+        adapter = _adapter_for(connector)
+        if not isinstance(adapter, ObjectStorageAdapter):
+            raise InvalidConnection("This connector does not support object storage")
+        return adapter
 
     def _require_session(self) -> None:
         if self.principal.key_connector_id is not None:
@@ -210,7 +279,12 @@ class ConnectorService:
             username=connector_in.username,
             sslmode=connector_in.sslmode,
             path=connector_in.path,
+            endpoint=connector_in.endpoint,
+            region=connector_in.region,
+            access_key_id=connector_in.access_key_id,
         )
+        if connector_in.driver == ConnectorDriver.S3 and not connector_in.password:
+            raise InvalidConnection("Secret key is required")
         connector = Connector(
             name=connector_in.name,
             driver=connector_in.driver,
@@ -232,6 +306,13 @@ class ConnectorService:
         if test_in.connector_id is not None:
             connector = self._get(test_in.connector_id, manage=True)
             owner_id = connector.owner_id
+            if connector.driver != test_in.driver and ConnectorDriver.S3 in (
+                connector.driver,
+                test_in.driver,
+            ):
+                raise InvalidConnection(
+                    "Create a separate connection for a different storage type"
+                )
             try:
                 password = password or _password_for_connector(connector)
             except AdapterError as exc:
@@ -244,8 +325,25 @@ class ConnectorService:
             username=test_in.username,
             sslmode=test_in.sslmode,
             path=test_in.path,
+            endpoint=test_in.endpoint,
+            region=test_in.region,
+            access_key_id=test_in.access_key_id,
         )
+        if test_in.driver == ConnectorDriver.S3:
+            if not password:
+                raise InvalidConnection("Secret key is required")
+            if (
+                test_in.connector_id
+                and not test_in.password
+                and normalized["endpoint"] != connector.endpoint
+            ):
+                raise InvalidConnection(
+                    "Re-enter the secret key when changing endpoints"
+                )
         config = ConnectionConfig(
+            endpoint=normalized["endpoint"],
+            region=normalized["region"],
+            access_key_id=normalized["access_key_id"],
             host=normalized["host"],
             port=normalized["port"],
             database=normalized["database"],
@@ -284,6 +382,9 @@ class ConnectorService:
                 "username",
                 "sslmode",
                 "path",
+                "endpoint",
+                "region",
+                "access_key_id",
             },
         )
         if "name" in update_dict and update_dict["name"] is not None:
@@ -309,7 +410,25 @@ class ConnectorService:
             username=merged("username"),
             sslmode=merged("sslmode"),
             path=merged("path"),
+            endpoint=merged("endpoint"),
+            region=merged("region"),
+            access_key_id=merged("access_key_id"),
         )
+        if connector.driver != driver and ConnectorDriver.S3 in (
+            driver,
+            connector.driver,
+        ):
+            raise InvalidConnection(
+                "Create a separate connection for a different storage type"
+            )
+        if (
+            driver == ConnectorDriver.S3
+            and not connector_in.password
+            and (
+                "password" in fields_set or connector.endpoint != normalized["endpoint"]
+            )
+        ):
+            raise InvalidConnection("Re-enter the secret key when changing endpoints")
         connector.sqlmodel_update(update_dict)
         connector.driver = driver
         for key, value in normalized.items():
@@ -346,8 +465,7 @@ class ConnectorService:
         self,
         connector_id: uuid.UUID,
     ) -> CatalogSchemasPublic:
-        connector = self._get(connector_id)
-        schemas = _adapter_for(connector).list_schemas()
+        schemas = self.adapter_for(connector_id).list_schemas()
         return CatalogSchemasPublic(schemas=schemas)
 
     def read_catalog_tables(
@@ -355,8 +473,7 @@ class ConnectorService:
         connector_id: uuid.UUID,
         schema: str,
     ) -> CatalogTablesPublic:
-        connector = self._get(connector_id)
-        tables = _adapter_for(connector).list_tables(schema)
+        tables = self.adapter_for(connector_id).list_tables(schema)
         return CatalogTablesPublic(schema_name=schema, tables=tables)
 
     def read_catalog_columns(
@@ -365,8 +482,7 @@ class ConnectorService:
         schema: str,
         table: str,
     ) -> CatalogColumnsPublic:
-        connector = self._get(connector_id)
-        columns = _adapter_for(connector).list_columns(schema, table)
+        columns = self.adapter_for(connector_id).list_columns(schema, table)
         return CatalogColumnsPublic(
             schema_name=schema,
             table_name=table,

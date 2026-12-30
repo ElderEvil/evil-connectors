@@ -1,7 +1,8 @@
 """Source adapter contracts shared by all connector drivers."""
 
+from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from evillab_kit import DomainError
 
@@ -13,6 +14,7 @@ from app.modules.connectors.schemas import (
     StatementResult,
     TableRowsResult,
 )
+from app.modules.storage.schemas import ObjectDetails, ObjectPage
 
 
 class AdapterError(DomainError):
@@ -30,6 +32,9 @@ class ConnectionConfig:
     password: str | None = None
     sslmode: str | None = None
     path: str | None = None
+    endpoint: str | None = None
+    region: str | None = None
+    access_key_id: str | None = None
 
 
 class SourceAdapter(Protocol):
@@ -37,6 +42,9 @@ class SourceAdapter(Protocol):
 
     def test_connection(self) -> ConnectionTestResult: ...
 
+
+@runtime_checkable
+class SQLAdapter(SourceAdapter, Protocol):
     def list_schemas(self) -> list[str]: ...
 
     def list_tables(self, schema: str) -> list[CatalogTable]: ...
@@ -57,3 +65,16 @@ class SourceAdapter(Protocol):
     def execute_statement(
         self, sql_text: str, *, max_rows: int = 500
     ) -> StatementResult: ...
+
+
+@runtime_checkable
+class ObjectStorageAdapter(SourceAdapter, Protocol):
+    def buckets(self) -> list[str]: ...
+    def objects(
+        self, bucket: str, prefix: str, token: str | None, limit: int
+    ) -> ObjectPage: ...
+    def details(self, bucket: str, key: str) -> ObjectDetails: ...
+    def download(self, bucket: str, key: str, etag: str) -> Iterator[bytes]: ...
+    def upload(self, bucket: str, key: str, data: bytes) -> None: ...
+    def rename(self, bucket: str, key: str, destination: str, etag: str) -> None: ...
+    def delete(self, bucket: str, key: str, etag: str) -> None: ...
