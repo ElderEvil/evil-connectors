@@ -350,15 +350,28 @@ function onDeleted() {
 
       <section class="min-w-0">
         <Tabs v-model="activeTab">
-          <TabsList>
-            <TabsTrigger value="data">{{
-              storage ? "Objects" : "Data"
-            }}</TabsTrigger>
-            <TabsTrigger value="sql">SQL console</TabsTrigger>
-            <TabsTrigger v-if="connector?.assistant_enabled" value="assistant"
-              >Assistant</TabsTrigger
-            >
-          </TabsList>
+          <div
+            :class="{
+              'grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 lg:grid-cols-[230px_minmax(0,1fr)] lg:gap-5':
+                storage,
+            }"
+          >
+            <TabsList>
+              <TabsTrigger value="data">{{
+                storage ? "Objects" : "Data"
+              }}</TabsTrigger>
+              <TabsTrigger value="sql">SQL console</TabsTrigger>
+              <TabsTrigger v-if="connector?.assistant_enabled" value="assistant"
+                >Assistant</TabsTrigger
+              >
+            </TabsList>
+            <div
+              v-if="storage"
+              v-show="activeTab === 'data'"
+              id="storage-path"
+              class="min-w-0"
+            />
+          </div>
 
           <div
             v-if="connector?.assistant_enabled"

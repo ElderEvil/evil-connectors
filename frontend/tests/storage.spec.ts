@@ -53,8 +53,22 @@ test("Storage viewers can browse prefixes and run read-only SQL", async ({
   })
   await page.goto(`/connections/${id}`)
   await expect(page.getByRole("button", { name: "monthly/" })).toBeVisible()
+  const path = page.getByRole("navigation", { name: "Storage path" })
+  const bucket = path.getByRole("button", { name: "reports" })
+  await expect(bucket).toBeVisible()
+  const center = (element: Element) => {
+    const rect = element.getBoundingClientRect()
+    return rect.y + rect.height / 2
+  }
+  for (const name of ["Objects", "SQL console"]) {
+    const tab = page.getByRole("tab", { name })
+    expect(
+      Math.abs((await bucket.evaluate(center)) - (await tab.evaluate(center))),
+    ).toBeLessThan(1)
+  }
   await expect(page.getByRole("button", { name: "Upload" })).toHaveCount(0)
   await page.getByRole("tab", { name: "SQL console" }).click()
+  await expect(path).toBeHidden()
   await expect(page.getByRole("button", { name: "Read / Write" })).toHaveCount(
     0,
   )
@@ -69,6 +83,7 @@ test("Storage viewers can browse prefixes and run read-only SQL", async ({
   await expect(page.getByRole("button", { name: "archive/" })).toBeVisible()
   await page.getByRole("button", { name: "Previous" }).click()
   await page.getByRole("button", { name: "monthly/" }).click()
+  await expect(path.getByRole("button", { name: "monthly" })).toBeVisible()
   await expect(page.getByText("This folder is empty.")).toBeVisible()
   await page.getByLabel("Search by prefix").fill("missing")
   await page.getByRole("button", { name: "Search", exact: true }).click()
