@@ -26,6 +26,7 @@ import useCustomToast from "@/composables/useCustomToast"
 import { extractErrorMessage, handleError } from "@/utils"
 
 import ServerFields from "./ServerFields.vue"
+import MongoFields from "./MongoFields.vue"
 import TursoFields from "./TursoFields.vue"
 import StorageFields from "./StorageFields.vue"
 import FileFields from "./FileFields.vue"
@@ -161,6 +162,11 @@ function onSubmit() {
           </div>
           <ServerFields
             v-if="driverSpec.port !== null"
+            :form="form"
+            :is-edit="isEdit"
+          />
+          <MongoFields
+            v-else-if="driverSpec.form === 'mongodb'"
             :form="form"
             :is-edit="isEdit"
           />

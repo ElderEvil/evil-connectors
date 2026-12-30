@@ -51,3 +51,13 @@ The activity chart counts successful and failed executions for the current UTC d
 The app encrypts SQL snippets and explicitly saved SQL with the application key. Snippets include up to 160 characters and may include literals. Results and error messages are excluded. Connector API keys contribute execution metadata to the owner’s dashboard without recording SQL text. Keys cannot access the dashboard endpoints.
 
 Storage totals sum the last successful bucket listing per connection for your account. Opening or refreshing the object browser updates that count. The same bucket can count twice if two connections list it.
+
+## MongoDB document access
+
+Each connection targets one database. Use a single host with `mongodb://host:27017/database` or a DNS seed list with `mongodb+srv://cluster.example/database`. Use `tls=true` for remote direct connections. The only supported URI options are `tls=true` and `authSource`. Put credentials in the separate username and password fields since other users with access can see the URI. Re-enter the password when changing the URI or username.
+
+Read grants and scoped keys can call `GET /api/v1/connectors/{id}/mongodb/collections` and `POST /api/v1/connectors/{id}/mongodb/find`. The latter takes a collection, a JSON string in `filter_json`, an offset and a limit from 1 to 50. System collections are excluded. The collection list is limited to 500 entries. Documents are ordered by `_id`. Concurrent changes can shift pages.
+
+Use dotted field paths with scalar equality, `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$exists` or `$in` with up to 100 scalar values. Use `{"_id":{"$oid":"507f1f77bcf86cd799439011"}}` for an ObjectId. Filters are limited to 4,096 characters. There is no shell, aggregation or document mutation API.
+
+Documents larger than 64 KiB of BSON are omitted from previews. Extended JSON that exceeds 64 KiB is truncated. Only complete previews can be copied.

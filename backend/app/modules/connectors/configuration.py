@@ -32,6 +32,39 @@ def _normalize_connection(
 ) -> dict[str, Any]:
     driver = ConnectorDriver(driver)
     spec = DRIVERS[driver]
+    if spec.form == "mongodb":
+        url = (endpoint or "").strip()
+        # Never accept credentials or arbitrary client options in this public field.
+        match = re.fullmatch(
+            r"(mongodb(?:\+srv)?)://([A-Za-z0-9.-]+)(?::([0-9]{1,5}))?/([A-Za-z0-9_-]{1,63})"
+            r"(?:\?((?:authSource=[A-Za-z0-9_-]{1,63}|tls=true)(?:&(?:authSource=[A-Za-z0-9_-]{1,63}|tls=true))?))?",
+            url,
+        )
+        if (
+            not match
+            or (
+                match[3]
+                and (match[1] == "mongodb+srv" or not 1 <= int(match[3]) <= 65535)
+            )
+            or (
+                match[5]
+                and (match[5].count("authSource=") > 1 or match[5].count("tls=") > 1)
+            )
+        ):
+            raise InvalidConnection(
+                "Use mongodb://host:port/database or mongodb+srv://host/database. Enter credentials separately. Only authSource and tls=true options are supported."
+            )
+        return {
+            "endpoint": url,
+            "database": match[4],
+            "username": (username or "").strip() or None,
+            "region": None,
+            "access_key_id": None,
+            "path": None,
+            "host": None,
+            "port": None,
+            "sslmode": None,
+        }
     if spec.form == "turso":
         url = (endpoint or "").strip().removesuffix("/")
         try:
@@ -208,6 +241,13 @@ def prepare_connection(
             raise InvalidConnection("Re-enter the password when changing servers")
         if existing.endpoint != normalized["endpoint"]:
             raise InvalidConnection("Re-enter the secret key when changing endpoints")
+    if spec.form == "mongodb":
+        if reuse and existing and existing.username != normalized["username"]:
+            raise InvalidConnection("Re-enter the MongoDB password when changing users")
+        if bool(normalized["username"]) != bool(reuse or body.password):
+            raise InvalidConnection(
+                "Provide both a MongoDB username and password, or leave both blank"
+            )
     if not reuse:
         if spec.form == "storage" and not body.password:
             raise InvalidConnection("Secret key is required")

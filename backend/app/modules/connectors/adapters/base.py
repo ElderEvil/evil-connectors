@@ -15,6 +15,7 @@ from app.modules.connectors.schemas import (
     StatementResult,
     TableRowsResult,
 )
+from app.modules.documents.schemas import DocumentPage, FindDocuments
 from app.modules.keyvalue.schemas import KeyInfo, KeyPage, KeyPreview
 from app.modules.storage.schemas import ObjectDetails, ObjectPage
 
@@ -106,3 +107,9 @@ class KeyValueAdapter(SourceAdapter, Protocol):
     def scan(self, pattern: str, cursor: int) -> KeyPage: ...
     def preview(self, key: bytes) -> KeyPreview: ...
     def expire(self, key: bytes, seconds: int | None) -> KeyInfo: ...
+
+
+@runtime_checkable
+class DocumentAdapter(SourceAdapter, Protocol):
+    def collections(self) -> list[str]: ...
+    def find_documents(self, body: FindDocuments) -> DocumentPage: ...

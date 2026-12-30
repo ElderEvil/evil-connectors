@@ -4,6 +4,7 @@ from app.api.routes import items, login, private, users, utils
 from app.core.config import settings
 from app.modules.connectors import routes as connectors
 from app.modules.dashboard import routes as dashboard
+from app.modules.documents import routes as documents
 from app.modules.execution import live
 from app.modules.execution import routes as execution
 from app.modules.keyvalue import routes as keyvalue
@@ -18,6 +19,7 @@ api_router.include_router(utils.router)
 api_router.include_router(items.router)
 api_router.include_router(connectors.router)
 api_router.include_router(dashboard.router)
+api_router.include_router(documents.router)
 api_router.include_router(keyvalue.router)
 api_router.include_router(execution.router)
 api_router.include_router(live.router)

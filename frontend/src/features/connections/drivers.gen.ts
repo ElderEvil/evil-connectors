@@ -13,6 +13,17 @@ export const drivers = {
     query: true,
     upsert: false,
   },
+  mongodb: {
+    label: "MongoDB",
+    shortLabel: "MongoDB",
+    form: "mongodb",
+    port: null,
+    tlsPort: null,
+    fixedDriver: true,
+    catalog: false,
+    query: false,
+    upsert: false,
+  },
   redis: {
     label: "Redis",
     shortLabel: "Redis",

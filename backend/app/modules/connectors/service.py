@@ -8,6 +8,7 @@ from app.core.crypto import encrypt_secret
 from app.modules.connectors.adapters import (
     DRIVERS,
     AdapterError,
+    DocumentAdapter,
     KeyValueAdapter,
     ObjectStorageAdapter,
     SourceAdapter,
@@ -121,6 +122,15 @@ class ConnectorService:
         adapter = _adapter_for(connector)
         if not isinstance(adapter, SQLAdapter):
             raise InvalidConnection("This connector does not support SQL")
+        return adapter
+
+    def documents_for(self, connector_id: uuid.UUID) -> DocumentAdapter:
+        connector = self._get(connector_id)
+        if DRIVERS[connector.driver].form != "mongodb":
+            raise InvalidConnection("This connector does not support documents")
+        adapter = _adapter_for(connector)
+        if not isinstance(adapter, DocumentAdapter):
+            raise InvalidConnection("This connector does not support documents")
         return adapter
 
     def key_value_for(

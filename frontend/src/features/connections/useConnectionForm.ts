@@ -56,6 +56,34 @@ export function useConnectionForm(
       path: z.string(),
     })
     .superRefine((values, ctx) => {
+      if (values.driver === "mongodb") {
+        const uri = values.endpoint.trim()
+        const saved = connector()
+        if (
+          !/^mongodb(?:\+srv)?:\/\/[^/@\s]+\/[^/?#\s]+(?:\?[^#\s]*)?$/.test(uri)
+        )
+          ctx.addIssue({
+            code: "custom",
+            path: ["endpoint"],
+            message:
+              "Include a database name and remove credentials from the URI",
+          })
+        const reuse =
+          saved?.has_password &&
+          saved.endpoint === uri &&
+          saved.username === values.username.trim()
+        if (
+          !reuse &&
+          (Boolean(values.username.trim()) !== Boolean(values.password) ||
+            (saved?.has_password && !values.password))
+        )
+          ctx.addIssue({
+            code: "custom",
+            path: ["password"],
+            message: "Enter both username and password for this database",
+          })
+        return
+      }
       if (values.driver === "turso") {
         if (!values.endpoint.trim())
           ctx.addIssue({
@@ -175,7 +203,7 @@ export function useConnectionForm(
   )
   function changeDriver(event: Event) {
     const driver = (event.target as HTMLSelectElement).value as ConnectorDriver
-    if (driver === "turso") form.values.endpoint = ""
+    if (driver === "turso" || driver === "mongodb") form.values.endpoint = ""
     if (driver === "s3") form.values.endpoint = "http://127.0.0.1:9000"
     form.values.database = driver === "redis" ? "0" : ""
     form.values.port = portFor(driver, "")
@@ -186,6 +214,12 @@ export function useConnectionForm(
   }
   function buildConnectionFields() {
     const driver = form.values.driver
+    if (driver === "mongodb")
+      return {
+        driver,
+        endpoint: form.values.endpoint.trim(),
+        username: form.values.username.trim() || null,
+      }
     if (driver === "turso")
       return { driver, endpoint: form.values.endpoint.trim() }
     if (driver === "s3")

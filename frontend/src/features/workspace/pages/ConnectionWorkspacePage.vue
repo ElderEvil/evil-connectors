@@ -5,6 +5,7 @@ import { useSqlConsole } from "../useSqlConsole"
 import SqlConsole from "../components/SqlConsole.vue"
 import CatalogSidebar from "../components/CatalogSidebar.vue"
 import TableData from "../components/TableData.vue"
+import MongoBrowser from "@/features/documents/MongoBrowser.vue"
 import RedisBrowser from "@/features/keyvalue/RedisBrowser.vue"
 import SchemaExplorer from "@/features/workspace/components/SchemaExplorer.vue"
 import StorageBrowser from "@/features/storage/StorageBrowser.vue"
@@ -194,6 +195,11 @@ function onDeleted() {
       <Skeleton class="h-96 rounded-xl" />
     </div>
 
+    <MongoBrowser
+      v-else-if="connector && spec.form === 'mongodb'"
+      :key="connector.updated_at ?? connector.id"
+      :connector="connector"
+    />
     <RedisBrowser
       v-else-if="connector && spec.form === 'redis'"
       :key="connector.updated_at ?? connector.id"

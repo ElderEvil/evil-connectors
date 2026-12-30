@@ -7,6 +7,7 @@ from typing import Literal
 from app.modules.connectors.adapters.base import (
     AdapterError,
     ConnectionConfig,
+    DocumentAdapter,
     KeyValueAdapter,
     ObjectStorageAdapter,
     SourceAdapter,
@@ -14,6 +15,7 @@ from app.modules.connectors.adapters.base import (
 )
 from app.modules.connectors.adapters.clickhouse import ClickHouseAdapter
 from app.modules.connectors.adapters.duckdb import DuckDBAdapter
+from app.modules.connectors.adapters.mongodb import MongoAdapter
 from app.modules.connectors.adapters.mysql import MySQLAdapter
 from app.modules.connectors.adapters.postgres import PostgresAdapter
 from app.modules.connectors.adapters.redis import RedisAdapter
@@ -31,7 +33,7 @@ from app.modules.connectors.models import ConnectorDriver
 class DriverSpec:
     label: str
     adapter: Callable[[ConnectionConfig], SourceAdapter]
-    form: Literal["server", "file", "storage", "redis", "turso"]
+    form: Literal["server", "file", "storage", "redis", "turso", "mongodb"]
     port: int | None = None
     tls_port: int | None = None
     short_label: str | None = None
@@ -54,6 +56,7 @@ DRIVERS = {
     ConnectorDriver.S3: DriverSpec(
         "RustFS / S3", S3Adapter, "storage", short_label="S3"
     ),
+    ConnectorDriver.MONGODB: DriverSpec("MongoDB", MongoAdapter, "mongodb"),
     ConnectorDriver.REDIS: DriverSpec("Redis", RedisAdapter, "redis", 6379),
     ConnectorDriver.CLICKHOUSE: DriverSpec(
         "ClickHouse", ClickHouseAdapter, "server", 8123, 8443
@@ -83,6 +86,7 @@ __all__ = [
     "DRIVERS",
     "AdapterError",
     "ConnectionConfig",
+    "DocumentAdapter",
     "DuckDBAdapter",
     "PostgresAdapter",
     "SQLiteAdapter",
