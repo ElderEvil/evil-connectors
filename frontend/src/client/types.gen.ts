@@ -297,7 +297,7 @@ export type ConnectorCreate = {
  *
  * Supported source drivers.
  */
-export type ConnectorDriver = 'clickhouse' | 'mysql' | 'mariadb' | 'postgres' | 'sqlite' | 'duckdb' | 's3';
+export type ConnectorDriver = 'clickhouse' | 'redis' | 'mysql' | 'mariadb' | 'postgres' | 'sqlite' | 'duckdb' | 's3';
 
 /**
  * ConnectorPublic
@@ -531,6 +531,20 @@ export type ExecuteRequest = {
 };
 
 /**
+ * Expiry
+ */
+export type Expiry = {
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Seconds
+     */
+    seconds: number | null;
+};
+
+/**
  * ForeignKey
  */
 export type ForeignKey = {
@@ -715,6 +729,84 @@ export type JoinRequest = {
 };
 
 /**
+ * KeyInfo
+ */
+export type KeyInfo = {
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Ttl Ms
+     */
+    ttl_ms: number | null;
+    /**
+     * Binary
+     */
+    binary?: boolean;
+};
+
+/**
+ * KeyPage
+ */
+export type KeyPage = {
+    /**
+     * Keys
+     */
+    keys: Array<KeyInfo>;
+    /**
+     * Cursor
+     */
+    cursor: string | null;
+};
+
+/**
+ * KeyPreview
+ */
+export type KeyPreview = {
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Ttl Ms
+     */
+    ttl_ms: number | null;
+    /**
+     * Binary
+     */
+    binary?: boolean;
+    /**
+     * Columns
+     */
+    columns: Array<string>;
+    /**
+     * Rows
+     */
+    rows: Array<Array<string>>;
+    /**
+     * Truncated
+     */
+    truncated: boolean;
+};
+
+/**
  * KeyPublic
  */
 export type KeyPublic = {
@@ -734,6 +826,16 @@ export type KeyPublic = {
      * Expires At
      */
     expires_at: string;
+};
+
+/**
+ * KeyRef
+ */
+export type KeyRef = {
+    /**
+     * Key
+     */
+    key: string;
 };
 
 /**
@@ -2770,6 +2872,105 @@ export type dashboardEditQueryResponses = {
 };
 
 export type dashboardEditQueryResponse = dashboardEditQueryResponses[keyof dashboardEditQueryResponses];
+
+export type redisScanKeysData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: {
+        /**
+         * Pattern
+         */
+        pattern?: string;
+        /**
+         * Cursor
+         */
+        cursor?: string;
+    };
+    url: '/api/v1/connectors/{connector_id}/redis/keys';
+};
+
+export type redisScanKeysErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type redisScanKeysError = redisScanKeysErrors[keyof redisScanKeysErrors];
+
+export type redisScanKeysResponses = {
+    /**
+     * Successful Response
+     */
+    200: KeyPage;
+};
+
+export type redisScanKeysResponse = redisScanKeysResponses[keyof redisScanKeysResponses];
+
+export type redisPreviewKeyData = {
+    body: KeyRef;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: never;
+    url: '/api/v1/connectors/{connector_id}/redis/preview';
+};
+
+export type redisPreviewKeyErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type redisPreviewKeyError = redisPreviewKeyErrors[keyof redisPreviewKeyErrors];
+
+export type redisPreviewKeyResponses = {
+    /**
+     * Successful Response
+     */
+    200: KeyPreview;
+};
+
+export type redisPreviewKeyResponse = redisPreviewKeyResponses[keyof redisPreviewKeyResponses];
+
+export type redisSetExpiryData = {
+    body: Expiry;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: never;
+    url: '/api/v1/connectors/{connector_id}/redis/expiry';
+};
+
+export type redisSetExpiryErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type redisSetExpiryError = redisSetExpiryErrors[keyof redisSetExpiryErrors];
+
+export type redisSetExpiryResponses = {
+    /**
+     * Successful Response
+     */
+    200: KeyInfo;
+};
+
+export type redisSetExpiryResponse = redisSetExpiryResponses[keyof redisSetExpiryResponses];
 
 export type joinsRunJoinData = {
     body: JoinRequest;

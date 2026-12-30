@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useProgress } from "@/features/execution/useProgress"
+import RedisBrowser from "@/features/keyvalue/RedisBrowser.vue"
 import SchemaExplorer from "@/features/workspace/components/SchemaExplorer.vue"
 import StorageBrowser from "@/features/storage/StorageBrowser.vue"
 import AccessDialog from "@/features/permissions/AccessDialog.vue"
@@ -91,7 +92,10 @@ const {
   nextPage,
   invalidateCatalog,
 } = useCatalog(connectorId, () =>
-  Boolean(connector.value && connector.value.driver !== "s3"),
+  Boolean(
+    connector.value &&
+    !["s3", "redis"].includes(connector.value.driver ?? "postgres"),
+  ),
 )
 
 const sql = ref("")
@@ -99,7 +103,13 @@ const writeMode = ref(false)
 const queryResult = ref<QueryResult | null>(null)
 const statementResult = ref<StatementResult | null>(null)
 const queryError = ref<string | null>(null)
-const progress = useProgress(() => activeTab.value === "sql", connectorId)
+const progress = useProgress(
+  () =>
+    activeTab.value === "sql" &&
+    !!connector.value &&
+    connector.value.driver !== "redis",
+  connectorId,
+)
 const queryRunning = ref(false)
 
 const saveOpen = ref(false)
@@ -118,7 +128,7 @@ watch(
     void DashboardService.visitConnection({ path }).catch(() =>
       showErrorToast("Could not update recent connections"),
     )
-    if (typeof savedId === "string") {
+    if (typeof savedId === "string" && value.driver !== "redis") {
       try {
         const response = await DashboardService.loadQuery({
           path: { ...path, query_id: savedId },
@@ -233,6 +243,8 @@ async function runQuery() {
 function connectionSummary(connector: ConnectorPublic): string {
   if (connector.driver === "s3")
     return [connector.endpoint, connector.region].join(" · ")
+  if (connector.driver === "redis")
+    return `${connector.host}:${connector.port} · DB ${connector.database}`
   if (connector.host) {
     return `${connector.username}@${connector.host}:${connector.port}/${connector.database}`
   }
@@ -316,6 +328,11 @@ function onDeleted() {
       <Skeleton class="h-96 rounded-xl" />
     </div>
 
+    <RedisBrowser
+      v-else-if="connector?.driver === 'redis'"
+      :key="connector.updated_at ?? connector.id"
+      :connector="connector"
+    />
     <div
       v-else-if="connector"
       :class="

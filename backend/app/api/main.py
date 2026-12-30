@@ -6,6 +6,7 @@ from app.modules.connectors import routes as connectors
 from app.modules.dashboard import routes as dashboard
 from app.modules.execution import live
 from app.modules.execution import routes as execution
+from app.modules.keyvalue import routes as keyvalue
 from app.modules.permissions import routes as permissions
 from app.modules.pipelines import routes as pipelines
 from app.modules.storage import routes as storage
@@ -17,6 +18,7 @@ api_router.include_router(utils.router)
 api_router.include_router(items.router)
 api_router.include_router(connectors.router)
 api_router.include_router(dashboard.router)
+api_router.include_router(keyvalue.router)
 api_router.include_router(execution.router)
 api_router.include_router(live.router)
 api_router.include_router(permissions.router)

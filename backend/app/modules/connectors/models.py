@@ -18,6 +18,7 @@ class ConnectorDriver(CaseInsensitiveEnum):
     """Supported source drivers."""
 
     CLICKHOUSE = "clickhouse"
+    REDIS = "redis"
     MYSQL = "mysql"
     MARIADB = "mariadb"
     POSTGRES = "postgres"

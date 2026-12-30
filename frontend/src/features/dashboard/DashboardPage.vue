@@ -43,6 +43,7 @@ const names = computed(
 )
 const pins = computed(() => connections.value.filter((c) => c.pinned))
 const drivers = {
+  redis: "Redis",
   clickhouse: "ClickHouse",
   mysql: "MySQL",
   mariadb: "MariaDB",
@@ -104,6 +105,7 @@ function choose(action: typeof mode.value) {
 const options = computed(() =>
   connections.value.filter(
     (c) =>
+      (mode.value === "pin" || c.driver !== "redis") &&
       (mode.value !== "assistant" || c.driver !== "s3") &&
       c.name.toLowerCase().includes(search.value.toLowerCase()),
   ),
@@ -162,14 +164,14 @@ function workspace(id: string, tab?: string, saved?: string) {
         <Button
           v-if="
             data?.assistant_enabled &&
-            connections.some((c) => c.driver !== 's3')
+            connections.some((c) => c.driver !== 's3' && c.driver !== 'redis')
           "
           variant="outline"
           @click="choose('assistant')"
           ><Sparkles />Assistant</Button
         >
         <Button
-          v-if="connections.length"
+          v-if="connections.some((c) => c.driver !== 'redis')"
           variant="outline"
           @click="choose('sql')"
           ><Terminal />SQL console</Button
@@ -222,8 +224,8 @@ function workspace(id: string, tab?: string, saved?: string) {
         <div>
           <h2 class="font-semibold">Connect your first data source</h2>
           <p class="mt-1 text-sm text-muted-foreground">
-            Choose PostgreSQL, MySQL, MariaDB, ClickHouse, SQLite, DuckDB or
-            S3-compatible storage.
+            Choose PostgreSQL, MySQL, MariaDB, ClickHouse, Redis, SQLite, DuckDB
+            or S3-compatible storage.
           </p>
         </div>
         <Button class="sm:ml-auto" variant="secondary" @click="create = true"

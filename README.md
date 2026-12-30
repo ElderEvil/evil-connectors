@@ -1,6 +1,6 @@
 # Evil Connectors
 
-Evil Connectors is a self-hosted workspace for **PostgreSQL, MySQL, MariaDB, ClickHouse, SQLite, DuckDB and S3-compatible storage**. Browse schemas, inspect columns and primary keys, page through table rows, and run SQL in your browser. Explore RustFS buckets and preview CSV, JSON and Parquet files.
+Evil Connectors is a self-hosted workspace for **PostgreSQL, MySQL, MariaDB, ClickHouse, SQLite, DuckDB, Redis and S3-compatible storage**. Browse schemas, inspect columns and primary keys, page through table rows, and run SQL in your browser. Explore RustFS buckets and preview CSV, JSON and Parquet files.
 
 The console starts in **Read-only** mode. Switch to **Read / Write** to edit data or change a schema. After a successful write, the workspace refreshes the catalog and table data.
 
@@ -56,12 +56,15 @@ Open **Connections → New connection** and choose a driver.
 | ClickHouse | HTTP host, port (default `8123`, or `8443` for verified TLS), database, username and password. Omit SQL `FORMAT` clauses. |
 | MySQL / MariaDB | Host, port (default `3306`), database, username and password. Choose `verify-full` for verified TLS. |
 | PostgreSQL | Host, port (default `5432`), database, username and password if required. |
+| Redis | Host, port (default `6379`), database index (default `0`), optional ACL username and password. Choose `verify-full` for verified TLS. |
 | SQLite | A filename such as `evil-demo.sqlite`. |
 | DuckDB | A filename such as `evil-demo.duckdb`. |
 
 Choose **Test connection**, then **Create connection**. Testing can create a file in the owner’s database folder. [See storage and upgrade instructions](./docs/access.md#file-storage) for existing files and container mounts. Deleting a saved connection leaves the file intact.
 
-Choose **Schema** in a database workspace to inspect columns and follow foreign keys between tables. Switch to **Entire schema** to search all declared relationships in that schema. **Browse rows** opens the selected table.
+For **Redis**, search with a pattern like `orders:*`. Each page groups keys by prefix. Keep paging if a scan returns no matches and **Next** is available. Select a key to preview a string, hash, list, set, sorted set or stream. Previews show up to 32 rows and 1 KiB per cell. With write access you can set or remove expiry. Redis deletes the key when the countdown ends.
+
+Choose **Schema** in a SQL workspace to inspect columns and follow foreign keys between tables. Switch to **Entire schema** to search all declared relationships in that schema. **Browse rows** opens the selected table.
 
 Open the connection and run this in the **SQL console** to check the connection. This query works on all SQL drivers.
 

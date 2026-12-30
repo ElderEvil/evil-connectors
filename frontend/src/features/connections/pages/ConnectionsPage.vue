@@ -90,6 +90,8 @@ function formatDate(value?: string | null): string {
 
 function connectionSummary(connector: ConnectorPublic): string {
   if (connector.driver === "s3") return connector.endpoint ?? "S3"
+  if (connector.driver === "redis")
+    return `${connector.host}:${connector.port} · DB ${connector.database}`
   if (connector.host) {
     return `${connector.host}:${connector.port} / ${connector.database}`
   }
@@ -138,7 +140,7 @@ function connectionSummary(connector: ConnectorPublic): string {
       </div>
       <h3 class="text-lg font-semibold">No connections yet</h3>
       <p class="mt-1 mb-4 text-sm text-muted-foreground">
-        Connect PostgreSQL, MySQL, MariaDB, ClickHouse, SQLite, DuckDB or
+        Connect PostgreSQL, MySQL, MariaDB, ClickHouse, Redis, SQLite, DuckDB or
         S3-compatible storage.
       </p>
       <Button @click="openCreate">

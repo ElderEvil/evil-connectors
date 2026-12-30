@@ -36,7 +36,8 @@ class PipelineService:
         return decrypt_secret(item.sql_encrypted)
 
     def _check(self, item: Pipeline) -> None:
-        self.connectors.read_connector(item.source_id)
+        if self.connectors.read_connector(item.source_id).driver == "redis":
+            raise InvalidInput("Redis does not support pipeline queries")
         if item.bucket:
             self.connectors.storage_for(item.destination_id, write=True)
         else:
