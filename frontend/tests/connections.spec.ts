@@ -29,7 +29,9 @@ test.describe("Connections", () => {
     await page.getByRole("button", { name: "New connection" }).click()
     const dialog = page.getByRole("dialog")
     await dialog.locator("#connection-name").fill(name)
-    await dialog.locator("#connection-host").fill("localhost")
+    await dialog
+      .locator("#connection-host")
+      .fill(process.env.CONNECTOR_TEST_HOST ?? "localhost")
     await dialog.locator("#connection-port").fill("5432")
     await dialog.locator("#connection-database").fill("app")
     await dialog.locator("#connection-username").fill("postgres")
