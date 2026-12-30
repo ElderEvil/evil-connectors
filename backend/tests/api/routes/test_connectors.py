@@ -326,7 +326,7 @@ def test_connector_validation_by_driver(
     )
     assert in_memory.status_code == 422
 
-    case_insensitive = _create_connector(client, headers, driver="POSTGRES")
+    case_insensitive = _create_connector(client, headers, driver="POSTGRES", port=None)
     assert case_insensitive["driver"] == "postgres"
     assert case_insensitive["port"] == 5432
 

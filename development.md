@@ -43,6 +43,12 @@ Mailpit: <http://localhost:8025>
 
 The frontend development server uses the backend at `http://localhost:8000`, as configured in `frontend/.env`.
 
+### Local sessions
+
+The host backend reads the root `.env` followed by the ignored `.env.local`. To use a private development signing key, generate one with `python -c "import secrets; print(secrets.token_urlsafe(48))"` and set `JWT_SECRET_KEY` in `.env.local`. Restart FastAPI and sign in again. Changing this key invalidates existing sessions and reset links. Connector passwords still use `SECRET_KEY`, which is also the fallback signing key.
+
+Check the API at [localhost:8000/health](http://localhost:8000/health). The backend test suite deletes application data during teardown. Use a disposable database for tests to keep local sessions and connections intact.
+
 ### Start from Zed
 
 After installing dependencies and preparing the database, open the repository root in Zed. Open the command palette, run `task: spawn`, and select **Evil Connectors: Start dev servers**. This runs [the development script](./scripts/dev.sh) with Bash 4.3+ and curl. Open [Vue](http://localhost:5173) or the [FastAPI docs](http://localhost:8000/docs).
