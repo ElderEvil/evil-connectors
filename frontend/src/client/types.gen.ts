@@ -667,6 +667,24 @@ export type ItemsPublic = {
 };
 
 /**
+ * JoinRequest
+ */
+export type JoinRequest = {
+    /**
+     * Sql
+     */
+    sql: string;
+    /**
+     * Max Rows
+     */
+    max_rows?: number;
+    /**
+     * Sources
+     */
+    sources: Array<Source>;
+};
+
+/**
  * KeyPublic
  */
 export type KeyPublic = {
@@ -998,6 +1016,24 @@ export type SchemaQuestion = {
      * Question
      */
     question: string;
+};
+
+/**
+ * Source
+ */
+export type Source = {
+    /**
+     * Connector Id
+     */
+    connector_id: string;
+    /**
+     * Alias
+     */
+    alias: string;
+    /**
+     * Sql
+     */
+    sql: string;
 };
 
 /**
@@ -2495,6 +2531,31 @@ export type dashboardEditQueryResponses = {
 };
 
 export type dashboardEditQueryResponse = dashboardEditQueryResponses[keyof dashboardEditQueryResponses];
+
+export type joinsRunJoinData = {
+    body: JoinRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/joins/';
+};
+
+export type joinsRunJoinErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type joinsRunJoinError = joinsRunJoinErrors[keyof joinsRunJoinErrors];
+
+export type joinsRunJoinResponses = {
+    /**
+     * Successful Response
+     */
+    200: QueryResult;
+};
+
+export type joinsRunJoinResponse = joinsRunJoinResponses[keyof joinsRunJoinResponses];
 
 export type accessListAccessData = {
     body?: never;

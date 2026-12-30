@@ -62,6 +62,12 @@ const router = createRouter({
           meta: { title: "Connection - Evil Connectors" },
         },
         {
+          path: "joins",
+          name: "joins",
+          component: () => import("@/features/joins/JoinPage.vue"),
+          meta: { title: "Cross-connector joins - Evil Connectors" },
+        },
+        {
           path: "items",
           name: "items",
           component: () => import("@/pages/ItemsPage.vue"),
