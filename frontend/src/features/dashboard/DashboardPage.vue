@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { drivers } from "@/features/connections/drivers.gen"
 import PipelineHealth from "@/features/pipelines/PipelineHealth.vue"
 import { computed, ref } from "vue"
 import { useQuery } from "@tanstack/vue-query"
@@ -42,20 +43,9 @@ const names = computed(
   () => new Map(connections.value.map((c) => [c.id, c.name])),
 )
 const pins = computed(() => connections.value.filter((c) => c.pinned))
-const drivers = {
-  turso: "Turso",
-  redis: "Redis",
-  clickhouse: "ClickHouse",
-  mysql: "MySQL",
-  mariadb: "MariaDB",
-  postgres: "PostgreSQL",
-  s3: "S3",
-  sqlite: "SQLite",
-  duckdb: "DuckDB",
-}
 const stats = computed(() => {
   const all = connections.value
-  const stores = all.filter((c) => c.driver === "s3")
+  const stores = all.filter((c) => drivers[c.driver].form === "storage")
   const known = stores.filter((c) => c.bucket_count !== null)
   return [
     {
@@ -106,8 +96,8 @@ function choose(action: typeof mode.value) {
 const options = computed(() =>
   connections.value.filter(
     (c) =>
-      (mode.value === "pin" || c.driver !== "redis") &&
-      (mode.value !== "assistant" || c.driver !== "s3") &&
+      (mode.value === "pin" || drivers[c.driver].query) &&
+      (mode.value !== "assistant" || drivers[c.driver].catalog) &&
       c.name.toLowerCase().includes(search.value.toLowerCase()),
   ),
 )
@@ -165,14 +155,14 @@ function workspace(id: string, tab?: string, saved?: string) {
         <Button
           v-if="
             data?.assistant_enabled &&
-            connections.some((c) => c.driver !== 's3' && c.driver !== 'redis')
+            connections.some((c) => drivers[c.driver].catalog)
           "
           variant="outline"
           @click="choose('assistant')"
           ><Sparkles />Assistant</Button
         >
         <Button
-          v-if="connections.some((c) => c.driver !== 'redis')"
+          v-if="connections.some((c) => drivers[c.driver].query)"
           variant="outline"
           @click="choose('sql')"
           ><Terminal />SQL console</Button
@@ -329,7 +319,7 @@ function workspace(id: string, tab?: string, saved?: string) {
               class="group flex min-w-0 flex-1 items-center gap-3"
             >
               <component
-                :is="c.driver === 's3' ? Cloud : Database"
+                :is="drivers[c.driver].form === 'storage' ? Cloud : Database"
                 class="size-8 shrink-0 rounded-lg bg-muted p-2 text-mauve"
               />
               <div class="min-w-0">
@@ -339,7 +329,7 @@ function workspace(id: string, tab?: string, saved?: string) {
                   {{ c.name }}
                 </p>
                 <p class="mt-0.5 text-xs text-muted-foreground">
-                  {{ drivers[c.driver] }} ·
+                  {{ drivers[c.driver].shortLabel }} ·
                   {{ c.last_used ? when(c.last_used) : "Not opened yet" }}
                 </p>
               </div></RouterLink
@@ -455,7 +445,7 @@ function workspace(id: string, tab?: string, saved?: string) {
               :to="workspace(c.id, mode)"
               ><span class="truncate">{{ c.name }}</span
               ><span class="ml-auto text-xs text-muted-foreground">{{
-                drivers[c.driver]
+                drivers[c.driver].shortLabel
               }}</span><ArrowUpRight class="size-4 shrink-0"
             /></RouterLink>
           </template>

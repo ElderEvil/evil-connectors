@@ -32,6 +32,13 @@ export default defineConfig({
   },
   lint: {
     ignorePatterns: ignored,
+    // Vue composables expose mutable refs and reactive form values.
+    overrides: [
+      {
+        files: ["frontend/src/**/use*.ts"],
+        rules: { "react/immutability": "off" },
+      },
+    ],
     categories: {
       correctness: "error",
     },

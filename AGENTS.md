@@ -39,7 +39,7 @@ Follow [the architecture decision](docs/architecture.md) for feature work. The c
 - Dashboard code lives in `backend/app/modules/dashboard/` and `frontend/src/features/dashboard/`. Keep activity personal, apply current connector visibility, and never contact source adapters on dashboard load. Record outcomes in `ExecutionService` after authorization. API keys contribute metadata only.
 - Access rules live in `backend/app/modules/permissions/`. Keys are connector-scoped Bearer tokens. Check key scope before owner or admin rights and never expose a key after issuance. See [access rules](docs/access.md).
 - Keep `POST /api/v1/connectors/{id}/query` read-only. The SQL console defaults to **Read-only**. **Read / Write** uses `POST /api/v1/connectors/{id}/execute` for writes and DDL. Bound returned rows and invalidate catalog and row queries after successful execution.
-- Connector UI lives in `frontend/src/features/connections/` and `frontend/src/features/workspace/`. Regenerate the typed client with `bash scripts/generate-client.sh` after backend API changes.
+- Connector UI lives in `frontend/src/features/connections/` and `frontend/src/features/workspace/`. Regenerate the typed client with `bash scripts/generate-client.sh` after backend API or driver registry changes. This also refreshes the frontend driver options in `features/connections/drivers.gen.ts`. The frontend excludes the starter Items API.
 
 ## Backend
 

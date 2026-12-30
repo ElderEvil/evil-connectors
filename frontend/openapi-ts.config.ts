@@ -3,6 +3,8 @@ import { defineConfig } from "@hey-api/openapi-ts"
 export default defineConfig({
   input: "./openapi.json",
   output: "./src/client",
+  // Keep the starter Items API out of the product UI.
+  parser: { filters: { preserveOrder: true, tags: { exclude: ["items"] } } },
 
   plugins: [
     { name: "@hey-api/client-axios", throwOnError: true },

@@ -74,12 +74,6 @@ const router = createRouter({
           meta: { title: "Pipelines - Evil Connectors" },
         },
         {
-          path: "items",
-          name: "items",
-          component: () => import("@/pages/ItemsPage.vue"),
-          meta: { title: "Items - Evil Connectors" },
-        },
-        {
           path: "settings",
           name: "settings",
           component: () => import("@/pages/SettingsPage.vue"),

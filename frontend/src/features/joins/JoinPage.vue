@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { drivers } from "@/features/connections/drivers.gen"
 import { ref, computed } from "vue"
 import { useQuery } from "@tanstack/vue-query"
 import { Play, Plus, Trash2 } from "lucide-vue-next"
@@ -88,7 +89,7 @@ async function run() {
               <option value="" disabled>Select connection</option>
               <option
                 v-for="c in data?.connections.filter(
-                  (c) => c.driver !== 'redis',
+                  (c) => drivers[c.driver].query,
                 )"
                 :key="c.id"
                 :value="c.id"

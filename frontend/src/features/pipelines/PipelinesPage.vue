@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { drivers } from "@/features/connections/drivers.gen"
 import { useProgress } from "@/features/execution/useProgress"
 import { computed, ref, watch } from "vue"
 import PipelineHealth from "./PipelineHealth.vue"
@@ -25,7 +26,9 @@ const { data: connections, isError: unavailable } = useQuery({
       const { data } = await ConnectorsService.readConnectors({
         query: { skip, limit: 100 },
       })
-      all.push(...data.data.filter((c) => c.driver !== "redis"))
+      all.push(
+        ...data.data.filter((c) => drivers[c.driver ?? "postgres"].query),
+      )
       if (skip + data.data.length >= data.count || !data.data.length) return all
     }
   },
@@ -100,11 +103,14 @@ const draft = ref(blank())
 const destinations = computed(() =>
   connections.value?.filter((c) => c.can_write),
 )
-const storage = computed(
-  () =>
-    destinations.value?.find((c) => c.id === draft.value.destination_id)
-      ?.driver === "s3",
-)
+const storage = computed(() => {
+  const destination = destinations.value?.find(
+    (c) => c.id === draft.value.destination_id,
+  )
+  return (
+    destination && drivers[destination.driver ?? "postgres"].form === "storage"
+  )
+})
 async function act(fn: () => Promise<unknown>) {
   if (busy.value) return
   busy.value = true

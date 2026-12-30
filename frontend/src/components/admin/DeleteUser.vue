@@ -47,9 +47,8 @@ function onSubmit() {
         <DialogHeader>
           <DialogTitle>Delete User</DialogTitle>
           <DialogDescription>
-            All items associated with this user will also be
-            <strong>permanently deleted.</strong> Are you sure? You will not be
-            able to undo this action.
+            This permanently deletes the user and their saved connections. This
+            action cannot be undone.
           </DialogDescription>
         </DialogHeader>
 
