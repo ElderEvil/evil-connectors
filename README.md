@@ -39,6 +39,12 @@ uv run fastapi dev
 
 Open [Evil Connectors](http://localhost:8000) and sign in with the local defaults `admin@example.com` and `changethis`. The [interactive API docs](http://localhost:8000/docs) run on the same server.
 
+## Dashboard
+
+Open a recent connection, star it for quick access, or choose **SQL console**. **Save query** adds a private favorite that reopens in read-only mode for review. The dashboard shows seven days of activity. Bucket counts come from your last storage listings, so opening the dashboard never probes sources.
+
+History includes the first 160 characters of SQL from your signed-in sessions. Keep secrets out of queries. See [history and privacy](./docs/access.md#dashboard-and-query-history) for retention and API key behavior.
+
 ## Try a database connection
 
 Open **Connections → New connection** and choose a driver.

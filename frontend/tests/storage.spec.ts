@@ -6,6 +6,9 @@ test("Storage viewers can browse prefixes and run read-only SQL", async ({
 }) => {
   const id = "00000000-0000-4000-8000-000000000005"
   const unexpected: string[] = []
+  await page.route(`**/api/v1/dashboard/connections/${id}/visit`, (route) =>
+    route.fulfill({ status: 204 }),
+  )
   await page.route(`**/api/v1/connectors/${id}**`, async (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname.split(id)[1]

@@ -19,6 +19,24 @@ export type AccessList = {
 };
 
 /**
+ * ActivityDay
+ */
+export type ActivityDay = {
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Succeeded
+     */
+    succeeded?: number;
+    /**
+     * Failed
+     */
+    failed?: number;
+};
+
+/**
  * Body_login-login_access_token
  */
 export type Body_login_login_access_token = {
@@ -56,6 +74,24 @@ export type Body_storage_upload_object = {
      * File
      */
     file: Blob | File;
+};
+
+/**
+ * Bookmark
+ */
+export type Bookmark = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Connector Id
+     */
+    connector_id: string;
+    /**
+     * Name
+     */
+    name: string;
 };
 
 /**
@@ -146,6 +182,37 @@ export type CatalogTablesPublic = {
      * Tables
      */
     tables: Array<CatalogTable>;
+};
+
+/**
+ * ConnectionSummary
+ */
+export type ConnectionSummary = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    driver: ConnectorDriver;
+    /**
+     * Last Used
+     */
+    last_used: string | null;
+    /**
+     * Pinned
+     */
+    pinned: boolean;
+    /**
+     * Shared
+     */
+    shared: boolean;
+    /**
+     * Bucket Count
+     */
+    bucket_count: number | null;
 };
 
 /**
@@ -421,6 +488,32 @@ export type ConnectorsPublic = {
      * Count
      */
     count: number;
+};
+
+/**
+ * Dashboard
+ */
+export type Dashboard = {
+    /**
+     * Connections
+     */
+    connections: Array<ConnectionSummary>;
+    /**
+     * Activity
+     */
+    activity: Array<ActivityDay>;
+    /**
+     * Runs
+     */
+    runs: Array<RunSummary>;
+    /**
+     * Saved
+     */
+    saved: Array<Bookmark>;
+    /**
+     * Assistant Enabled
+     */
+    assistant_enabled: boolean;
 };
 
 /**
@@ -813,6 +906,58 @@ export type RenameRequest = {
      * Etag
      */
     etag: string;
+};
+
+/**
+ * RunSummary
+ */
+export type RunSummary = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Connector Id
+     */
+    connector_id: string;
+    /**
+     * Ran At
+     */
+    ran_at: string;
+    /**
+     * Snippet
+     */
+    snippet: string | null;
+    /**
+     * Write
+     */
+    write: boolean;
+    /**
+     * Success
+     */
+    success: boolean;
+    /**
+     * Rows
+     */
+    rows: number | null;
+    /**
+     * Duration Ms
+     */
+    duration_ms: number;
+};
+
+/**
+ * SaveRequest
+ */
+export type SaveRequest = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Sql
+     */
+    sql: string;
 };
 
 /**
@@ -2121,6 +2266,197 @@ export type connectorsAskConnectorSchemaResponses = {
 };
 
 export type connectorsAskConnectorSchemaResponse = connectorsAskConnectorSchemaResponses[keyof connectorsAskConnectorSchemaResponses];
+
+export type dashboardReadDashboardData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/dashboard';
+};
+
+export type dashboardReadDashboardResponses = {
+    /**
+     * Successful Response
+     */
+    200: Dashboard;
+};
+
+export type dashboardReadDashboardResponse = dashboardReadDashboardResponses[keyof dashboardReadDashboardResponses];
+
+export type dashboardVisitConnectionData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: never;
+    url: '/api/v1/dashboard/connections/{connector_id}/visit';
+};
+
+export type dashboardVisitConnectionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type dashboardVisitConnectionError = dashboardVisitConnectionErrors[keyof dashboardVisitConnectionErrors];
+
+export type dashboardVisitConnectionResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type dashboardVisitConnectionResponse = dashboardVisitConnectionResponses[keyof dashboardVisitConnectionResponses];
+
+export type dashboardPinConnectionData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query: {
+        /**
+         * Pinned
+         */
+        pinned: boolean;
+    };
+    url: '/api/v1/dashboard/connections/{connector_id}/pin';
+};
+
+export type dashboardPinConnectionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type dashboardPinConnectionError = dashboardPinConnectionErrors[keyof dashboardPinConnectionErrors];
+
+export type dashboardPinConnectionResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type dashboardPinConnectionResponse = dashboardPinConnectionResponses[keyof dashboardPinConnectionResponses];
+
+export type dashboardClearHistoryData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/dashboard/history';
+};
+
+export type dashboardClearHistoryResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type dashboardClearHistoryResponse = dashboardClearHistoryResponses[keyof dashboardClearHistoryResponses];
+
+export type dashboardSaveQueryData = {
+    body: SaveRequest;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query?: never;
+    url: '/api/v1/dashboard/connections/{connector_id}/queries';
+};
+
+export type dashboardSaveQueryErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type dashboardSaveQueryError = dashboardSaveQueryErrors[keyof dashboardSaveQueryErrors];
+
+export type dashboardSaveQueryResponses = {
+    /**
+     * Successful Response
+     */
+    201: Bookmark;
+};
+
+export type dashboardSaveQueryResponse = dashboardSaveQueryResponses[keyof dashboardSaveQueryResponses];
+
+export type dashboardLoadQueryData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+        /**
+         * Query Id
+         */
+        query_id: string;
+    };
+    query?: never;
+    url: '/api/v1/dashboard/connections/{connector_id}/queries/{query_id}';
+};
+
+export type dashboardLoadQueryErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type dashboardLoadQueryError = dashboardLoadQueryErrors[keyof dashboardLoadQueryErrors];
+
+export type dashboardLoadQueryResponses = {
+    /**
+     * Successful Response
+     */
+    200: SaveRequest;
+};
+
+export type dashboardLoadQueryResponse = dashboardLoadQueryResponses[keyof dashboardLoadQueryResponses];
+
+export type dashboardDeleteQueryData = {
+    body?: never;
+    path: {
+        /**
+         * Query Id
+         */
+        query_id: string;
+    };
+    query?: never;
+    url: '/api/v1/dashboard/queries/{query_id}';
+};
+
+export type dashboardDeleteQueryErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type dashboardDeleteQueryError = dashboardDeleteQueryErrors[keyof dashboardDeleteQueryErrors];
+
+export type dashboardDeleteQueryResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type dashboardDeleteQueryResponse = dashboardDeleteQueryResponses[keyof dashboardDeleteQueryResponses];
 
 export type accessListAccessData = {
     body?: never;

@@ -36,6 +36,8 @@ def test_other_owner_denied_before_adapter_creation(write: bool) -> None:
 
 def test_execution_mode_and_limits() -> None:
     connectors = Mock(spec=ConnectorService)
+    connectors.repository = Mock()
+    connectors.principal = Principal(uuid4())
     adapter = Mock(spec=SQLAdapter)
     connectors.query_adapter_for.return_value = adapter
     connectors.adapter_for.return_value = adapter
@@ -51,6 +53,8 @@ def test_execution_mode_and_limits() -> None:
 
 def test_invalid_statements_never_reach_driver() -> None:
     connectors = Mock(spec=ConnectorService)
+    connectors.repository = Mock()
+    connectors.principal = Principal(uuid4())
     adapter = Mock(spec=SQLAdapter)
     connectors.query_adapter_for.return_value = adapter
     connectors.adapter_for.return_value = adapter

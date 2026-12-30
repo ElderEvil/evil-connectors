@@ -7,6 +7,7 @@ from fastapi import APIRouter, Query, Response, UploadFile
 from fastapi.responses import StreamingResponse
 
 from app.modules.connectors.routes import Connectors
+from app.modules.dashboard.service import DashboardService
 from app.modules.storage.preview import preview_object
 from app.modules.storage.schemas import (
     Bucket,
@@ -24,7 +25,9 @@ MAX_UPLOAD = 32 * 1024 * 1024
 
 @router.get("/buckets")
 def list_buckets(connector_id: UUID, connectors: Connectors) -> list[str]:
-    return connectors.storage_for(connector_id).buckets()
+    names = connectors.storage_for(connector_id).buckets()
+    DashboardService(connectors).remember_buckets(connector_id, len(names))
+    return names
 
 
 @router.get("/objects")
