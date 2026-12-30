@@ -9,13 +9,14 @@ from sqlmodel import Session
 from app.core.crypto import decrypt_secret, encrypt_secret
 from app.modules.connectors.adapters import DRIVERS
 from app.modules.connectors.adapters.base import ReadWindow
+from app.modules.connectors.adapters.kafka import InvalidRecord, OffsetExpired
 from app.modules.connectors.adapters.sql import insert_target, validate_read_only_sql
 from app.modules.connectors.repository import ConnectorRepository
 from app.modules.connectors.service import ConnectorService
 from app.modules.execution.service import ExecutionService, TransferInputError
 from app.modules.pipelines.models import Pipeline, PipelineRun
 from app.modules.pipelines.repository import PipelineRepository
-from app.modules.pipelines.schemas import PipelineCreate, PipelineOverview
+from app.modules.pipelines.schemas import PipelineCreate, PipelineOverview, StreamSource
 from app.shared.principal import Principal
 
 
@@ -35,10 +36,20 @@ class PipelineService:
         if not item:
             raise NotFound("Pipeline not found")
         self.connectors.read_connector(item.source_id)
+        if item.stream:
+            raise InvalidInput("Kafka pipelines have no SQL")
         return decrypt_secret(item.sql_encrypted)
 
     def _check(self, item: Pipeline) -> None:
         source = DRIVERS[self.connectors.read_connector(item.source_id).driver]
+        if item.stream:
+            if source.form != "kafka":
+                raise InvalidInput("Select a Kafka source")
+            dest = DRIVERS[self.connectors.read_connector(item.destination_id).driver]
+            if not dest.upsert:
+                raise InvalidInput("Kafka requires a destination that supports upserts")
+            self.connectors.adapter_for(item.destination_id, write=True)
+            return
         if not source.query:
             raise InvalidInput(f"{source.label} does not support pipeline queries")
         if item.watermark_column and not source.catalog:
@@ -59,7 +70,24 @@ class PipelineService:
 
     def create(self, body: PipelineCreate, pid: UUID | None = None) -> Pipeline:
         previous = self._locked(pid) if pid else None
-        sql = validate_read_only_sql(body.sql)
+        if body.stream:
+            if any(
+                (
+                    body.sql,
+                    body.bucket,
+                    body.upsert_key,
+                    body.watermark_column,
+                    body.interval_minutes,
+                )
+            ):
+                raise InvalidInput(
+                    "Kafka pipelines use partition offsets and automatic event IDs"
+                )
+            sql = ""
+        elif body.sql:
+            sql = validate_read_only_sql(body.sql)
+        else:
+            raise InvalidInput("Enter a read-only source query")
         if body.bucket:
             if not re.fullmatch(r"[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*", body.target):
                 raise InvalidInput(
@@ -90,9 +118,21 @@ class PipelineService:
                 )
             ):
                 previous.watermark = None
+            if (
+                item.source_id != previous.source_id
+                or item.destination_id != previous.destination_id
+                or item.target != previous.target
+                or any(
+                    (item.stream or {}).get(field) != (previous.stream or {}).get(field)
+                    for field in ("topic", "partition", "start")
+                )
+            ):
+                previous.next_offset = None
+            previous.retry_count = 0
             previous.sqlmodel_update(
                 item.model_dump(
                     include={
+                        "stream",
                         "watermark_column",
                         "upsert_key",
                         "source_id",
@@ -145,11 +185,25 @@ class PipelineService:
     def schedule(self, pid: UUID, enabled: bool) -> Pipeline:
         item = self._locked(pid)
         item.next_run = None
-        if enabled:
+        item.retry_count = 0
+        if enabled and item.stream:
+            self._check(item)
+            item.next_run = datetime.now(UTC)
+        elif enabled:
             if not item.interval_minutes:
                 raise InvalidInput("Manual pipelines have no schedule")
             self._check(item)
             item.next_run = datetime.now(UTC) + timedelta(minutes=item.interval_minutes)
+        return self._save(item)
+
+    def reset_offset(self, pid: UUID) -> Pipeline:
+        item = self._locked(pid)
+        self._check(item)
+        if not item.stream:
+            raise InvalidInput("Only Kafka pipelines have offsets")
+        item.next_offset = None
+        item.next_run = None
+        item.retry_count = 0
         return self._save(item)
 
     def reset_watermark(self, pid: UUID) -> Pipeline:
@@ -169,7 +223,78 @@ class PipelineService:
         item = self._locked(pid)
         return self._execute(item, "retry" if item.status == "failed" else "manual")
 
+    def _batch(self, item: Pipeline, trigger: str) -> Pipeline:
+        # Hold the row lock through this bounded transfer. A worker crash rolls
+        # back the reservation, so another worker can replay the same event IDs.
+        stream = StreamSource.model_validate(item.stream)
+        started = monotonic()
+        now = datetime.now(UTC)
+        scheduled = item.next_run is not None
+        if trigger == "scheduled" and item.retry_count:
+            trigger = "retry"
+        run = PipelineRun(
+            pipeline_id=item.id,
+            started_at=now,
+            trigger=trigger,
+            phase="checking access",
+        )
+        try:
+            self._check(item)
+            run.phase = "transferring events"
+            count, cursor = ExecutionService(self.connectors).transfer_events(
+                item.source_id,
+                stream,
+                item.next_offset or stream.start,
+                stream.batch_size,
+                item.destination_id,
+                item.target,
+            )
+        except Exception as exc:
+            item.status = "failed"
+            item.last_rows = None
+            item.last_output = None
+            item.next_run = None
+            if isinstance(exc, (InvalidRecord, OffsetExpired)):
+                item.last_error = str(exc)
+            elif isinstance(exc, (AccessDenied, NotFound, InvalidInput)):
+                item.last_error = "Check connector access and pipeline settings."
+            else:
+                item.last_error = "Kafka transfer failed. Check the broker, table columns and event_id primary key."
+                if scheduled and item.retry_count < 3:
+                    delay = 15 * 2**item.retry_count
+                    item.retry_count += 1
+                    item.next_run = datetime.now(UTC) + timedelta(seconds=delay)
+        else:
+            if scheduled:
+                item.next_run = datetime.now(UTC) + timedelta(seconds=15)
+            if (
+                not count
+                and trigger == "scheduled"
+                and item.next_offset == cursor
+                and item.status == "succeeded"
+            ):
+                # Idle polling must not fill history or hide the last real batch.
+                return self._save(item)
+            item.status = "succeeded"
+            item.retry_count = 0
+            item.last_error = None
+            item.last_output = item.target
+            item.last_rows = count
+            item.next_offset = cursor
+            run.phase = "completed"
+        item.last_run = now
+        run.duration_ms = round((monotonic() - started) * 1000)
+        run.status = item.status
+        run.next_offset = item.next_offset
+        run.rows = item.last_rows
+        run.output = item.last_output
+        run.error = item.last_error
+        self.repo.record(run)
+        return self._save(item)
+
     def _execute(self, item: Pipeline, trigger: str = "scheduled") -> Pipeline:
+        if item.stream:
+            return self._batch(item, trigger)
         # Reserve the job before execution. Query history commits independently.
         scheduled = item.next_run is not None
         item.last_run = datetime.now(UTC)

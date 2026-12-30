@@ -1,11 +1,12 @@
 """Read a partition snapshot without joining or advancing a consumer group."""
 
+import json
 from base64 import b64encode
 from collections.abc import Generator
 from contextlib import closing, contextmanager
 from time import monotonic
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from confluent_kafka import (
     Consumer,
@@ -19,7 +20,7 @@ from confluent_kafka.admin import AdminClient
 from evillab_kit import InvalidInput
 
 from app.modules.connectors.adapters.base import AdapterError, ConnectionConfig
-from app.modules.connectors.schemas import ConnectionTestResult
+from app.modules.connectors.schemas import ConnectionTestResult, QueryResult
 from app.modules.events.schemas import (
     Batch,
     Browse,
@@ -88,6 +89,47 @@ def _preview(message: Message) -> Event:
 
 class OffsetExpired(InvalidInput):
     """The saved cursor is outside the retained partition."""
+
+
+class InvalidRecord(InvalidInput):
+    """A complete record cannot be represented in the destination."""
+
+
+def _records(
+    consumer: Consumer, tp: TopicPartition, start: int, high: int, limit: int
+) -> Generator[Message]:
+    if start == high:
+        return
+    consumer.assign([TopicPartition(tp.topic, tp.partition, start)])
+    deadline = monotonic() + TIMEOUT
+    for _ in range(limit):
+        remaining = deadline - monotonic()
+        if remaining <= 0 or (msg := consumer.poll(remaining)) is None:
+            raise AdapterError("Kafka read timed out. Refresh to try again.")
+        if error := msg.error():
+            if error.code() == KafkaError._PARTITION_EOF:
+                return
+            raise AdapterError(ERROR)
+        offset = msg.offset()
+        if offset is None or offset < start:
+            raise AdapterError(ERROR)
+        if offset >= high:
+            return
+        yield msg
+        if offset + 1 >= high:
+            return
+
+
+def _text(value: bytes | str | None) -> str | None:
+    try:
+        text = value.decode() if isinstance(value, bytes) else value
+    except UnicodeDecodeError as exc:
+        raise InvalidRecord(
+            "Kafka pipelines require UTF-8 keys, headers and values."
+        ) from exc
+    if text and "\0" in text:
+        raise InvalidRecord("Kafka records cannot contain NUL characters.")
+    return text
 
 
 class KafkaAdapter:
@@ -169,31 +211,76 @@ class KafkaAdapter:
                 if not low <= start <= high:
                     raise InvalidInput(f"Offset must be between {low} and {high}")
             result = Messages(earliest=str(low), end=str(high), messages=[])
-            if start == high:
-                return result
-            consumer.assign([TopicPartition(tp.topic, tp.partition, start)])
-            deadline = monotonic() + TIMEOUT
-            while len(result.messages) < query.limit:
-                remaining = deadline - monotonic()
-                if remaining <= 0 or (msg := consumer.poll(remaining)) is None:
-                    raise AdapterError("Kafka read timed out. Refresh to try again.")
-                if error := msg.error():
-                    if error.code() == KafkaError._PARTITION_EOF:
-                        break
-                    raise AdapterError(ERROR)
-                offset = msg.offset()
-                if offset is None:
-                    raise AdapterError(ERROR)
-                if offset >= high:
-                    break
-                result.messages.append(_preview(msg))
-                if offset + 1 >= high:
-                    break
+            result.messages = [
+                _preview(msg)
+                for msg in _records(consumer, tp, start, high, query.limit)
+            ]
             if len(result.messages) == query.limit:
                 following = int(result.messages[-1].offset) + 1
                 if following < high:
                     result.next_offset = str(following)
             return result
+
+    def read_batch(
+        self, source: UUID, query: Partition, start: str, limit: int
+    ) -> tuple[QueryResult, str]:
+        """Read original records, never the truncated browser previews."""
+        result = QueryResult(
+            columns=[
+                "event_id",
+                "topic",
+                "partition_id",
+                "message_offset",
+                "timestamp_ms",
+                "message_key",
+                "headers",
+                "payload",
+            ],
+            rows=[],
+            row_count=0,
+            duration_ms=0,
+        )
+        with _request(), self._partition(query) as (consumer, tp, low, high):
+            cursor = (
+                low
+                if start == "earliest"
+                else high
+                if start == "latest"
+                else int(start)
+            )
+            if not low <= cursor <= high:
+                raise OffsetExpired(
+                    "Saved offset is outside the retained partition. Review the source before resetting."
+                )
+            size = 0
+            for msg in _records(consumer, tp, cursor, high, limit):
+                offset = msg.offset()
+                if offset is None:
+                    raise AdapterError(ERROR)
+                _, timestamp = msg.timestamp()
+                raw = msg.headers() or []
+                headers = raw.items() if isinstance(raw, dict) else raw
+                row = [
+                    f"{source}:{query.topic}:{query.partition}:{offset}",
+                    query.topic,
+                    query.partition,
+                    offset,
+                    timestamp if timestamp >= 0 else None,
+                    _text(msg.key()),
+                    json.dumps([(name, _text(value)) for name, value in headers]),
+                    _text(msg.value()),
+                ]
+                size += len(json.dumps(row, ensure_ascii=False).encode())
+                if size > 8 * 1024**2 - 1024:
+                    if result.rows:
+                        break
+                    raise InvalidRecord(
+                        "Kafka record exceeds the 8 MiB transfer limit."
+                    )
+                result.rows.append(row)
+                cursor = offset + 1
+            result.row_count = len(result.rows)
+            return result, str(cursor)
 
     def follow(self, query: Follow) -> Generator[Batch]:
         """Keep one assigned consumer until disconnect. Each pull is nonblocking."""

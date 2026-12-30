@@ -3,7 +3,7 @@ from uuid import UUID
 
 from evillab_kit import BaseUUIDModel
 from evillab_kit.types import UTCDateTime
-from sqlalchemy import Text
+from sqlalchemy import JSON, Text
 from sqlmodel import Field, SQLModel
 
 
@@ -14,10 +14,13 @@ class Pipeline(BaseUUIDModel, table=True):
     destination_id: UUID = Field(foreign_key="connector.id", ondelete="CASCADE")
     target: str = Field(max_length=127)
     bucket: str | None = Field(default=None, max_length=63)
+    stream: dict | None = Field(default=None, sa_type=JSON(none_as_null=True))
+    retry_count: int = 0
     sql_encrypted: str = Field(sa_type=Text)
     watermark_column: str | None = Field(default=None, max_length=63)
     upsert_key: str | None = Field(default=None, max_length=63)
     # Keep signed 64-bit values exact when round-tripping through JavaScript.
+    next_offset: str | None = Field(default=None, max_length=20)
     watermark: str | None = Field(default=None, max_length=20)
     interval_minutes: int | None = None
     next_run: datetime | None = Field(
@@ -34,6 +37,7 @@ class PipelineRun(BaseUUIDModel, table=True):
     pipeline_id: UUID = Field(foreign_key="pipeline.id", ondelete="CASCADE", index=True)
     started_at: datetime = Field(sa_type=UTCDateTime(timezone=True))
     trigger: str
+    next_offset: str | None = Field(default=None, max_length=20)
     watermark: str | None = Field(default=None, max_length=20)
     status: str = "running"
     phase: str = "checking access"

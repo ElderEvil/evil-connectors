@@ -98,7 +98,7 @@ pnpm exec vp toolchain      # show bundled Vite+ tool versions
 - MySQL and MariaDB share the PyMySQL adapter. ClickHouse uses HTTP or verified HTTPS. Their common catalog interface lives in `connectors/adapters/server.py`.
 - The private query library uses the dashboard repository's visibility checks. Load SQL only on demand. Keep saved SQL and pipeline SQL encrypted.
 - Route join inputs and transfers through `ExecutionService.snapshot`. Reject incomplete sources. Keep external access and extension loading disabled in the temporary join database.
-- Pipelines live in `backend/app/modules/pipelines/`. Check permissions on every run. Reserve scheduled runs before source execution, which commits query history. Bind SQL values separately from validated destination identifiers. Incremental snapshots use `ReadWindow` and a one-row lookahead. Commit a new watermark with the successful run only. Advertise targeted upsert support through `adapters.DRIVERS`. See [worker operations](docs/pipelines.md).
+- Pipelines live in `backend/app/modules/pipelines/`. Check permissions on every run. Reserve SQL runs before source execution, which commits query history. Kafka batches hold the pipeline row lock through the destination upsert. Use `ExecutionService.transfer_events`, read full records and save the next offset only after a successful write. Never commit broker offsets. Bind SQL values separately from validated destination identifiers. Incremental snapshots use `ReadWindow` and a one-row lookahead. Commit a new watermark with the successful run only. Advertise targeted upsert support through `adapters.DRIVERS`. See [worker operations](docs/pipelines.md).
 
 ## Live activity and schema exploration
 

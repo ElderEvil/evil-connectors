@@ -21,6 +21,7 @@ from app.modules.connectors.schemas import (
 )
 from app.modules.connectors.service import ConnectorService
 from app.modules.dashboard.service import DashboardService
+from app.modules.events.schemas import Partition
 from app.modules.execution.joins import (
     JoinRequest,
     check_snapshot,
@@ -140,6 +141,23 @@ class ExecutionService:
             for source in request.sources
         }
         return join_results(sql, sources, request.max_rows, started)
+
+    def transfer_events(
+        self,
+        source: UUID,
+        partition: Partition,
+        start: str,
+        limit: int,
+        destination: UUID,
+        target: str,
+    ) -> tuple[int, str]:
+        adapter = self.connectors.events_for(source)
+        result, cursor = adapter.read_batch(source, partition, start, limit)
+        check_snapshot(result)
+        writer = self.connectors.adapter_for(destination, write=True)
+        if result.rows:
+            writer.append_rows(target, result, upsert_key="event_id")
+        return result.row_count, cursor
 
     def transfer(
         self,

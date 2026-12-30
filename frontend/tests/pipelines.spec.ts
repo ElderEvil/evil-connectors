@@ -158,3 +158,59 @@ test("incremental upserts advance, skip empty runs and replay on reset", async (
       })
   }
 })
+
+test("configure a paused Kafka pipeline and inspect its partition", async ({
+  page,
+}) => {
+  const email = randomEmail(),
+    password = randomPassword()
+  await createUser({ email, password })
+  await logInUser(page, email, password)
+  const headers = {
+    Authorization:
+      "Bearer " +
+      (await page.evaluate(() => localStorage.getItem("access_token"))),
+  }
+  const root = process.env.VITE_API_URL + "/api/v1/connectors/"
+  for (const data of [
+    { name: "Events", driver: "kafka", endpoint: "broker:9092" },
+    { name: "Warehouse", driver: "duckdb", path: "events.duckdb" },
+  ]) {
+    const response = await page.request.post(root, { headers, data })
+    expect(response.ok()).toBeTruthy()
+  }
+  await page.route("**/kafka/topics", (route) =>
+    route.fulfill({ json: [{ name: "orders", partitions: [0, 1] }] }),
+  )
+  await page.goto("/pipelines")
+  const dialog = page.getByRole("dialog")
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true })
+  await button("New pipeline").click()
+  await dialog.getByLabel("Pipeline name").fill("Archive")
+  await dialog.getByLabel("Source connection").selectOption({ label: "Events" })
+  await expect(dialog.getByLabel("Read-only SQL")).toHaveCount(0)
+  await expect(
+    dialog.getByLabel("Destination connection").locator("option"),
+  ).toHaveCount(2)
+  await dialog
+    .getByLabel("Destination connection")
+    .selectOption({ label: "Warehouse" })
+  await dialog.getByLabel("Topic").selectOption("orders")
+  await dialog.getByLabel("Partition").selectOption("1")
+  await dialog.getByLabel("Batch size").fill("35")
+  await dialog.getByLabel("First run").selectOption("latest")
+  await dialog.getByLabel("Existing table").fill("kafka_events")
+  await button("Create pipeline").click()
+  await expect(page.getByText(/orders · Partition 1 · Batch 35/)).toBeVisible()
+  await expect(page.getByText("Next offset Latest")).toBeVisible()
+  await expect(button("Review SQL")).toHaveCount(0)
+  page.on("dialog", (d) => d.accept())
+  await button("Start stream").click()
+  await button("Pause").click()
+  await expect(button("Start stream")).toBeVisible()
+  await button("Edit").click()
+  await expect(dialog.getByLabel("Partition")).toHaveValue("1")
+  await expect(dialog.getByLabel("Batch size")).toHaveValue("35")
+  await expect(dialog.getByLabel("First run")).toHaveValue("latest")
+})

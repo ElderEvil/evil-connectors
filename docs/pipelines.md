@@ -31,6 +31,35 @@ Use exact output column names with simple identifiers. The watermark must be a u
 
 Destination writes and recording the watermark happen in separate transactions. A crash between them can replay a batch. Inspect the destination before retrying, especially for appends, object exports or tables with triggers.
 
+## Kafka and Redpanda pipelines
+
+Each pipeline follows one partition into an existing PostgreSQL, DuckDB, SQLite or Turso table. Create a table in the destination SQL console with **Read / Write** enabled.
+
+```sql
+CREATE TABLE kafka_events (
+    event_id TEXT PRIMARY KEY,
+    topic TEXT,
+    partition_id INTEGER,
+    message_offset BIGINT,
+    timestamp_ms BIGINT,
+    message_key TEXT,
+    headers TEXT,
+    payload TEXT
+);
+```
+
+1. In **Pipelines** choose **New pipeline**, a Kafka connection, a topic and a partition. Use a separate pipeline for each partition. They can share a table.
+2. Choose **Earliest retained** to backfill or **New events only** to record the partition end on the first run. The latter starts collecting events from that point, so the first run writes zero rows.
+3. Select a writable destination and enter `kafka_events`. Set a batch size from 1 to 500. The default is 100. The 8 MiB transfer limit can make a batch smaller.
+4. Choose **Run now** for one batch or **Start stream** for recurring transfers. A worker picks up enabled streams on its next poll and schedules each new batch 15 seconds after completion. Idle polls with an unchanged offset leave the last successful result visible.
+5. Check **History** and **Next offset**. **Pause** preserves the next offset. **Reset offset** pauses polling and applies the first-run choice again on the next run. Changing the topic, partition, starting position, connection IDs or target clears progress. Changing the batch size or name preserves it. Edits pause the stream.
+
+The adapter reads full UTF-8 keys and values. Headers are JSON arrays of name and value pairs, preserving order and repeated names. A tombstone writes a row with a null payload. A non-UTF-8 record, a NUL character, an oversized record or an offset outside the retained range stops the stream for review. No consumer group is joined and no offset is committed to Kafka.
+
+The worker locks the pipeline for one batch and saves the next offset after the destination write succeeds. If it stops after writing but before saving progress, a new worker can replay the same batch. The primary key combines the source connection ID, topic, partition and offset. Replays update matching rows. Delivery is at least once, so triggers can run again. Use a new connection ID when replacing the source cluster and a fresh destination when recreating a topic with reused offsets.
+
+An enabled stream retries transfer errors up to three times with delays of 15, 30 and 60 seconds, subject to worker availability. After that it pauses. Lost connector access stops polling immediately. Resolve the failure before retrying. Resetting to the latest position can skip events.
+
 ## Start a worker
 
 Manual runs execute in the API. Scheduled runs need a separate long-running process. Use the same app database, encryption settings, network access and connector files as the API. Apply migrations first.
@@ -43,11 +72,11 @@ From the repository root, choose one of the following commands.
 | Docker Compose | `docker compose run --rm backend python -m app.modules.pipelines.worker` |
 | Podman Compose | `podman compose run --rm backend python -m app.modules.pipelines.worker` |
 
-Keep the worker running while schedules are active. In the UI, choose **Enable schedule**. The first run is due after one interval. Times are stored in UTC and displayed in the browser’s local time. The worker polls every 15 seconds. After downtime, a due job runs once. Its next interval starts after completion. **Run now** also restarts the interval on an active schedule.
+Keep the worker running while schedules are active. For SQL pipelines, choose **Enable schedule**. The first run is due after one interval. Times are stored in UTC and displayed in the browser’s local time. The worker polls every 15 seconds. After downtime, a due job runs once. Its next interval starts after completion. **Run now** also restarts the interval on an active schedule.
 
 ## Recover from interruptions
 
-A worker reserves each pipeline before reading the source. Other workers skip a reserved pipeline. A transfer failure pauses the schedule. If the process stops mid-run, the pipeline can remain marked as running. Verify the worker has stopped and inspect the destination before retrying. After one hour, you can delete the interrupted definition and recreate it.
+For SQL transfers, a worker reserves each pipeline before reading the source. Other workers skip a reserved pipeline. A transfer failure pauses the schedule. If the process stops mid-run, the pipeline can remain marked as running. Verify the worker has stopped and inspect the destination before retrying. After one hour, you can delete the interrupted definition and recreate it.
 
 Repeated appends can produce duplicates. The app cannot roll back a remote write if the worker stops before it records success. Deleting a pipeline leaves previously transferred data in place.
 
