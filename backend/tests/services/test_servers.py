@@ -46,9 +46,12 @@ def test_mysql_protocol(driver: str) -> None:
         assert not result_test.ok and "secret" not in result_test.message
 
 
-@pytest.mark.parametrize("driver,port", [("mysql", 53306), ("mariadb", 53307)])
+@pytest.mark.parametrize(
+    "driver,port", [("mysql", 53306), ("mariadb", 53307), ("clickhouse", 58123)]
+)
 def test_live_server(driver: str, port: int) -> None:
-    password = os.getenv("EC_TEST_MYSQL_PASSWORD")
+    ch = driver == "clickhouse"
+    password = os.getenv("EC_TEST_CH_PASSWORD" if ch else "EC_TEST_MYSQL_PASSWORD")
     if not password:
         pytest.skip("Requires disposable database servers")
     adapter = build_adapter(
@@ -57,7 +60,7 @@ def test_live_server(driver: str, port: int) -> None:
             host="127.0.0.1",
             port=port,
             database="warehouse",
-            username="root",
+            username="analyst" if ch else "root",
             password=password,
         ),
     )
@@ -65,7 +68,11 @@ def test_live_server(driver: str, port: int) -> None:
     result = adapter.test_connection()
     assert result.ok, result.message
     assert "warehouse" in adapter.list_schemas()
-    adapter.execute_statement("CREATE TABLE ec_check (id INT PRIMARY KEY)")
+    adapter.execute_statement(
+        "CREATE TABLE ec_check (id Int32) ENGINE=MergeTree ORDER BY id"
+        if ch
+        else "CREATE TABLE ec_check (id INT PRIMARY KEY)"
+    )
     try:
         adapter.execute_statement("INSERT INTO ec_check VALUES (1),(2)")
         assert "ec_check" in [t.name for t in adapter.list_tables("warehouse")]
@@ -76,3 +83,28 @@ def test_live_server(driver: str, port: int) -> None:
         ).rows == [[2]]
     finally:
         adapter.execute_statement("DROP TABLE ec_check")
+
+
+def test_clickhouse_http() -> None:
+    adapter = build_adapter(
+        ConnectorDriver.CLICKHOUSE,
+        ConnectionConfig(
+            host="warehouse.local", port=8443, sslmode="verify-full", password="secret"
+        ),
+    )
+    assert isinstance(adapter, SQLAdapter)
+    with patch("httpx.stream") as stream:
+        response = stream.return_value.__enter__.return_value
+        response.iter_bytes.return_value = [b'{"meta":[{"name":"x"}],"data":[[1],[2]]}']
+        result = adapter.execute_query("SELECT 1", max_rows=1)
+        assert result.truncated and result.rows == [[1]]
+        assert str(stream.call_args.args[1]) == "https://warehouse.local:8443/"
+        assert stream.call_args.kwargs["params"]["readonly"] == "1"
+        assert not stream.call_args.kwargs["follow_redirects"]
+        assert "secret" not in str(stream.call_args.kwargs["params"])
+        response.iter_bytes.return_value = []
+        adapter.execute_statement("CREATE TABLE t (id Int32) ENGINE=Memory")
+        assert "readonly" not in stream.call_args.kwargs["params"]
+        response.iter_bytes.return_value = [b"invalid secret"]
+        failure = adapter.test_connection()
+        assert not failure.ok and "secret" not in failure.message

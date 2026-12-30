@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 class ConnectorDriver(CaseInsensitiveEnum):
     """Supported source drivers."""
 
+    CLICKHOUSE = "clickhouse"
     MYSQL = "mysql"
     MARIADB = "mariadb"
     POSTGRES = "postgres"

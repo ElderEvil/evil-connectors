@@ -1,0 +1,98 @@
+"""ClickHouse HTTP interface. Credentials stay in headers on the configured origin."""
+
+import json
+from time import perf_counter
+
+import httpx
+
+from app.modules.connectors.adapters.base import AdapterError
+from app.modules.connectors.adapters.server import ServerAdapter
+from app.modules.connectors.adapters.sql import first_keyword
+from app.modules.connectors.schemas import StatementResult
+
+
+class ClickHouseAdapter(ServerAdapter):
+    schemas_sql = """SELECT name FROM system.databases WHERE lower(name) NOT IN ('information_schema','system')
+      ORDER BY name=currentDatabase() DESC,name"""
+    tables_sql = """SELECT name,if(endsWith(engine,'View'),'view','table')
+      FROM system.tables WHERE database={db:String} ORDER BY name"""
+    columns_sql = """SELECT name,type,startsWith(type,'Nullable('),nullIf(default_expression,''),is_in_primary_key,position
+      FROM system.columns WHERE database={db:String} AND table={tbl:String} ORDER BY position"""
+
+    def run(
+        self,
+        statement: str,
+        limit: int,
+        params: dict[str, str] | None = None,
+        *,
+        write: bool = False,
+    ) -> StatementResult:
+        start = perf_counter()
+        c = self.config
+        tls = c.sslmode == "verify-full"
+        options = {
+            "database": c.database or "default",
+            "default_format": "JSONCompact",
+            "max_execution_time": "15",
+            "max_result_rows": str(limit + 1),
+            "result_overflow_mode": "break",
+            "wait_end_of_query": "1",
+            "output_format_json_quote_64bit_integers": "0",
+        }
+        if not write:
+            options["readonly"] = "1"
+        for key, value in (params or {}).items():
+            options["param_" + key] = value
+        try:
+            url = httpx.URL(
+                scheme="https" if tls else "http",
+                host=c.host or "",
+                port=c.port or (8443 if tls else 8123),
+                path="/",
+            )
+            with httpx.stream(
+                "POST",
+                url,
+                params=options,
+                headers={
+                    "X-ClickHouse-User": c.username or "default",
+                    "X-ClickHouse-Key": c.password or "",
+                },
+                content=statement.encode(),
+                trust_env=False,
+                timeout=20,
+                follow_redirects=False,
+            ) as response:
+                response.raise_for_status()
+                body = bytearray()
+                for chunk in response.iter_bytes():
+                    body.extend(chunk)
+                    if len(body) > 16 * 1024 * 1024:
+                        raise AdapterError(
+                            "Result exceeds 16 MiB. Select fewer or smaller rows."
+                        )
+            data = json.loads(body) if body.strip() else {"meta": [], "data": []}
+            columns = [field["name"] for field in data["meta"]]
+            rows = data["data"]
+            if not isinstance(rows, list) or any(
+                not isinstance(row, list) or len(row) != len(columns) for row in rows
+            ):
+                raise ValueError
+        except (
+            httpx.HTTPError,
+            httpx.InvalidURL,
+            ValueError,
+            KeyError,
+            TypeError,
+        ) as exc:
+            raise AdapterError(
+                "ClickHouse request failed. Check connection, permissions and SQL. Omit FORMAT clauses."
+            ) from exc
+        return StatementResult(
+            command=first_keyword(statement).upper(),
+            columns=columns,
+            rows=rows[:limit],
+            row_count=min(limit, len(rows)),
+            truncated=len(rows) > limit,
+            duration_ms=(perf_counter() - start) * 1000,
+        )

@@ -9,6 +9,7 @@ from app.modules.connectors.adapters.base import (
     SourceAdapter,
     SQLAdapter,
 )
+from app.modules.connectors.adapters.clickhouse import ClickHouseAdapter
 from app.modules.connectors.adapters.duckdb import DuckDBAdapter
 from app.modules.connectors.adapters.mysql import MySQLAdapter
 from app.modules.connectors.adapters.postgres import PostgresAdapter
@@ -21,6 +22,7 @@ from app.modules.connectors.adapters.sqlite import SQLiteAdapter
 from app.modules.connectors.models import ConnectorDriver
 
 ADAPTERS: dict[ConnectorDriver, Callable[[ConnectionConfig], SourceAdapter]] = {
+    ConnectorDriver.CLICKHOUSE: ClickHouseAdapter,
     ConnectorDriver.MYSQL: MySQLAdapter,
     ConnectorDriver.MARIADB: MySQLAdapter,
     ConnectorDriver.S3: S3Adapter,
