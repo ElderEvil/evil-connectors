@@ -197,7 +197,7 @@ function onDeleted() {
 
 <template>
   <div class="flex flex-col gap-6">
-    <div class="flex flex-wrap items-start justify-between gap-4">
+    <div class="flex flex-wrap items-center justify-between gap-4">
       <div class="flex min-w-0 flex-col gap-1">
         <RouterLink
           to="/connections"
@@ -223,7 +223,7 @@ function onDeleted() {
       </div>
       <div
         v-if="connector?.can_manage"
-        class="flex flex-wrap items-center gap-2"
+        class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center"
       >
         <Button variant="outline" size="sm" @click="accessOpen = true"
           >Manage access</Button

@@ -99,7 +99,7 @@ function connectionSummary(connector: ConnectorPublic): string {
 
 <template>
   <div class="flex flex-col gap-6">
-    <div class="flex items-center justify-between gap-4">
+    <div class="flex flex-wrap items-center justify-between gap-4">
       <div>
         <h1 class="text-2xl font-bold tracking-tight">Connections</h1>
         <p class="text-muted-foreground">Browse databases and object storage</p>
@@ -110,7 +110,10 @@ function connectionSummary(connector: ConnectorPublic): string {
       </Button>
     </div>
 
-    <div v-if="isPending" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    <div
+      v-if="isPending"
+      class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-4"
+    >
       <Card v-for="index in 3" :key="index">
         <CardHeader>
           <Skeleton class="h-5 w-40" />
@@ -143,34 +146,44 @@ function connectionSummary(connector: ConnectorPublic): string {
       </Button>
     </div>
 
-    <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-      <Card v-for="connector in connectors" :key="connector.id">
-        <CardHeader>
-          <div class="flex items-start justify-between gap-3">
-            <div class="flex min-w-0 items-center gap-3">
-              <div class="rounded-lg bg-muted p-2 text-mauve">
-                <Cloud
-                  v-if="connector.driver === 's3'"
-                  class="size-5"
-                /><Database v-else class="size-5" />
-              </div>
-              <div class="min-w-0">
-                <CardTitle class="truncate">{{ connector.name }}</CardTitle>
-                <CardDescription class="mt-1 truncate font-mono">
-                  {{ connectionSummary(connector) }}
-                </CardDescription>
-              </div>
+    <div
+      v-else
+      class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-4"
+    >
+      <Card v-for="connector in connectors" :key="connector.id" class="min-w-0">
+        <CardHeader class="flex items-center gap-3">
+          <div class="shrink-0 rounded-lg bg-muted p-2 text-mauve">
+            <Cloud v-if="connector.driver === 's3'" class="size-5" />
+            <Database v-else class="size-5" />
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center justify-between gap-2">
+              <CardTitle class="truncate" :title="connector.name">{{
+                connector.name
+              }}</CardTitle>
+              <Badge variant="secondary" class="font-mono">{{
+                connector.driver
+              }}</Badge>
             </div>
-            <Badge variant="secondary" class="font-mono">
-              {{ connector.driver }}
-            </Badge>
+            <CardDescription
+              class="mt-1 truncate font-mono"
+              :title="connectionSummary(connector)"
+            >
+              {{ connectionSummary(connector) }}
+            </CardDescription>
           </div>
         </CardHeader>
-        <CardContent class="flex flex-col gap-4">
-          <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+        <CardContent class="mt-auto flex flex-col gap-4">
+          <dl
+            class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs"
+          >
             <template v-if="connector.username">
               <dt class="text-muted-foreground">User</dt>
               <dd class="truncate font-mono">{{ connector.username }}</dd>
+            </template>
+            <template v-else-if="connector.driver === 's3'">
+              <dt class="text-muted-foreground">Region</dt>
+              <dd class="truncate font-mono">{{ connector.region }}</dd>
             </template>
             <dt class="text-muted-foreground">Access</dt>
             <dd>
