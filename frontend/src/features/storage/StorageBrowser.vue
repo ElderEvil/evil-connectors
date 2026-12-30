@@ -380,7 +380,9 @@ async function download() {
       <article v-if="selected" class="space-y-4 rounded-xl border bg-card p-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h3 class="break-all font-mono text-sm">{{ selected.key }}</h3>
-          <div class="flex flex-wrap gap-2">
+          <div
+            class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap"
+          >
             <Button v-if="sqlDraft" size="sm" @click="emit('openSql', sqlDraft)"
               >Open in SQL</Button
             >

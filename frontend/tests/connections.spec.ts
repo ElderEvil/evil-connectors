@@ -169,3 +169,52 @@ test.describe("Connections", () => {
     }
   })
 })
+
+test("mixed connection cards align actions and contain long names", async ({
+  page,
+}) => {
+  const data = [
+    {
+      driver: "postgres",
+      username: "analyst",
+      host: "db",
+      port: 5432,
+      database: "app",
+    },
+    { driver: "sqlite", path: "orders.sqlite" },
+    {
+      driver: "s3",
+      region: "us-east-1",
+      endpoint: "https://storage.example.org",
+    },
+  ].map((fields, index) => ({
+    ...fields,
+    id: String(index),
+    name: "Long connection name ".repeat(4),
+    can_manage: true,
+  }))
+  await page.route("**/api/v1/connectors/?*", (route) =>
+    route.fulfill({ json: { data, count: data.length } }),
+  )
+  await page.goto("/connections")
+  const cards = page.locator('[data-slot="card"]')
+  await expect(cards).toHaveCount(3)
+  for (const width of [1440, 768, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    const positions = await cards.evaluateAll((elements) =>
+      elements.map((card) => {
+        const bounds = card.getBoundingClientRect()
+        const controls = card.querySelectorAll('button, [data-slot="badge"]')
+        return {
+          top: card.querySelector("button")!.getBoundingClientRect().top,
+          fits: Array.from(controls).every(
+            (el) => el.getBoundingClientRect().right <= bounds.right,
+          ),
+        }
+      }),
+    )
+    expect(positions.every((p) => p.fits)).toBe(true)
+    if (width === 1440)
+      expect(new Set(positions.map((p) => p.top)).size).toBe(1)
+  }
+})
