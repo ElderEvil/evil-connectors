@@ -16,8 +16,9 @@
     "test:ui": "vp exec playwright test --ui"
   },
   "dependencies": {
-    "@tanstack/vue-query": "^5.108.9",
     "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/vue-query": "^5.108.9",
+    "@xyflow/vue": "^2.1.0",
     "axios": "1.23.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

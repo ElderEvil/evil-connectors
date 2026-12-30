@@ -89,6 +89,8 @@ In **Pipelines**, choose a read-only query and a writable destination. The defau
 
 For **Kafka / Redpanda**, choose a topic and partition, then select an existing PostgreSQL, DuckDB, SQLite or Turso table. **Run now** copies one batch. **Start stream** lets the worker continue from the saved offset. [Prepare the table and review retry behavior](docs/pipelines.md#kafka-and-redpanda-pipelines).
 
+Switch from **List** to **Canvas** to trace transfers from source to destination. Select a pipeline or path to inspect its runs.
+
 The dashboard shows worker health and 24 hours of pipeline activity. Open **History** for per-pipeline charts and expandable run details. For Kafka, **Check lag** compares the saved offset with the broker’s end offset. Use **Retry** after checking for partial writes.
 
 Choose **Run now** for a manual transfer. For recurring transfers, start **Evil Connectors: Start pipeline worker** in Zed or run `uv run python -m app.modules.pipelines.worker` from `backend/`. Enable the schedule on the pipeline. A failed SQL run pauses its schedule. [Operations and recovery](docs/pipelines.md).

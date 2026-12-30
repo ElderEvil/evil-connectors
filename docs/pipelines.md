@@ -2,6 +2,14 @@
 
 Create a pipeline with a signed-in account. You need read access to the source and write access to the destination. The app stores the SQL encrypted and checks permissions again for each run. Connector API keys cannot manage or run pipelines.
 
+## Explore the canvas
+
+Switch to **Canvas** to see sources on the left, pipelines in the middle and destinations on the right. A connector used for both roles appears on both sides. Each pipeline has its own path, even when several share the same endpoints. Select a connector name to open its workspace. Select a pipeline, its path or its name in **Inspect pipeline** to see metrics and history.
+
+Blue paths move during a run. Green paths pulse briefly when a successful transfer finishes. Red marks failures. Motion follows the system reduced-motion setting. Animation speed is illustrative. The row count comes from the last recorded run.
+
+Drag cards by their icons, pan the background, or use the zoom and fit controls. **Reset layout** restores the automatic arrangement. Positions are local to the current view and reset when the topology changes or you leave the canvas. Use **List** to edit, schedule or run transfers.
+
 ## Monitor runs
 
 The dashboard summarizes the last 24 hours. In **Pipelines**, select **1h**, **24h** or **7d** for one-minute, hourly or six-hour intervals. Hover over a chart or focus it and use the arrow keys to inspect the same interval across all four charts. **History** scopes the charts to one pipeline. Expand any of the latest 100 attempts to see the phase, run ID and any checkpoint, output or error.

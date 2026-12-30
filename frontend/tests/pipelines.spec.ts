@@ -71,6 +71,29 @@ test("run and pause a SQLite to DuckDB pipeline", async ({ page }) => {
     await button("Run now").click()
     await dialog.getByRole("button", { name: "Run now", exact: true }).click()
     await expect(page.getByText("succeeded", { exact: true })).toBeVisible()
+    await button("Canvas").click()
+    const graph = page.getByRole("region", { name: "Pipeline canvas" })
+    await expect(graph.getByRole("link", { name: "sqlite" })).toBeVisible()
+    await expect(graph.getByRole("link", { name: "duckdb" })).toBeVisible()
+    await button("Inspect Nightly").click()
+    await expect(dialog.getByText("manual")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(dialog).toBeHidden()
+    // A horizontal SVG path has zero layout height but a clickable stroke.
+    const midpoint = await graph
+      .locator(".vue-flow__edge-path")
+      .first()
+      .evaluate((el) => {
+        const path = el as SVGPathElement
+        const { x, y } = path
+          .getPointAtLength(path.getTotalLength() / 2)
+          .matrixTransform(path.getScreenCTM()!)
+        return { x, y }
+      })
+    await page.mouse.click(midpoint.x, midpoint.y)
+    await expect(dialog.getByText("Nightly")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await button("List").click()
     await button("Enable schedule").click()
     await expect(dialog).toHaveAccessibleName("Enable schedule?")
     await expect(rootElement).toHaveCSS("overflow-y", "hidden")
@@ -275,4 +298,62 @@ test("configure a paused Kafka pipeline and inspect its partition", async ({
   await expect(dialog.getByLabel("Partition")).toHaveValue("1")
   await expect(dialog.getByLabel("Batch size")).toHaveValue("35")
   await expect(dialog.getByLabel("First run")).toHaveValue("latest")
+})
+
+test("canvas separates parallel transfers and respects reduced motion", async ({
+  page,
+}) => {
+  const email = randomEmail(),
+    password = randomPassword()
+  await createUser({ email, password })
+  await logInUser(page, email, password)
+  const job = {
+    id: "first",
+    name: "Ingest",
+    status: "ready",
+    source_id: "hidden",
+    destination_id: "hidden",
+    target: "archive",
+  }
+  await page.route("**/api/v1/pipelines/", (route) =>
+    route.fulfill({
+      json: [job, { ...job, id: "second", name: "Export", status: "failed" }],
+    }),
+  )
+  await page.routeWebSocket("**/api/v1/live", (socket) =>
+    socket.onMessage((message) => {
+      if (message !== "next")
+        socket.send(
+          JSON.stringify({
+            pipelines: [
+              {
+                id: job.id,
+                status: "running",
+                seconds: 4,
+                phase: "reading source",
+              },
+            ],
+          }),
+        )
+    }),
+  )
+  await page.goto("/pipelines")
+  await page.getByRole("button", { name: "Canvas", exact: true }).click()
+  const graph = page.getByRole("region", { name: "Pipeline canvas" })
+  await expect(graph.getByText("Unavailable")).toHaveCount(2)
+  await expect(graph.getByText("reading source · 4s")).toBeVisible()
+  await expect(graph.getByText("Failed · Inspect run")).toBeVisible()
+  const paths = graph.locator(".flowing .vue-flow__edge-path")
+  await expect(paths).toHaveCount(2)
+  await expect(paths.first()).not.toHaveCSS("animation-name", "none")
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await expect(paths.first()).toHaveCSS("animation-name", "none")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await graph.getByRole("button", { name: "Reset layout" }).click()
+  await expect(
+    graph.getByRole("button", { name: "Inspect Export" }),
+  ).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  )
 })
