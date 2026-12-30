@@ -170,6 +170,16 @@ function connectionSummary(connector: ConnectorPublic): string {
               <dt class="text-muted-foreground">User</dt>
               <dd class="truncate font-mono">{{ connector.username }}</dd>
             </template>
+            <dt class="text-muted-foreground">Access</dt>
+            <dd>
+              {{
+                connector.can_manage
+                  ? "Manage"
+                  : connector.can_write
+                    ? "Read / Write"
+                    : "Read-only"
+              }}
+            </dd>
             <dt class="text-muted-foreground">Updated</dt>
             <dd>{{ formatDate(connector.updated_at) }}</dd>
           </dl>
@@ -184,6 +194,7 @@ function connectionSummary(connector: ConnectorPublic): string {
               <ArrowRight class="size-4" />
             </Button>
             <Button
+              v-if="connector.can_manage"
               variant="outline"
               size="sm"
               :disabled="testingId === connector.id"
@@ -196,6 +207,7 @@ function connectionSummary(connector: ConnectorPublic): string {
               Test
             </Button>
             <Button
+              v-if="connector.can_manage"
               variant="ghost"
               size="icon-sm"
               :aria-label="`Edit ${connector.name}`"
@@ -205,6 +217,7 @@ function connectionSummary(connector: ConnectorPublic): string {
               <Pencil class="size-4" />
             </Button>
             <Button
+              v-if="connector.can_manage"
               variant="ghost"
               size="icon-sm"
               :aria-label="`Delete ${connector.name}`"

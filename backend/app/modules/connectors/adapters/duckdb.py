@@ -48,7 +48,11 @@ class DuckDBAdapter:
         path = self._path()
         if read_only and not Path(path).is_file():
             raise AdapterError(f"DuckDB database file not found: {path}")
-        return duckdb.connect(database=path, read_only=read_only)
+        return duckdb.connect(
+            database=path,
+            read_only=read_only,
+            config={"enable_external_access": False, "lock_configuration": True},
+        )
 
     def test_connection(self) -> ConnectionTestResult:
         start = time.perf_counter()
