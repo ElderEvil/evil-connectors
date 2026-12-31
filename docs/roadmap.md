@@ -14,12 +14,13 @@ Follow the [design rules](design.md) and work in this order.
 6. **Paste data** — Paste CSV or JSON into a table and review the rows before writing.
 7. **Visual column mapping** (24.2).
 8. **Transformations and preview** (24.3).
+9. **Draft validation and publishing** (24.4).
 
 Small bug fix outside this sequence — close the mobile menu after navigation so it does not cover the destination page.
 
-Slices 24.5, 25 and 26 are paused until all eight priorities are complete.
+Slices 24.5, 25 and 26 are paused until all nine priorities are complete.
 
-Cloud consoles, terminals, containers, messaging, market data, 3D views and general AI agents are out of scope. Security checks belong in Evil Security.
+Cloud consoles, terminals, containers, chat and email, market data, 3D views and general AI agents are out of scope. Security checks belong in Evil Security.
 
 ## Integration slices
 
