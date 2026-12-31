@@ -5,7 +5,6 @@ import {
   Library,
   Database,
   Home,
-  Palette,
   Users,
 } from "lucide-vue-next"
 import { computed } from "vue"
@@ -24,7 +23,6 @@ const items = computed(() => {
     { icon: Library, title: "Query library", path: "/queries" },
     { icon: Merge, title: "Cross-connector joins", path: "/joins" },
     { icon: Workflow, title: "Pipelines", path: "/pipelines" },
-    { icon: Palette, title: "Styleguide", path: "/styleguide" },
   ]
   if (user.value?.is_superuser) {
     base.push({ icon: Users, title: "Admin", path: "/admin" })
