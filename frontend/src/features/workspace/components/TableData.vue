@@ -87,6 +87,7 @@ const {
       <ResultGrid
         :columns="rowsData.columns"
         :rows="rowsData.rows"
+        partial="page"
         empty-message="This table is empty."
       />
 

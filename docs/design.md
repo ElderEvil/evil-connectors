@@ -22,7 +22,6 @@ Use the [Styleguide page](../frontend/src/pages/StyleguidePage.vue) at `/stylegu
 
 ## Known gaps
 
-- The [results grid](../frontend/src/features/workspace/components/ResultGrid.vue) has no built-in sort, filter, copy or export controls.
 - The [SQL console](../frontend/src/features/workspace/components/SqlConsole.vue) uses a plain textarea without syntax highlighting or completion.
 
 ## UI review
