@@ -97,10 +97,18 @@ class PipelineRepository:
             .limit(100)
         ).all()
 
+    def find_run(self, pid: UUID, run_id: UUID):
+        return self.session.exec(
+            select(PipelineRun).where(
+                PipelineRun.pipeline_id == pid, PipelineRun.id == run_id
+            )
+        ).first()
+
     def lock_run(self, pid: UUID, run_id: UUID):
         return self.session.exec(
             select(PipelineRun)
             .where(PipelineRun.pipeline_id == pid, PipelineRun.id == run_id)
+            .execution_options(populate_existing=True)
             .with_for_update()
         ).first()
 

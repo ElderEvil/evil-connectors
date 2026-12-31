@@ -93,7 +93,7 @@ Switch from **List** to **Canvas** to trace transfers from source to destination
 
 The dashboard shows worker health and 24 hours of pipeline activity. Open **History** for per-pipeline charts and expandable run details. For Kafka, **Check lag** compares the saved offset with the broker’s end offset. Use **Retry** after checking for partial writes.
 
-For optional [TypeSafe Jev triage](docs/pipelines.md#review-a-failed-run-with-jev), expand a failed run in **History** and choose **Assess with Jev**. The integration is off by default. It suggests what to check and never retries a transfer.
+For a failed database write, open **History** and choose **Check destination** to inspect the current table and column names. Optional [TypeSafe Jev triage](docs/pipelines.md#review-a-failed-run-with-jev) suggests what to investigate when the cause remains unclear. It is off by default.
 
 Choose **Run now** for a manual transfer. For recurring transfers, start **Evil Connectors: Start pipeline worker** in Zed or run `uv run python -m app.modules.pipelines.worker` from `backend/`. Enable the schedule on the pipeline. A failed SQL run pauses its schedule. [Operations and recovery](docs/pipelines.md).
 

@@ -109,6 +109,15 @@ class PostgresAdapter:
         except psycopg.Error as exc:
             raise AdapterError(error_message(exc)) from exc
 
+    def visible_schema(self, table: str) -> str | None:
+        """Resolve an unqualified, quoted target through the actual search path."""
+        rows = self._read_all(
+            "SELECT n.nspname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "WHERE c.relname = %s AND pg_table_is_visible(c.oid)",
+            (table,),
+        )
+        return str(rows[0][0]) if rows else None
+
     def list_schemas(self) -> list[str]:
         rows = self._read_all(
             """

@@ -52,12 +52,26 @@ ReviewArea = Literal["access", "source", "destination", "recurring", "review"]
 FailurePhase = Literal["access", "source", "destination", "unknown"]
 
 
+class DestinationCheck(BaseModel):
+    status: Literal[
+        "missing", "not_visible", "unavailable", "missing_columns", "present", "matched"
+    ]
+    missing_columns: list[str] = Field(default_factory=list)
+    draft: str | None = None
+
+
 class FailureEvidence(BaseModel):
     """Closed allowlist. Do not add identifiers, SQL or free-form fields."""
 
     phase: FailurePhase
     trigger: Literal["scheduled", "manual", "retry", "unknown"]
     duration: Literal["under_1s", "1_to_15s", "over_15s", "unknown"]
+    destination_visible: bool | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    column_names_match: bool | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     earlier_attempts: int = Field(ge=0, le=5)
     earlier_failures: int = Field(ge=0, le=5)
     same_phase_failures: int = Field(ge=0, le=5)

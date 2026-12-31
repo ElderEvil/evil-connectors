@@ -63,7 +63,7 @@ def assess(evidence: FailureEvidence) -> FailureAssessment:
         "questions": {
             "next_check": {
                 "type": "choice",
-                "instructions": "Choose the first diagnostic check for this failed data transfer. The earlier counts summarize up to five prior attempts. Prefer review if uncertain. Never infer a specific root cause.",
+                "instructions": "Choose the first diagnostic check for this failed data transfer. The earlier counts summarize up to five prior attempts. Optional catalog flags describe current visibility and column names only. They cannot confirm past conditions, types or privileges. Prefer review if uncertain. Never infer a specific root cause.",
                 "criteria": CRITERIA,
             }
         },

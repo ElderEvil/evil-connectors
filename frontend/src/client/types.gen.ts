@@ -581,6 +581,24 @@ export type Dashboard = {
 };
 
 /**
+ * DestinationCheck
+ */
+export type DestinationCheck = {
+    /**
+     * Status
+     */
+    status: 'missing' | 'not_visible' | 'unavailable' | 'missing_columns' | 'present' | 'matched';
+    /**
+     * Missing Columns
+     */
+    missing_columns?: Array<string>;
+    /**
+     * Draft
+     */
+    draft?: string | null;
+};
+
+/**
  * DocumentPage
  */
 export type DocumentPage = {
@@ -714,6 +732,14 @@ export type FailureEvidence = {
      * Duration
      */
     duration: 'under_1s' | '1_to_15s' | 'over_15s' | 'unknown';
+    /**
+     * Destination Visible
+     */
+    destination_visible?: boolean | null;
+    /**
+     * Column Names Match
+     */
+    column_names_match?: boolean | null;
     /**
      * Earlier Attempts
      */
@@ -3986,6 +4012,40 @@ export type pipelinesPipelineLagResponses = {
 };
 
 export type pipelinesPipelineLagResponse = pipelinesPipelineLagResponses[keyof pipelinesPipelineLagResponses];
+
+export type pipelinesCheckPipelineDestinationData = {
+    body?: never;
+    path: {
+        /**
+         * Pid
+         */
+        pid: string;
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/v1/pipelines/{pid}/history/{run_id}/diagnostics';
+};
+
+export type pipelinesCheckPipelineDestinationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type pipelinesCheckPipelineDestinationError = pipelinesCheckPipelineDestinationErrors[keyof pipelinesCheckPipelineDestinationErrors];
+
+export type pipelinesCheckPipelineDestinationResponses = {
+    /**
+     * Successful Response
+     */
+    200: DestinationCheck;
+};
+
+export type pipelinesCheckPipelineDestinationResponse = pipelinesCheckPipelineDestinationResponses[keyof pipelinesCheckPipelineDestinationResponses];
 
 export type pipelinesTriagePipelineRunData = {
     body?: never;

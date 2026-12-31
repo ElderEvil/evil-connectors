@@ -383,14 +383,28 @@ test("Jev triage needs an explicit request and flags uncertain decisions", async
     duration_ms: 100,
   }
   let calls = 0
+  let checks = 0
+  await page.route(
+    "**/pipelines/archive/history/attempt/diagnostics",
+    (route) =>
+      route.fulfill({
+        json:
+          ++checks === 1
+            ? {
+                status: "missing",
+                draft: 'CREATE TABLE "records" ("id" BIGINT);',
+              }
+            : { status: "matched" },
+      }),
+  )
   await page.route("**/api/v1/pipelines/", (route) =>
-    route.fulfill({ json: [job] }),
+    route.fulfill({ json: [{ ...job, last_run: run.started_at }] }),
   )
   await page.route("**/pipelines/archive/history", (route) =>
     route.fulfill({
       json: [
         { ...run, jev_available: true },
-        { ...run, id: "disabled" },
+        { ...run, id: "disabled", started_at: "2025-01-01T00:00:00Z" },
       ],
     }),
   )
@@ -424,6 +438,17 @@ test("Jev triage needs an explicit request and flags uncertain decisions", async
   await expect(dialog.getByText("Run ID · disabled")).toBeVisible()
   await expect(dialog.getByText("Jev triage")).toBeHidden()
   await dialog.locator("summary").first().click()
+  expect(checks).toBe(0)
+  await dialog.getByRole("button", { name: "Check destination" }).click()
+  await expect(dialog.getByText("Destination table missing")).toBeVisible()
+  await expect(dialog.getByText("Assess with Jev")).toBeHidden()
+  await dialog.getByText("Preview SQL").click()
+  await expect(dialog.locator("pre")).toContainText("CREATE TABLE")
+  await expect(
+    dialog.getByRole("link", { name: "Open destination" }),
+  ).toHaveAttribute("href", "/connections/b")
+  await dialog.getByRole("button", { name: "Recheck" }).click()
+  await expect(dialog.getByText("Output names match")).toBeVisible()
   await expect(dialog.getByText(/Send TypeSafe/)).toBeVisible()
   expect(calls).toBe(0)
   await dialog.getByRole("button", { name: "Assess with Jev" }).click()

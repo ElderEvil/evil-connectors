@@ -3,10 +3,67 @@ import { computed } from "vue"
 import { useMutation, useQueryClient } from "@tanstack/vue-query"
 import { AxiosError } from "axios"
 import { Sparkles } from "lucide-vue-next"
-import { PipelinesService, type RunPublic } from "@/client"
+import { PipelinesService, type PipelinePublic, type RunPublic } from "@/client"
 import Button from "@/components/ui/Button.vue"
 
-const props = defineProps<{ pid: string; run: RunPublic }>()
+const props = defineProps<{
+  pid: string
+  run: RunPublic
+  job?: PipelinePublic
+}>()
+const eligible = computed(
+  () =>
+    props.job?.status === "failed" &&
+    !props.job.bucket &&
+    props.job.last_run === props.run.started_at &&
+    props.run.phase === "writing destination",
+)
+const {
+  data: check,
+  isPending: checking,
+  isError: checkFailed,
+  mutate: inspect,
+} = useMutation({
+  mutationFn: async () =>
+    (
+      await PipelinesService.checkPipelineDestination({
+        path: { pid: props.pid, run_id: props.run.id },
+      })
+    ).data,
+  retry: false,
+  gcTime: 0,
+})
+const findings = {
+  missing: [
+    "Destination table missing",
+    "The current catalog has no matching table. Verify the target name before creating it.",
+  ],
+  missing_columns: [
+    "Output columns missing",
+    "Compare the projected names with the destination columns before retrying.",
+  ],
+  not_visible: [
+    "Target not visible",
+    "Check the database, schema and catalog permissions. The table may exist.",
+  ],
+  unavailable: [
+    "Catalog unavailable",
+    "Test the destination connection and check database permissions.",
+  ],
+  present: [
+    "Target found",
+    "Review column names, types and constraints in the destination.",
+  ],
+  matched: [
+    "Output names match",
+    "Check types, constraints and database write privileges before retrying.",
+  ],
+}
+const blocked = computed(
+  () =>
+    check.value?.status === "missing" ||
+    check.value?.status === "missing_columns",
+)
 const cache = useQueryClient()
 const { data, isPending, isError, error, mutate } = useMutation({
   mutationFn: async () =>
@@ -55,7 +112,7 @@ const failure = computed(() => {
   const status =
     error.value instanceof AxiosError ? error.value.response?.status : undefined
   if (status === 409)
-    return "An assessment was requested recently. Wait a minute before trying again."
+    return "Recheck the destination or wait a minute between assessment requests."
   if (status === 403 || status === 404)
     return "Check that you still have access to both connections."
   return "Jev is unavailable. Review the failed phase and check for partial writes before retrying."
@@ -63,13 +120,77 @@ const failure = computed(() => {
 </script>
 <template>
   <section
-    v-if="result || run.jev_available"
+    v-if="eligible && job"
+    class="my-3 space-y-2 rounded-lg border bg-card p-3 break-normal"
+    aria-label="Destination check"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <strong class="text-sm">Destination · {{ job.target }}</strong>
+      <Button
+        variant="outline"
+        size="sm"
+        :disabled="checking || isPending"
+        @click="inspect()"
+        >{{
+          checking
+            ? "Checking…"
+            : check || checkFailed
+              ? "Recheck"
+              : "Check destination"
+        }}</Button
+      >
+    </div>
+    <p v-if="checkFailed" role="alert" class="text-peach">
+      Check your source access and destination write permission, then refresh
+      history.
+    </p>
+    <template v-else-if="check">
+      <p
+        role="status"
+        class="font-medium"
+        :class="
+          check.status === 'matched' || check.status === 'present'
+            ? 'text-teal'
+            : 'text-peach'
+        "
+      >
+        {{ findings[check.status][0] }}
+      </p>
+      <p>{{ findings[check.status][1] }}</p>
+      <p v-if="check.missing_columns?.length" class="break-all font-mono">
+        {{ check.missing_columns.join(", ") }}
+      </p>
+      <details v-if="check.draft">
+        <summary class="cursor-pointer text-lavender">Preview SQL</summary>
+        <pre
+          class="my-2 overflow-x-auto rounded-md bg-muted p-2 text-xs select-all"
+          >{{ check.draft }}</pre>
+        <p class="text-xs text-muted-foreground">
+          Review inferred types and add any required constraints. This draft
+          never runs automatically.
+        </p>
+      </details>
+      <RouterLink
+        class="inline-block text-lavender hover:underline"
+        :to="'/connections/' + job.destination_id"
+        >Open destination</RouterLink
+      >
+    </template>
+    <p v-else class="text-xs text-muted-foreground">
+      Inspect the current catalog without running the pipeline or contacting
+      Jev.
+    </p>
+  </section>
+  <section
+    v-if="result || (run.jev_available && (!eligible || (check && !blocked)))"
     class="my-3 space-y-2 rounded-lg border bg-card p-3 break-normal"
     aria-label="Jev triage"
   >
     <div class="flex flex-wrap items-center gap-2">
       <Sparkles class="size-4 text-mauve" aria-hidden="true" />
-      <strong class="text-sm">Jev triage</strong>
+      <strong class="text-sm">{{
+        result && eligible ? "Saved Jev assessment" : "Jev triage"
+      }}</strong>
       <span
         v-if="result"
         class="ml-auto rounded-md bg-muted px-2 py-1 text-xs tabular-nums"
@@ -107,6 +228,11 @@ const failure = computed(() => {
           {{ result.evidence.earlier_attempts }} earlier attempts failed ·
           {{ result.evidence.same_phase_failures }} in this phase
         </p>
+        <p v-if="result.evidence.destination_visible != null">
+          Target visible ·
+          {{ result.evidence.destination_visible ? "Yes" : "No" }}
+        </p>
+        <p v-if="result.evidence.column_names_match">Output names matched</p>
         <p>{{ result.model }} · {{ result.policy }}</p>
         <p>{{ new Date(result.assessed_at).toLocaleString() }}</p>
       </details>
@@ -114,13 +240,17 @@ const failure = computed(() => {
     <template v-else>
       <p class="text-xs leading-relaxed text-muted-foreground">
         Send TypeSafe the failure phase, trigger, duration range and summary
-        counts from up to five earlier attempts. SQL, errors, names and rows
-        stay private.
+        counts from up to five earlier attempts.
+        <template v-if="eligible"
+          >The catalog is rechecked and visibility and column match flags may be
+          sent.</template
+        >
+        SQL, errors, names and rows stay private.
       </p>
       <Button
         variant="outline"
         size="sm"
-        :disabled="isPending"
+        :disabled="isPending || checking"
         @click="mutate()"
         >{{ isPending ? "Assessing…" : "Assess with Jev" }}</Button
       >
