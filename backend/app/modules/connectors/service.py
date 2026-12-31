@@ -70,6 +70,18 @@ def _adapter_for(connector: Connector) -> SourceAdapter:
 class ConnectorService:
     repository: ConnectorRepository
     principal: Principal
+    # Set by callers whose row locks must survive the source call.
+    keep_transaction: bool = False
+
+    def _release(self) -> None:
+        """Return the pooled connection before waiting on a source. Commit writes first."""
+        if not self.keep_transaction:
+            self.repository.session.rollback()
+
+    def _open(self, connector: Connector) -> SourceAdapter:
+        adapter = _adapter_for(connector)
+        self._release()
+        return adapter
 
     def _rights(self, connector: Connector) -> Rights:
         actor = self.principal
@@ -120,7 +132,7 @@ class ConnectorService:
     def query_adapter_for(
         self, connector_id: uuid.UUID
     ) -> SQLAdapter | ObjectStorageAdapter:
-        adapter = _adapter_for(self._get(connector_id))
+        adapter = self._open(self._get(connector_id))
         if not isinstance(adapter, (SQLAdapter, ObjectStorageAdapter)):
             raise InvalidConnection("This connector does not support queries")
         return adapter
@@ -133,7 +145,7 @@ class ConnectorService:
             raise InvalidConnection(
                 "Object storage supports read-only queries without a database catalog"
             )
-        adapter = _adapter_for(connector)
+        adapter = self._open(connector)
         if not isinstance(adapter, SQLAdapter):
             raise InvalidConnection("This connector does not support SQL")
         return adapter
@@ -145,13 +157,13 @@ class ConnectorService:
             or self.principal.key_connector_id != connector_id
         ):
             raise AccessDenied("Use a read-only API key scoped to this connection.")
-        adapter = _adapter_for(self._get(connector_id))
+        adapter = self._open(self._get(connector_id))
         if not isinstance(adapter, KubernetesAdapter):
             raise InvalidConnection("Choose a Kubernetes report connection.")
         return adapter.report()
 
     def events_for(self, connector_id: uuid.UUID) -> KafkaAdapter:
-        adapter = _adapter_for(self._get(connector_id))
+        adapter = self._open(self._get(connector_id))
         if not isinstance(adapter, KafkaAdapter):
             raise InvalidConnection("This connector does not support Kafka events")
         return adapter
@@ -160,7 +172,7 @@ class ConnectorService:
         connector = self._get(connector_id)
         if DRIVERS[connector.driver].form != "mongodb":
             raise InvalidConnection("This connector does not support documents")
-        adapter = _adapter_for(connector)
+        adapter = self._open(connector)
         if not isinstance(adapter, DocumentAdapter):
             raise InvalidConnection("This connector does not support documents")
         return adapter
@@ -169,7 +181,7 @@ class ConnectorService:
         self, connector_id: uuid.UUID, *, write: bool = False
     ) -> KeyValueAdapter:
         connector = self._get(connector_id, write=write)
-        adapter = _adapter_for(connector)
+        adapter = self._open(connector)
         if not isinstance(adapter, KeyValueAdapter):
             raise InvalidConnection("This connector does not support key operations")
         return adapter
@@ -180,7 +192,7 @@ class ConnectorService:
         connector = self._get(connector_id, write=write)
         if DRIVERS[connector.driver].form != "storage":
             raise InvalidConnection("This connector does not support object storage")
-        adapter = _adapter_for(connector)
+        adapter = self._open(connector)
         if not isinstance(adapter, ObjectStorageAdapter):
             raise InvalidConnection("This connector does not support object storage")
         return adapter
@@ -250,9 +262,9 @@ class ConnectorService:
         except AdapterError as exc:
             return ConnectionTestResult(ok=False, message=str(exc))
         owner = existing.owner_id if existing else self.principal.user_id
-        return build_adapter(
-            driver, resolve_config(owner, fields, password)
-        ).test_connection()
+        adapter = build_adapter(driver, resolve_config(owner, fields, password))
+        self._release()
+        return adapter.test_connection()
 
     def read_connector(
         self,
@@ -303,7 +315,7 @@ class ConnectorService:
     ) -> ConnectionTestResult:
         connector = self._get(connector_id, manage=True)
         try:
-            adapter = _adapter_for(connector)
+            adapter = self._open(connector)
         except AdapterError as exc:
             return ConnectionTestResult(ok=False, message=str(exc))
         return adapter.test_connection()
