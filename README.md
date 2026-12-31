@@ -47,7 +47,7 @@ Search checks which connections and saved queries you can access each time it op
 
 The [SQL editor](docs/sql-editor.md) keeps tabs, write mode and the last result per connection in memory while you browse. New tabs start read-only. Reloading or signing out clears unsaved drafts. Save queries you want to keep.
 
-Open a recent connection, star it for quick access, or choose **SQL console**. **Save query** adds a private favorite that reopens in read-only mode for review. Use **Query library** to search by name or folder, filter by connection, edit SQL, duplicate drafts and organize them into folders. The dashboard shows seven days of query totals and recent runs. Opening the dashboard never probes sources.
+Open a recent connection, star it for quick access, or choose **SQL console**. **Save query** adds a private favorite that reopens in read-only mode for review. Use **Query library** to search by name or folder, filter by connection, edit SQL, duplicate drafts and organize them into folders. The dashboard links to your connections, saved queries and scheduled pipelines. It shows seven UTC days of query activity, current pipeline status and 24 hours of pipeline runs. Hover over a bar or focus the chart and use the arrow keys for exact counts. Stripes mark failures. Opening the dashboard never probes sources.
 
 **Cross-connector joins** runs two to four read-only source queries and joins their results in a temporary DuckDB database. Use each alias as a table name. Filter each source to 2,000 rows, 256 columns and 8 MiB or less. The join stops if an input is truncated.
 

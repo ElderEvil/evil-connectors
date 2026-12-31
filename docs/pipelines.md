@@ -26,7 +26,9 @@ Draft cards stay in memory through data refreshes. Use **×** in the palette to 
 
 ## Monitor runs
 
-The dashboard summarizes the last 24 hours. In **Pipelines**, select **1h**, **24h** or **7d** for one-minute, hourly or six-hour intervals. Hover over a chart or focus it and use the arrow keys to inspect the same interval across all four charts. **History** scopes the charts to one pipeline. Expand any of the latest 100 attempts to see the phase, run ID and any checkpoint, output or error.
+The dashboard shows your current pipeline status alongside a chart of completed attempts grouped by start time over the last 24 hours. Each bar covers one hour. Stripes mark failed runs. A single pipeline can fail several times and later recover. The headline counts pipelines currently marked failed, while the chart counts each failed attempt. An offline worker takes priority in the headline. The scheduled count includes each pipeline with a next run, including retries. Without completed attempts, the dashboard links to Pipelines in place of a chart.
+
+In **Pipelines**, select **1h**, **24h** or **7d** for one-minute, hourly or six-hour intervals. Hover over a chart or focus it and use the arrow keys to inspect the same interval across all four charts. **History** scopes the charts to one pipeline. Expand any of the latest 100 attempts to see the phase, run ID and any checkpoint, output or error.
 
 Charts include all your completed attempts in the rolling window, grouped by start time. Retries count separately. Rows per minute divides successful rows by the full time span, including idle time. Duration averages timed attempts. Success rate divides successes by completed attempts. The failure chart counts failed attempts, while the worker summary counts pipelines whose latest status is failed.
 

@@ -52,7 +52,7 @@ Deleting a connection leaves its source file intact. Downgrading the migration d
 
 The dashboard is personal. Other users, including administrators, cannot read your history or saved queries through the app. Losing access to a connection hides its history, pins and saved queries. Restoring access can make them visible again.
 
-The dashboard counts successful and failed executions for the current UTC date and the six preceding dates. Recent queries shows up to 50 runs from that window. Each new run prunes that account’s records older than seven days. Inactive accounts keep older records until the next run or **Clear history**. Clearing history resets the totals and leaves pins, last-used times and saved queries in place.
+The summary links count visible connections (including those shared with you), saved queries you can still open and your pipelines with a next run. The query chart counts successful and failed executions for the current UTC date and the six preceding dates. Hover over a day or use Tab and the left and right arrows to read the exact counts. Recent queries shows up to 50 runs from that window. Each new run prunes that account’s records older than seven days. Inactive accounts keep older records until the next run or **Clear history**. Clearing history resets the totals and leaves pins, last-used times and saved queries in place.
 
 The app encrypts SQL snippets and explicitly saved SQL with the application key. Snippets include up to 160 characters and may include literals. Results and error messages are excluded. Connector API keys contribute execution metadata to the owner’s dashboard without recording SQL text. Keys cannot access the dashboard endpoints.
 
