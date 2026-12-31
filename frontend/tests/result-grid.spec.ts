@@ -29,6 +29,25 @@ const rows = [
   [2, 9007199254740992, "Одеса", "2026-01-02", "0.07", "-cmd"],
 ]
 
+// Compose serves the app over HTTP at backend:8000, where Chromium omits
+// the Clipboard API. Capture writes there and use the real clipboard on localhost.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (window.isSecureContext || navigator.clipboard) return
+    let contents = ""
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        async writeText(value: string) {
+          contents = value
+        },
+        async readText() {
+          return contents
+        },
+      },
+    })
+  })
+})
+
 async function show(page: Page, names = columns, values: unknown[][] = rows) {
   const id = "00000000-0000-4000-8000-000000000030"
   await page.route("**/dashboard/connections/" + id + "/visit", (r) =>
