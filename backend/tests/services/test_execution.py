@@ -68,3 +68,17 @@ def test_invalid_statements_never_reach_driver() -> None:
     with pytest.raises(ValidationError):
         QueryRequest(sql="SELECT 1", max_rows=2001)
     assert not adapter.mock_calls
+
+
+def test_write_requires_audit_reservation() -> None:
+    from sqlalchemy.exc import SQLAlchemyError
+
+    connectors = Mock(spec=ConnectorService)
+    connectors.repository = Mock()
+    connectors.principal = Principal(uuid4())
+    connectors.repository.session.commit.side_effect = SQLAlchemyError()
+    with pytest.raises(SQLAlchemyError):
+        ExecutionService(connectors).execute_connector_statement(
+            uuid4(), ExecuteRequest(sql="DELETE FROM notes")
+        )
+    connectors.adapter_for.return_value.execute_statement.assert_not_called()

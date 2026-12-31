@@ -37,6 +37,66 @@ export type ActivityDay = {
 };
 
 /**
+ * AuditEvent
+ *
+ * Historical identifiers must survive key revocation and account deletion.
+ */
+export type AuditEvent = {
+    /**
+     * Id
+     */
+    id?: string;
+    /**
+     * Occurred At
+     */
+    occurred_at?: string;
+    /**
+     * Connector Id
+     */
+    connector_id: string;
+    /**
+     * Actor Id
+     */
+    actor_id: string;
+    /**
+     * Action
+     */
+    action: string;
+    /**
+     * Request Id
+     */
+    request_id?: string | null;
+    /**
+     * Key Id
+     */
+    key_id?: string | null;
+    /**
+     * Grantee Id
+     */
+    grantee_id?: string | null;
+    /**
+     * Can Write
+     */
+    can_write?: boolean | null;
+    /**
+     * Previous Write
+     */
+    previous_write?: boolean | null;
+    /**
+     * Expires At
+     */
+    expires_at?: string | null;
+    /**
+     * Success
+     */
+    success?: boolean | null;
+    /**
+     * Rows
+     */
+    rows?: number | null;
+};
+
+/**
  * Body_login-login_access_token
  */
 export type Body_login_login_access_token = {
@@ -2226,6 +2286,50 @@ export type utilsHealthCheckResponses = {
 };
 
 export type utilsHealthCheckResponse = utilsHealthCheckResponses[keyof utilsHealthCheckResponses];
+
+export type auditListAuditEventsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Connector Id
+         */
+        connector_id?: string | null;
+        /**
+         * Key Id
+         */
+        key_id?: string | null;
+    };
+    url: '/api/v1/audit/';
+};
+
+export type auditListAuditEventsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type auditListAuditEventsError = auditListAuditEventsErrors[keyof auditListAuditEventsErrors];
+
+export type auditListAuditEventsResponses = {
+    /**
+     * Response Audit-List Audit Events
+     *
+     * Successful Response
+     */
+    200: Array<AuditEvent>;
+};
+
+export type auditListAuditEventsResponse = auditListAuditEventsResponses[keyof auditListAuditEventsResponses];
 
 export type connectorsReadConnectorsData = {
     body?: never;

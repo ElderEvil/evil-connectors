@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 from evillab_kit import InvalidInput
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.modules.audit.service import AuditService
 from app.modules.connectors.adapters import (
     ObjectStorageAdapter,
     validate_read_only_sql,
@@ -85,6 +86,10 @@ class ExecutionService:
         result = None
         actor = self.connectors.principal
         session = self.connectors.repository.session
+        audit = AuditService(session)
+        event_id = (
+            audit.start(actor, cid, write) if write or actor.key_connector_id else None
+        )
         activity = ActivityRepository(session, actor.user_id)
         qid = None
         if actor.key_connector_id is None:
@@ -111,6 +116,8 @@ class ExecutionService:
                     and result.affected_rows is not None
                 ):
                     rows = result.affected_rows
+            if event_id is not None:
+                audit.finish(event_id, result is not None, rows)
             DashboardService(self.connectors).record(
                 cid,
                 sql,
