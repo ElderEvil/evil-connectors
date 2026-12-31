@@ -152,3 +152,16 @@ test("closed registration hides sign up and keeps login available", async ({
   await expect(page.getByTestId("email-input")).toBeVisible()
   await expect(page.getByRole("link", { name: "Sign up" })).toHaveCount(0)
 })
+
+test("Login explains an ingress rate limit", async ({ page }) => {
+  await page.route("**/api/v1/login/access-token", (route) =>
+    route.fulfill({ status: 429, body: "Too Many Requests" }),
+  )
+  await page.goto("/login")
+  await fillForm(page, firstSuperuser, randomPassword())
+  await page.getByRole("button", { name: "Log In" }).click()
+  await expect(
+    page.getByText("Too many sign-in attempts. Try again in a minute."),
+  ).toBeVisible()
+  await expect(page).toHaveURL(/\/login$/)
+})

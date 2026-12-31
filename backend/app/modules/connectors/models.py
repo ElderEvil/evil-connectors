@@ -20,6 +20,7 @@ class ConnectorDriver(CaseInsensitiveEnum):
     CLICKHOUSE = "clickhouse"
     REDIS = "redis"
     KAFKA = "kafka"
+    KUBERNETES = "kubernetes"
     MONGODB = "mongodb"
     MYSQL = "mysql"
     MARIADB = "mariadb"
@@ -57,4 +58,4 @@ class Connector(
         index=True,
     )
     owner: User = Relationship(back_populates="connectors")
-    password_encrypted: str | None = Field(default=None, max_length=2048)
+    password_encrypted: str | None = Field(default=None, max_length=8192)

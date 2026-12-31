@@ -1,5 +1,7 @@
 # k3s staging contract
 
+For the single-node Hetzner installation use the [full application rollout](prowler.md). It uses one API process to keep login counters consistent and exposes the full app on its own HTTPS origin. The general staging profile below applies to other environments.
+
 Deploy into `evil-connectors-staging` behind restricted ingress. Keep FastAPI Cloud staging available until recovery and cutover checks pass. The cluster operator owns namespace isolation, PostgreSQL, PVC placement, network policy, ingress, TLS, DNS and backups. This document describes the application side.
 
 ## One image, four workloads

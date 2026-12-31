@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import Literal, Self
+from uuid import UUID
 
 from evillab_kit.config import PsycopgDsn, check_default_secret
 from pydantic import (
@@ -43,6 +44,8 @@ class Settings(BaseSettings):
     # optional dependency. Provider API keys (e.g. OPENAI_API_KEY) are read from
     # provider environment variables by Pydantic AI, never stored in settings.
     AI_ENABLED: bool = False
+    PROWLER_CONNECTION_ID: UUID | None = None
+    PROWLER_CONFIGMAP_URL: str | None = None
     JEV_ENABLED: bool = False
     TYPESAFE_API_KEY_FILE: Path | None = None
     AI_MODEL: str = "openai:gpt-6.1-sol"

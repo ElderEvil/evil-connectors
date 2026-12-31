@@ -32,6 +32,16 @@ def _normalize_connection(
 ) -> dict[str, Any]:
     driver = ConnectorDriver(driver)
     spec = DRIVERS[driver]
+    if spec.form == "kubernetes":
+        url = (endpoint or "").strip()
+        label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+        match = re.fullmatch(
+            rf"https://[A-Za-z0-9.-]+(?::([0-9]{{1,5}}))?/api/v1/namespaces/{label}/configmaps/{label}(?:[.]{label})*",
+            url,
+        )
+        if not match or (match[1] and not 1 <= int(match[1]) <= 65535):
+            raise InvalidConnection("Enter an HTTPS URL for one namespaced ConfigMap.")
+        return {key: url if key == "endpoint" else None for key in SETTINGS}
     if spec.form == "kafka":
         brokers = [item.strip() for item in (endpoint or "").split(",")]
         for broker in brokers:
@@ -293,7 +303,15 @@ def prepare_connection(
             raise InvalidConnection(
                 "Provide both a MongoDB username and password, or leave both blank"
             )
+    if spec.form != "kubernetes" and len(body.password or "") > 512:
+        raise InvalidConnection("Password must be at most 512 characters.")
     if not reuse:
+        if spec.form == "kubernetes" and not re.fullmatch(
+            r"[A-Za-z0-9._~+/=-]+", body.password or ""
+        ):
+            raise InvalidConnection(
+                "Enter a Kubernetes bearer token for this ConfigMap."
+            )
         if spec.form == "storage" and not body.password:
             raise InvalidConnection("Secret key is required")
         if spec.form == "turso" and not re.fullmatch(r"[!-~]+", body.password or ""):

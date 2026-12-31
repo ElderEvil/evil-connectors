@@ -1,0 +1,141 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: connectors
+  namespace: evil-connectors-staging
+spec:
+  selector: {app: connectors-api}
+  ports: [{name: http, port: 8000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: connectors-api
+  namespace: evil-connectors-staging
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: connectors-api}
+  template:
+    metadata:
+      labels: {app: connectors-api, component: connectors}
+    spec:
+      serviceAccountName: report-reader
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 10001
+        runAsUser: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: api
+          image: CONNECTORS_IMAGE
+          command: [python, -m, uvicorn, app.main:app, --host, 0.0.0.0, --port, "8000", --no-proxy-headers, --no-access-log]
+          envFrom:
+            - configMapRef: {name: connectors}
+            - secretRef: {name: app}
+          resources:
+            requests: {cpu: 50m, memory: 192Mi}
+            limits: {cpu: 800m, memory: 400Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: files, mountPath: /data}
+            - {name: credentials, mountPath: /var/run/secrets/evil-connectors/prowler, readOnly: true}
+          readinessProbe:
+            httpGet: {path: /ready, port: 8000}
+            timeoutSeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /health, port: 8000}
+            initialDelaySeconds: 25
+            timeoutSeconds: 5
+      volumes:
+        - name: files
+          persistentVolumeClaim: {claimName: connector-data}
+        - name: credentials
+          projected:
+            defaultMode: 288
+            sources:
+              - serviceAccountToken: {path: token, expirationSeconds: 3600}
+              - configMap:
+                  name: kube-root-ca.crt
+                  items: [{key: ca.crt, path: ca.crt}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pipeline-worker
+  namespace: evil-connectors-staging
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: pipeline-worker}
+  template:
+    metadata:
+      labels: {app: pipeline-worker, component: connectors}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 10001
+        runAsUser: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: worker
+          image: CONNECTORS_IMAGE
+          command: [python, -m, app.modules.pipelines.worker]
+          envFrom:
+            - configMapRef: {name: connectors}
+            - secretRef: {name: app}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 600m, memory: 320Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: files, mountPath: /data}
+      volumes:
+        - name: files
+          persistentVolumeClaim: {claimName: connector-data}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: audit-retention
+  namespace: evil-connectors-staging
+spec:
+  schedule: "26 2 * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels: {app: audit-retention, component: connectors}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: prune
+              image: CONNECTORS_IMAGE
+              command: [python, -m, app.modules.audit.prune]
+              envFrom:
+                - configMapRef: {name: connectors}
+                - secretRef: {name: app}
+              resources:
+                requests: {cpu: 50m, memory: 96Mi}
+                limits: {cpu: 400m, memory: 240Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: {drop: [ALL]}

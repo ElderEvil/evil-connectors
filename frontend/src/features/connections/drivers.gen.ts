@@ -2,6 +2,17 @@
 import type { ConnectorDriver } from "@/client"
 
 export const drivers = {
+  kubernetes: {
+    label: "Kubernetes / Prowler",
+    shortLabel: "Kubernetes",
+    form: "kubernetes",
+    port: null,
+    tlsPort: null,
+    fixedDriver: true,
+    catalog: false,
+    query: false,
+    upsert: false,
+  },
   s3: {
     label: "RustFS / S3",
     shortLabel: "S3",

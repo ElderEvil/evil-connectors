@@ -59,6 +59,7 @@ Open **Connections → New connection** and choose a driver.
 | Kafka / Redpanda | Comma-separated bootstrap brokers such as `broker-1:9092,broker-2:9092`. TLS is enabled by default. |
 | MongoDB | A database URI such as `mongodb://localhost:27017/shop` or `mongodb+srv://cluster.example/shop`. Enter the username and password separately. |
 | Redis | Host, port (default `6379`), database index (default `0`), optional ACL username and password. Choose `verify-full` for verified TLS. |
+| Kubernetes / Prowler | HTTPS ConfigMap URL and a bearer token scoped to read that one report. [Connection and import setup](docs/access.md#kubernetes-reports). |
 | Turso / libSQL | Database URL such as `libsql://my-db.turso.io` and a database auth token. HTTPS is also supported. For a local libSQL server, use HTTP on `127.0.0.1` or `localhost`. |
 | SQLite | A filename such as `evil-demo.sqlite`. |
 | DuckDB | A filename such as `evil-demo.duckdb`. |
@@ -129,7 +130,7 @@ The full backend suite **deletes users, items and connections** from the configu
 
 The optional Pydantic AI assistant is off by default. Its current tools read the signed-in user's profile and items. To enable it, run `AI_ENABLED=true uv run --extra ai fastapi dev` from `backend/` with your provider credentials set in the environment. Keep API keys out of the tracked `.env` file.
 
-[Development guide](./development.md) · [Architecture](./docs/architecture.md) · [Docker Compose deployment](./deployment-docker-compose.md) · [Contributing](./CONTRIBUTING.md)
+[Development guide](./development.md) · [Architecture](./docs/architecture.md) · [Docker Compose deployment](./deployment-docker-compose.md) · [Hetzner k3s](./docs/prowler.md) · [Contributing](./CONTRIBUTING.md)
 
 ## License
 

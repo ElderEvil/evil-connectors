@@ -10,7 +10,7 @@ from app.modules.connectors.models import ConnectorBase, ConnectorDriver
 
 
 class ConnectorCreate(ConnectorBase):
-    password: str | None = Field(default=None, max_length=512)
+    password: str | None = Field(default=None, max_length=4096)
 
 
 class ConnectorUpdate(SQLModel):
@@ -25,7 +25,7 @@ class ConnectorUpdate(SQLModel):
     endpoint: str | None = Field(default=None, max_length=512)
     region: str | None = Field(default=None, max_length=64)
     access_key_id: str | None = Field(default=None, max_length=128)
-    password: str | None = Field(default=None, max_length=512)
+    password: str | None = Field(default=None, max_length=4096)
 
 
 class ConnectorPublic(ConnectorBase):
@@ -50,7 +50,7 @@ class ConnectorTest(SQLModel):
     port: int | None = Field(default=None, ge=1, le=65535)
     database: str | None = Field(default=None, max_length=128)
     username: str | None = Field(default=None, max_length=128)
-    password: str | None = Field(default=None, max_length=512)
+    password: str | None = Field(default=None, max_length=4096)
     sslmode: str | None = Field(default=None, max_length=32)
     path: str | None = Field(default=None, max_length=1024)
     endpoint: str | None = Field(default=None, max_length=512)

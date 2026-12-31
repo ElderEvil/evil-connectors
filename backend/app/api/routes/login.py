@@ -4,6 +4,9 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import HTMLResponse
 from fastapi.security import OAuth2PasswordRequestForm
+from limits import RateLimitItemPerMinute
+from limits.storage import MemoryStorage
+from limits.strategies import FixedWindowRateLimiter
 
 from app import crud
 from app.api.deps import CurrentUser, SessionDep, get_current_active_superuser
@@ -18,15 +21,25 @@ from app.utils import (
 )
 
 router = APIRouter(tags=["login"])
+# One process in the Hetzner deployment. The ingress separately limits client IPs.
+_attempts = FixedWindowRateLimiter(MemoryStorage())
+_limit = RateLimitItemPerMinute(5)
 
 
-@router.post("/login/access-token")
+@router.post("/login/access-token", max_body_size=8192)
 def login_access_token(
     session: SessionDep, form_data: Annotated[OAuth2PasswordRequestForm, Depends()]
 ) -> Token:
     """
     OAuth2 compatible token login, get an access token for future requests
     """
+    account = form_data.username.strip().casefold()
+    if not _attempts.hit(_limit, account):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many attempts. Try again in a minute.",
+            headers={"Retry-After": "60"},
+        )
     user = crud.authenticate(
         session=session, email=form_data.username, password=form_data.password
     )
@@ -34,6 +47,7 @@ def login_access_token(
         raise HTTPException(status_code=400, detail="Incorrect email or password")
     elif not user.is_active:
         raise HTTPException(status_code=400, detail="Inactive user")
+    _attempts.clear(_limit, account)
     access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     return Token(
         access_token=security.create_access_token(

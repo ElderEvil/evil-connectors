@@ -196,6 +196,18 @@ function onDeleted() {
       <Skeleton class="h-96 rounded-xl" />
     </div>
 
+    <section
+      v-else-if="connector && spec.form === 'kubernetes'"
+      class="space-y-3 rounded-lg border p-5"
+    >
+      <h2 class="font-semibold">Kubernetes · Prowler report</h2>
+      <p class="text-sm">
+        This connection reads prowler.csv from the configured ConfigMap. In
+        Manage access, create a read-only key for Evil Security.
+      </p>
+      <p class="text-sm text-muted-foreground">Connection ID</p>
+      <code class="select-all break-all">{{ connector.id }}</code>
+    </section>
     <KafkaBrowser
       v-else-if="connector && spec.form === 'kafka'"
       :key="connector.updated_at ?? connector.id"

@@ -16,6 +16,7 @@ from app.modules.connectors.adapters.base import (
 from app.modules.connectors.adapters.clickhouse import ClickHouseAdapter
 from app.modules.connectors.adapters.duckdb import DuckDBAdapter
 from app.modules.connectors.adapters.kafka import KafkaAdapter
+from app.modules.connectors.adapters.kubernetes import KubernetesAdapter
 from app.modules.connectors.adapters.mongodb import MongoAdapter
 from app.modules.connectors.adapters.mysql import MySQLAdapter
 from app.modules.connectors.adapters.postgres import PostgresAdapter
@@ -34,7 +35,9 @@ from app.modules.connectors.models import ConnectorDriver
 class DriverSpec:
     label: str
     adapter: Callable[[ConnectionConfig], SourceAdapter]
-    form: Literal["server", "file", "storage", "redis", "turso", "mongodb", "kafka"]
+    form: Literal[
+        "server", "file", "storage", "redis", "turso", "mongodb", "kafka", "kubernetes"
+    ]
     port: int | None = None
     tls_port: int | None = None
     short_label: str | None = None
@@ -54,6 +57,12 @@ class DriverSpec:
 
 
 DRIVERS = {
+    ConnectorDriver.KUBERNETES: DriverSpec(
+        "Kubernetes / Prowler",
+        KubernetesAdapter,
+        "kubernetes",
+        short_label="Kubernetes",
+    ),
     ConnectorDriver.S3: DriverSpec(
         "RustFS / S3", S3Adapter, "storage", short_label="S3"
     ),
