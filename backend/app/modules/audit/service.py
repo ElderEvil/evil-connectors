@@ -34,6 +34,8 @@ class AuditService:
             "grant.revoked",
             "key.issued",
             "key.revoked",
+            "token.issued",
+            "token.revoked",
         ],
         *,
         key_id: UUID | None = None,

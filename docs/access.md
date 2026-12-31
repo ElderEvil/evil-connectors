@@ -28,6 +28,12 @@ Keys only work on their own connection. Use `GET /api/v1/connectors/` to discove
 
 Choose **Revoke** and confirm to disable a key. Expired and revoked keys return HTTP 401. Insufficient connector permissions return HTTP 403. Revocation applies to new requests and does not cancel work in progress.
 
+## Personal MCP tokens
+
+Use [personal MCP tokens](mcp.md) for assistants that need multiple connections. Signed-in users can list and create their own tokens at `/api/v1/tokens/` and revoke one with `DELETE /api/v1/tokens/{token_id}`. Only the creation response includes the secret. Issuance and revocation are audited per active connection. SQL audit events include the token ID.
+
+Run `uv run alembic upgrade head` from `backend/` before using this version. Downgrading revision `763df9b5eb6c` removes personal tokens and their connection selections. Existing connection keys are unaffected.
+
 ## File storage
 
 SQLite and DuckDB use `CONNECTOR_FILE_ROOT/<owner UUID>/<filename>`. The default root is `connector-data` relative to the backend working directory. Set an absolute path to a persistent, backend-only directory for deployments. The included Compose stack mounts the named volume `connector-data` at `/app/backend/connector-data`. Keep it outside the web root and prevent direct writes by other users.
