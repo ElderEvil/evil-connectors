@@ -2,9 +2,13 @@ import { useQuery, useQueryClient } from "@tanstack/vue-query"
 import { computed, ref, watch } from "vue"
 import { type CatalogTable, ConnectorsService } from "@/client"
 
-export function useCatalog(connectorId: string, enabled: () => boolean) {
+export function useCatalog(
+  connectorId: string,
+  enabled: () => boolean,
+  initialSchema?: string,
+) {
   const queryClient = useQueryClient()
-  const selectedSchema = ref("public")
+  const selectedSchema = ref(initialSchema || "public")
   const selectedTable = ref<{ schema: string; table: CatalogTable } | null>(
     null,
   )
@@ -38,7 +42,9 @@ export function useCatalog(connectorId: string, enabled: () => boolean) {
           query: { schema: selectedSchema.value },
         })
       ).data,
-    enabled: computed(() => enabled() && Boolean(schemas.value.length)),
+    enabled: computed(
+      () => enabled() && schemas.value.includes(selectedSchema.value),
+    ),
   })
   const tables = computed(() => tablesQuery.data.value?.tables ?? [])
   const tablesPending = computed(() => tablesQuery.isPending.value)
@@ -108,11 +114,15 @@ export function useCatalog(connectorId: string, enabled: () => boolean) {
   const rowsPending = computed(() => rowsQuery.isPending.value)
   const rowsError = computed(() => rowsQuery.isError.value)
 
-  watch(schemas, (list) => {
-    if (list.length > 0 && !list.includes(selectedSchema.value)) {
-      selectedSchema.value = list[0] ?? "public"
-    }
-  })
+  watch(
+    schemas,
+    (list) => {
+      if (list.length > 0 && !list.includes(selectedSchema.value)) {
+        selectedSchema.value = list[0] ?? "public"
+      }
+    },
+    { immediate: true },
+  )
 
   watch(selectedSchema, () => {
     selectedTable.value = null

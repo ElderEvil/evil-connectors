@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { Menu } from "lucide-vue-next"
-import { ref } from "vue"
-import { RouterView } from "vue-router"
+import { Menu, Search } from "lucide-vue-next"
+import { onMounted, onBeforeUnmount, ref, watch } from "vue"
+import { RouterView, useRouter } from "vue-router"
 
+import WorkspaceSearch from "@/features/navigation/WorkspaceSearch.vue"
 import Footer from "@/components/common/Footer.vue"
 import Appearance from "@/components/layout/Appearance.vue"
 import AppSidebar from "@/components/layout/AppSidebar.vue"
@@ -10,6 +11,26 @@ import UserMenu from "@/components/layout/UserMenu.vue"
 import Button from "@/components/ui/Button.vue"
 
 const mobileOpen = ref(false)
+const router = useRouter()
+const searching = ref(false)
+const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K"
+// Workspace state (including SQL drafts) belongs to one destination.
+const workspace = ref(0)
+watch(router.currentRoute, (route) => {
+  mobileOpen.value = false
+  searching.value = false
+  if (route.name === "connection") workspace.value++
+})
+function keydown(event: KeyboardEvent) {
+  if (event.key === "Escape") mobileOpen.value = false
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+    event.preventDefault()
+    mobileOpen.value = false
+    searching.value = true
+  }
+}
+onMounted(() => window.addEventListener("keydown", keydown))
+onBeforeUnmount(() => window.removeEventListener("keydown", keydown))
 </script>
 
 <template>
@@ -34,7 +55,7 @@ const mobileOpen = ref(false)
 
     <div class="flex min-h-svh min-w-0 flex-1 flex-col md:pl-64">
       <header
-        class="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-2 border-b bg-background px-4"
+        class="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-4"
       >
         <Button
           variant="ghost"
@@ -45,14 +66,35 @@ const mobileOpen = ref(false)
         >
           <Menu class="size-5" />
         </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          class="min-w-0 text-muted-foreground sm:w-80 sm:justify-start"
+          aria-label="Search workspace"
+          @click="searching = true"
+          ><Search /> Search<span class="hidden sm:inline">workspace</span
+          ><kbd
+            class="ml-auto hidden rounded border px-1.5 text-xs sm:inline"
+            >{{ shortcut }}</kbd
+          ></Button
+        >
+        <WorkspaceSearch v-if="searching" @close="searching = false" />
         <div class="ml-auto flex items-center gap-2">
           <Appearance />
           <UserMenu />
         </div>
       </header>
-      <main class="flex-1 p-6 md:p-8">
-        <div class="mx-auto max-w-7xl">
-          <RouterView />
+      <main class="min-w-0 flex-1 p-4 md:p-6">
+        <div
+          :class="{
+            'mx-auto max-w-4xl': [
+              'settings',
+              'styleguide',
+              'dashboard',
+            ].includes(String($route.name)),
+          }"
+        >
+          <RouterView :key="workspace" />
         </div>
       </main>
       <Footer />

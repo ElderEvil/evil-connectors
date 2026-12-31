@@ -13,7 +13,13 @@ import StorageBrowser from "@/features/storage/StorageBrowser.vue"
 import AccessDialog from "@/features/permissions/AccessDialog.vue"
 import { useCatalog } from "@/features/workspace/queries"
 import { useQuery } from "@tanstack/vue-query"
-import { ArrowLeft, Loader2, Pencil, Trash2 } from "lucide-vue-next"
+import {
+  ArrowLeft,
+  ChevronsUpDown,
+  Loader2,
+  Pencil,
+  Trash2,
+} from "lucide-vue-next"
 import { computed, ref, watch } from "vue"
 import { RouterLink, useRoute, useRouter } from "vue-router"
 
@@ -58,6 +64,7 @@ const testing = ref(false)
 const catalog = useCatalog(
   connectorId,
   () => !!connector.value && spec.value.catalog,
+  typeof route.query.schema === "string" ? route.query.schema : undefined,
 )
 const {
   selectedSchema,
@@ -69,6 +76,29 @@ const {
   selectTable,
   invalidateCatalog,
 } = catalog
+const { data: directory } = useQuery({
+  queryKey: ["connection-switcher", connectorId],
+  queryFn: async () =>
+    (await DashboardService.readDashboard()).data.connections,
+  gcTime: 0,
+})
+function switchConnection(event: Event) {
+  const id = (event.target as HTMLSelectElement).value
+  void router.push({ name: "connection", params: { id } })
+}
+const { schema, table } = route.query
+if (typeof schema === "string" && typeof table === "string") {
+  watch(
+    tables,
+    (list) => {
+      const match = list.find(
+        (t) => t.name === table && t.schema_name === schema,
+      )
+      if (match && selectedSchema.value === schema) selectTable(match)
+    },
+    { immediate: tables.value.length > 0, once: true },
+  )
+}
 const consoleState = useSqlConsole(
   connectorId,
   connector,
@@ -142,10 +172,32 @@ function onDeleted() {
           <ArrowLeft class="size-4" />
           Connections
         </RouterLink>
-        <div class="flex items-center gap-3">
-          <h1 class="truncate text-2xl font-bold tracking-tight">
-            {{ connector?.name ?? "Connection" }}
-          </h1>
+        <div class="flex min-w-0 items-center gap-3">
+          <div
+            class="relative flex min-w-0 items-center gap-2 rounded-md has-focus-visible:ring-2 has-focus-visible:ring-ring"
+          >
+            <h1 class="truncate text-2xl font-bold tracking-tight">
+              {{ connector?.name ?? "Connection" }}
+            </h1>
+            <template v-if="directory?.length">
+              <ChevronsUpDown class="size-5 shrink-0 text-muted-foreground" />
+              <select
+                aria-label="Switch connection"
+                title="Switch connection"
+                class="absolute inset-0 size-full cursor-pointer bg-background opacity-0"
+                :value="connectorId"
+                @change="switchConnection"
+              >
+                <option
+                  v-for="source in directory"
+                  :key="source.id"
+                  :value="source.id"
+                >
+                  {{ source.name }}
+                </option>
+              </select>
+            </template>
+          </div>
           <Badge v-if="connector" variant="secondary" class="font-mono">
             {{ connector.driver }}
           </Badge>

@@ -24,9 +24,6 @@ Use the [Styleguide page](../frontend/src/pages/StyleguidePage.vue) at `/stylegu
 
 - The [results grid](../frontend/src/features/workspace/components/ResultGrid.vue) has no built-in sort, filter, copy or export controls.
 - The [SQL console](../frontend/src/features/workspace/components/SqlConsole.vue) uses a plain textarea without syntax highlighting or completion.
-- The [desktop layout](../frontend/src/components/layout/AppLayout.vue) caps the workspace at `max-w-7xl`, leaving space unused beside wide tables.
-- The [dashboard](../frontend/src/features/dashboard/DashboardPage.vue) puts activity, recent queries, recent connections and favourites on one screen, making it harder to pick a starting point.
-- In narrow windows the mobile menu can stay open after navigation, covering the page a user just opened.
 
 ## UI review
 
