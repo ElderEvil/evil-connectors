@@ -8,7 +8,6 @@ from fastmcp.server.auth import require_scopes
 from mcp.types import ToolAnnotations
 from pydantic_core import to_json
 
-from app.core.config import settings
 from app.modules.connectors.schemas import (
     CatalogSchemasPublic,
     CatalogTablesPublic,
@@ -127,14 +126,11 @@ def register_mcp(app: FastAPI) -> None:
     ) -> list[Attempt]:
         """Inspect recent attempts and saved Jev assessments, excluding errors, SQL and output."""
         with pipelines(pipeline_id) as (jobs, _):
+            available = jev.enabled()
             return bounded(
                 [
                     Attempt.model_validate(run, from_attributes=True).model_copy(
-                        update={
-                            "jev_available": settings.MCP_JEV_ENABLED
-                            and jev.enabled()
-                            and run.status == "failed"
-                        }
+                        update={"jev_available": available and run.status == "failed"}
                     )
                     for run in jobs.history(pipeline_id)
                     if not failed_only or run.status == "failed"
@@ -148,7 +144,7 @@ def register_mcp(app: FastAPI) -> None:
             check = jobs.diagnose(pipeline_id, run_id)
             return bounded(Destination.model_validate(check, from_attributes=True))
 
-    if settings.MCP_JEV_ENABLED and jev.enabled():
+    if jev.enabled():
 
         @server.tool(
             auth=inspect,

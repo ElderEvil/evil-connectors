@@ -168,12 +168,21 @@ def test_scope_and_revocation(setup, client):
     )
 
 
+@pytest.fixture
+def mcp_without_jev(monkeypatch):
+    monkeypatch.setattr(settings, "JEV_ENABLED", False)
+    api = FastAPI()
+    register_mcp(api)
+    with TestClient(api) as client:
+        yield client
+
+
 def test_pipeline_authorization_and_jev(
-    setup, client, monkeypatch, superuser_token_headers
+    setup, client, monkeypatch, superuser_token_headers, mcp_without_jev
 ):
     h, base, cid, key, _ = setup
     headers = {**h, "X-Connector-Keys": key["token"]}
-    server = client, headers
+    server = mcp_without_jev, headers
     assert {t["name"] for t in rpc(*server)["result"]["tools"]} == {
         "list_pipelines",
         "pipeline_history",
@@ -210,6 +219,7 @@ def test_pipeline_authorization_and_jev(
         0
     ]
     assert "error" not in run and "output" not in run
+    assert not run["jev_available"]
     args = {"pipeline_id": pid, "run_id": run["id"]}
     assert call(server, "check_destination", **args) == {
         "status": "missing",
@@ -217,7 +227,6 @@ def test_pipeline_authorization_and_jev(
     }
     monkeypatch.setattr(settings, "JEV_ENABLED", True)
     monkeypatch.setenv("TYPESAFE_API_KEY", "mock-only")
-    monkeypatch.setattr(settings, "MCP_JEV_ENABLED", True)
     enabled = FastAPI()
     register_mcp(enabled)
     with (
@@ -225,6 +234,10 @@ def test_pipeline_authorization_and_jev(
         patch("app.modules.pipelines.jev.httpx.post", return_value=provider()) as post,
     ):
         server = other_client, headers
+        assert "assess_failure" in {t["name"] for t in rpc(*server)["result"]["tools"]}
+        assert call(server, "pipeline_history", pipeline_id=pid)["result"][0][
+            "jev_available"
+        ]
         with pytest.raises(ToolFailure):
             call(server, "assess_failure", **args)
         post.assert_not_called()
@@ -239,7 +252,7 @@ def test_pipeline_authorization_and_jev(
         ]
         post.assert_called_once()
     assert client.delete(other + "/keys/" + grant["id"], headers=h).is_success
-    server = client, headers
+    server = mcp_without_jev, headers
     with pytest.raises(ToolFailure):
         call(server, "pipeline_history", pipeline_id=pid)
     client.delete(P + pid, headers=h)

@@ -57,4 +57,4 @@ headers:
 - `pipeline_history` returns recent run metadata and saved assessments. Use `failed_only=true` for failures. Raw errors, SQL and output are excluded.
 - `check_destination` checks the latest failed write against the destination catalog without contacting Jev.
 
-For read-only operation leave `MCP_JEV_ENABLED` off (the default). With [Jev configured](pipelines.md#review-a-failed-run-with-jev), setting `MCP_JEV_ENABLED=true` and restarting the backend adds `assess_failure`. It can send sanitized evidence to TypeSafe and save an assessment. Require approval in the client before invoking it.
+MCP uses the same [Jev configuration](pipelines.md#review-a-failed-run-with-jev) as the UI and REST API. With `JEV_ENABLED=true` and a TypeSafe key configured at startup, pipeline clients can call `assess_failure`. This can send sanitized evidence to TypeSafe and save an assessment. Require approval in the client before invoking it.
