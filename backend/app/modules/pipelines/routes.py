@@ -1,10 +1,12 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 
 from app.modules.connectors.routes import Connectors
+from app.modules.pipelines import jev
 from app.modules.pipelines.schemas import (
+    FailureAssessment,
     MetricWindow,
     PartitionLag,
     PipelineCreate,
@@ -68,8 +70,11 @@ def pipeline_overview(service: Pipelines) -> PipelineOverview:
 
 @router.get("/{pid}/history")
 def pipeline_history(service: Pipelines, pid: UUID) -> list[RunPublic]:
+    available = jev.enabled()
     return [
-        RunPublic.model_validate(run, from_attributes=True)
+        RunPublic.model_validate(run, from_attributes=True).model_copy(
+            update={"jev_available": available and run.status == "failed"}
+        )
         for run in service.history(pid)
     ]
 
@@ -107,3 +112,15 @@ def pipeline_metrics(
 @router.get("/{pid}/lag")
 def pipeline_lag(service: Pipelines, pid: UUID) -> PartitionLag:
     return service.lag(pid)
+
+
+@router.post("/{pid}/history/{run_id}/triage")
+def triage_pipeline_run(
+    service: Pipelines, pid: UUID, run_id: UUID
+) -> FailureAssessment:
+    try:
+        return service.triage(pid, run_id)
+    except jev.JevUnavailable:
+        raise HTTPException(
+            status_code=503, detail="Jev triage is unavailable"
+        ) from None

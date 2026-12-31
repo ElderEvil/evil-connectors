@@ -666,6 +666,69 @@ export type Expiry = {
 };
 
 /**
+ * FailureAssessment
+ */
+export type FailureAssessment = {
+    evidence: FailureEvidence;
+    /**
+     * Choice
+     */
+    choice: 'access' | 'source' | 'destination' | 'recurring' | 'review';
+    /**
+     * Confidence
+     */
+    confidence: number;
+    /**
+     * Review Required
+     */
+    review_required: boolean;
+    /**
+     * Assessed At
+     */
+    assessed_at: string;
+    /**
+     * Model
+     */
+    model: string;
+    /**
+     * Policy
+     */
+    policy: string;
+};
+
+/**
+ * FailureEvidence
+ *
+ * Closed allowlist. Do not add identifiers, SQL or free-form fields.
+ */
+export type FailureEvidence = {
+    /**
+     * Phase
+     */
+    phase: 'access' | 'source' | 'destination' | 'unknown';
+    /**
+     * Trigger
+     */
+    trigger: 'scheduled' | 'manual' | 'retry' | 'unknown';
+    /**
+     * Duration
+     */
+    duration: 'under_1s' | '1_to_15s' | 'over_15s' | 'unknown';
+    /**
+     * Earlier Attempts
+     */
+    earlier_attempts: number;
+    /**
+     * Earlier Failures
+     */
+    earlier_failures: number;
+    /**
+     * Same Phase Failures
+     */
+    same_phase_failures: number;
+};
+
+/**
  * FindDocuments
  */
 export type FindDocuments = {
@@ -1417,6 +1480,11 @@ export type RunBucket = {
  * RunPublic
  */
 export type RunPublic = {
+    /**
+     * Jev Available
+     */
+    jev_available?: boolean;
+    assessment?: FailureAssessment | null;
     /**
      * Next Offset
      */
@@ -3918,6 +3986,40 @@ export type pipelinesPipelineLagResponses = {
 };
 
 export type pipelinesPipelineLagResponse = pipelinesPipelineLagResponses[keyof pipelinesPipelineLagResponses];
+
+export type pipelinesTriagePipelineRunData = {
+    body?: never;
+    path: {
+        /**
+         * Pid
+         */
+        pid: string;
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/v1/pipelines/{pid}/history/{run_id}/triage';
+};
+
+export type pipelinesTriagePipelineRunErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type pipelinesTriagePipelineRunError = pipelinesTriagePipelineRunErrors[keyof pipelinesTriagePipelineRunErrors];
+
+export type pipelinesTriagePipelineRunResponses = {
+    /**
+     * Successful Response
+     */
+    200: FailureAssessment;
+};
+
+export type pipelinesTriagePipelineRunResponse = pipelinesTriagePipelineRunResponses[keyof pipelinesTriagePipelineRunResponses];
 
 export type storageListBucketsData = {
     body?: never;

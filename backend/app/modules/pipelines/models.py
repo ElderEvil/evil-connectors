@@ -45,6 +45,10 @@ class PipelineRun(BaseUUIDModel, table=True):
     rows: int | None = None
     output: str | None = None
     error: str | None = None
+    assessment: dict | None = Field(default=None, sa_type=JSON(none_as_null=True))
+    triage_requested_at: datetime | None = Field(
+        default=None, sa_type=UTCDateTime(timezone=True)
+    )
 
 
 class WorkerHeartbeat(SQLModel, table=True):

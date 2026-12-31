@@ -46,7 +46,36 @@ class PipelinePublic(Definition):
     status: str
 
 
+ReviewArea = Literal["access", "source", "destination", "recurring", "review"]
+
+
+FailurePhase = Literal["access", "source", "destination", "unknown"]
+
+
+class FailureEvidence(BaseModel):
+    """Closed allowlist. Do not add identifiers, SQL or free-form fields."""
+
+    phase: FailurePhase
+    trigger: Literal["scheduled", "manual", "retry", "unknown"]
+    duration: Literal["under_1s", "1_to_15s", "over_15s", "unknown"]
+    earlier_attempts: int = Field(ge=0, le=5)
+    earlier_failures: int = Field(ge=0, le=5)
+    same_phase_failures: int = Field(ge=0, le=5)
+
+
+class FailureAssessment(BaseModel):
+    evidence: FailureEvidence
+    choice: ReviewArea
+    confidence: float
+    review_required: bool
+    assessed_at: datetime
+    model: str
+    policy: str
+
+
 class RunPublic(BaseModel):
+    jev_available: bool = False
+    assessment: FailureAssessment | None = None
     next_offset: str | None = None
     watermark: str | None = None
     id: UUID

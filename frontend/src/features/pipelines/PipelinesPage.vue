@@ -5,6 +5,7 @@ import { defineAsyncComponent, computed, ref, shallowRef, watch } from "vue"
 import StreamOptions from "./StreamOptions.vue"
 import TransferOptions from "./TransferOptions.vue"
 import PipelineConfirmation from "./PipelineConfirmation.vue"
+import FailureTriage from "./FailureTriage.vue"
 import PipelineMetrics from "./PipelineMetrics.vue"
 import StreamMonitor from "./StreamMonitor.vue"
 import PipelineHealth from "./PipelineHealth.vue"
@@ -568,6 +569,11 @@ function toggle(job: PipelinePublic) {
               </p>
               <p v-if="r.watermark != null">Watermark · {{ r.watermark }}</p>
               <p v-if="r.error" class="break-normal text-red">{{ r.error }}</p>
+              <FailureTriage
+                v-if="r.status === 'failed'"
+                :run="r"
+                :pid="history"
+              />
               <p v-if="r.output">Output · {{ r.output }}</p>
               <p class="text-xs text-muted-foreground">Run ID · {{ r.id }}</p>
             </div>
