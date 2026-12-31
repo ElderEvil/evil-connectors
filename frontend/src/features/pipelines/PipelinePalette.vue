@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
-import { Plus, GripVertical, X, ArrowRight } from "lucide-vue-next"
+import { Plus, GripVertical, X, ArrowRight, ChevronDown } from "lucide-vue-next"
 import type { ConnectorPublic, PipelinePublic } from "@/client"
 import { drivers } from "@/features/connections/drivers.gen"
 import Button from "@/components/ui/Button.vue"
@@ -17,6 +17,8 @@ const emit = defineEmits<{
   remove: [id: string]
   connect: [link: Link]
 }>()
+const summary = ref<HTMLElement>()
+const expanded = ref(window.matchMedia("(max-width: 767px)").matches)
 const search = ref("")
 const pipeline = ref("")
 const source = ref("")
@@ -64,7 +66,7 @@ function drag(event: DragEvent, id: string) {
 <template>
   <aside
     aria-label="Connection palette"
-    class="flex min-w-0 flex-col gap-3 border-b bg-muted/20 p-3 md:border-r md:border-b-0"
+    class="flex min-w-0 flex-col gap-3 border-b bg-muted/20 p-3 md:h-[clamp(36rem,66vh,52rem)] md:border-r md:border-b-0"
   >
     <div class="flex items-center justify-between gap-2">
       <strong class="text-sm">Connections</strong>
@@ -78,7 +80,9 @@ function drag(event: DragEvent, id: string) {
       aria-label="Search connections"
       placeholder="Search connections…"
     />
-    <ul class="max-h-[134px] space-y-1 overflow-y-auto md:h-56 md:max-h-none">
+    <ul
+      class="min-h-0 max-h-[134px] space-y-1 overflow-y-auto overscroll-contain md:max-h-none md:flex-1"
+    >
       <li
         v-for="c in filtered"
         :key="c.id"
@@ -123,60 +127,78 @@ function drag(event: DragEvent, id: string) {
         No matching connections
       </li>
     </ul>
-    <form
-      class="grid min-w-0 grid-cols-2 gap-2 border-t pt-3 text-xs md:grid-cols-1"
-      @submit.prevent="
-        emit('connect', {
-          source_id: source,
-          destination_id: destination,
-          pipeline: pipeline || undefined,
-        })
+    <details
+      class="group border-t pt-2 text-sm"
+      :open="expanded"
+      @toggle="expanded = ($event.target as HTMLDetailsElement).open"
+      @keydown.esc="
+        expanded = false;
+        summary?.focus()
       "
     >
-      <label v-if="jobs.length" class="col-span-full grid gap-1"
-        >Pipeline
-        <select v-model="pipeline">
-          <option value="">New pipeline</option>
-          <option v-for="job in jobs" :key="job.id" :value="job.id">
-            {{ job.name }}
-          </option>
-        </select></label
+      <summary
+        ref="summary"
+        class="flex cursor-pointer list-none items-center justify-between rounded-md px-1 py-1 font-medium focus-visible:ring-2 focus-visible:ring-ring"
       >
-      <label class="grid min-w-0 gap-1"
-        >Source<select v-model="source" required>
-          <option value="" disabled>Choose source</option>
-          <option
-            v-for="c in connections.filter(canSource)"
-            :key="c.id"
-            :value="c.id"
-          >
-            {{ c.name }}
-          </option>
-        </select></label
+        Link without dragging<ChevronDown
+          class="size-4 group-open:rotate-180"
+        />
+      </summary>
+      <form
+        class="mt-2 grid min-w-0 grid-cols-2 gap-2 text-xs md:grid-cols-1"
+        @submit.prevent="
+          emit('connect', {
+            source_id: source,
+            destination_id: destination,
+            pipeline: pipeline || undefined,
+          })
+        "
       >
-      <label class="grid min-w-0 gap-1"
-        >Destination<select v-model="destination" required>
-          <option value="" disabled>Choose target</option>
-          <option
-            v-for="c in connections.filter(canSource)"
-            :key="c.id"
-            :value="c.id"
-          >
-            {{ c.name }}
-          </option>
-        </select></label
-      >
-      <p v-if="problem" role="alert" class="col-span-full text-red">
-        {{ problem }}
-      </p>
-      <Button
-        type="submit"
-        size="sm"
-        class="col-span-full"
-        :disabled="!source || !destination || !!problem"
-        >{{ pipeline ? "Edit pipeline" : "Link connections" }}<ArrowRight
-      /></Button>
-    </form>
+        <label v-if="jobs.length" class="col-span-full grid gap-1"
+          >Pipeline
+          <select v-model="pipeline">
+            <option value="">New pipeline</option>
+            <option v-for="job in jobs" :key="job.id" :value="job.id">
+              {{ job.name }}
+            </option>
+          </select></label
+        >
+        <label class="grid min-w-0 gap-1"
+          >Source<select v-model="source" required>
+            <option value="" disabled>Choose source</option>
+            <option
+              v-for="c in connections.filter(canSource)"
+              :key="c.id"
+              :value="c.id"
+            >
+              {{ c.name }}
+            </option>
+          </select></label
+        >
+        <label class="grid min-w-0 gap-1"
+          >Destination<select v-model="destination" required>
+            <option value="" disabled>Choose target</option>
+            <option
+              v-for="c in connections.filter(canSource)"
+              :key="c.id"
+              :value="c.id"
+            >
+              {{ c.name }}
+            </option>
+          </select></label
+        >
+        <p v-if="problem" role="alert" class="col-span-full text-red">
+          {{ problem }}
+        </p>
+        <Button
+          type="submit"
+          size="sm"
+          class="col-span-full"
+          :disabled="!source || !destination || !!problem"
+          >{{ pipeline ? "Edit pipeline" : "Link connections" }}<ArrowRight
+        /></Button>
+      </form>
+    </details>
   </aside>
 </template>
 <style scoped>

@@ -45,10 +45,49 @@ const { cards, drafts, layout, add, remove, saved, reset } = usePipelineLayout(
 )
 const editing = ref(false)
 const flow = shallowRef<VueFlowInstance>()
+const canvas = ref<HTMLElement>()
 const reason = ref("")
+let dismissal: number | undefined
+function clearReason() {
+  window.clearTimeout(dismissal)
+  reason.value = ""
+}
+onUnmounted(clearReason)
+
+// Keep the current scale and move only the clipped axes of a newly added card.
+async function reveal(id: string) {
+  await nextTick()
+  const card = cards.value.find((node) => node.id === id)
+  const api = flow.value
+  const pane = canvas.value
+  if (!card || !api || !pane) return
+  const { x, y, zoom } = api.getViewport()
+  function shift(start: number, size: number, limit: number) {
+    const end = start + size * zoom
+    if (start >= 0 && end <= limit) return 0
+    if (size * zoom + 48 > limit) return (limit - size * zoom) / 2 - start
+    return start < 0 ? 24 - start : limit - 24 - end
+  }
+  const dx = shift(x + card.position.x * zoom, 252, pane.clientWidth)
+  const dy = shift(y + card.position.y * zoom, 76, pane.clientHeight)
+  if (dx || dy) await api.setViewport({ x: x + dx, y: y + dy, zoom })
+}
 const fitOptions = { padding: "24px", maxZoom: 1.1, minZoom: 0.27 } as const
-function fit() {
-  void nextTick(() => flow.value?.fitView(fitOptions))
+function init(api: VueFlowInstance) {
+  flow.value = api
+  if (cards.value.length) {
+    void api.fitView(fitOptions)
+    return
+  }
+  // Leave room for the first pair on an empty desktop canvas.
+  if (canvas.value && canvas.value.clientWidth >= 600) {
+    const zoom = Math.min(1.1, (canvas.value.clientWidth - 48) / 912)
+    void api.setViewport({
+      x: 24,
+      y: (canvas.value.clientHeight - 76 * zoom) / 2,
+      zoom,
+    })
+  }
 }
 async function toggle() {
   if (editing.value && drafts.value.length) {
@@ -56,13 +95,13 @@ async function toggle() {
     cards.value = cards.value.filter((card) => card.data.role !== "draft")
   }
   editing.value = !editing.value
-  reason.value = ""
-  fit()
+  clearReason()
+  // Mount with the new pane width after the palette opens or closes.
+  layout.value++
 }
 function addCard(id: string) {
-  reason.value = ""
   add(id)
-  fit()
+  void reveal("draft" + id)
 }
 function drop(event: DragEvent) {
   const id = event.dataTransfer?.getData("application/x-connector-id")
@@ -77,8 +116,13 @@ function drop(event: DragEvent) {
 defineExpose({
   dirty: computed(() => drafts.value.length > 0),
   saved(job: PipelinePublic) {
+    const added = [
+      job.id,
+      "source" + job.source_id,
+      "destination" + job.destination_id,
+    ].find((id) => !cards.value.some((card) => card.id === id))
     saved(job)
-    fit()
+    if (added) void reveal(added)
   },
 })
 
@@ -100,6 +144,7 @@ function resolve({ source, target }: Pair): Link | undefined {
 function valid(pair: Pair) {
   // Vue Flow also validates persisted edges, including unavailable endpoints.
   if ("id" in pair) return true
+  clearReason()
   const link = resolve(pair)
   reason.value = link
     ? linkProblem(
@@ -107,6 +152,7 @@ function valid(pair: Pair) {
         connectors.value.get(link.destination_id),
       )
     : "Link a connection to a pipeline or another connection."
+  if (reason.value) dismissal = window.setTimeout(clearReason, 5000)
   return !reason.value
 }
 function connect(pair: Pair) {
@@ -239,6 +285,10 @@ function driver(id: string) {
 <template>
   <section
     aria-label="Pipeline canvas"
+    @pointerdown.capture="clearReason"
+    @keydown.capture="clearReason"
+    @wheel.capture.passive="clearReason"
+    @input.capture="clearReason"
     class="overflow-hidden rounded-xl border bg-card"
   >
     <header
@@ -296,13 +346,11 @@ function driver(id: string) {
         :jobs="props.jobs"
         :drafts="drafts"
         @add="addCard"
-        @remove="
-          remove($event);
-          reason = ''
-        "
+        @remove="remove"
         @connect="emit('connect', $event)"
       />
       <div
+        ref="canvas"
         class="canvas relative min-w-0"
         :class="
           editing
@@ -317,17 +365,13 @@ function driver(id: string) {
             :key="layout"
             v-model:nodes="cards"
             :edges="edges"
-            fit-view
-            :fit-view-options="fitOptions"
             :min-zoom="0.18"
             :max-zoom="2"
             :nodes-connectable="editing"
-            @init="flow = $event"
+            @init="init"
             :is-valid-connection="valid"
             @connect="connect"
             @reconnect="connect($event.connection)"
-            @connect-start="reason = ''"
-            @reconnect-start="reason = ''"
             :edges-reconnectable="editing"
             :delete-key-code="null"
             :zoom-on-double-click="false"

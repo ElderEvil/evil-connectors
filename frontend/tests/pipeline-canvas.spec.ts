@@ -25,11 +25,13 @@ const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true })
 const node = (page: Page, id: string) =>
   page.locator('.vue-flow__node[data-id="' + id + '"]')
-async function open(page: Page, existing = false) {
-  const jobs = existing ? [original] : []
+const disclosure = (page: Page) =>
+  page.getByText("Link without dragging", { exact: true })
+async function open(page: Page, existing = false, palette = connections) {
+  const jobs = existing ? [{ ...original }] : []
   const writes: string[] = []
   await page.route("**/api/v1/connectors/?**", (route) =>
-    route.fulfill({ json: { data: connections, count: connections.length } }),
+    route.fulfill({ json: { data: palette, count: palette.length } }),
   )
   await page.route("**/api/v1/pipelines/**", (route) => {
     const request = route.request()
@@ -107,6 +109,7 @@ test("create with only the keyboard and searchable palette", async ({
   await search.press("Backspace")
   await button(page, "Add Orders").press("Enter")
   await button(page, "Add Warehouse").press("Enter")
+  await disclosure(page).press("Enter")
   await button(page, "Link connections").press("Enter")
   await details(page)
   expect(writes).toEqual(["POST "])
@@ -119,10 +122,15 @@ test("refuse invalid Kafka links during dragging", async ({ page }) => {
   await expect(
     page.locator(".canvas").getByText(/upsert support/),
   ).toBeVisible()
+  await page.getByLabel("Search connections").click()
+  await expect(page.locator(".canvas").getByRole("alert")).toHaveCount(0)
   await link(page, "draftarchive", "draftevents")
   await expect(
     page.locator(".canvas").getByText(/only be a source/),
   ).toBeVisible()
+  await expect(page.locator(".canvas").getByRole("alert")).toHaveCount(0, {
+    timeout: 7000,
+  })
   await expect(page.getByRole("dialog")).toHaveCount(0)
   expect(writes).toEqual([])
 })
@@ -229,6 +237,7 @@ test("Kafka retains the offset for batch size edits but resets it on reconnect",
   })
   await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")))
   await expect(button(page, "Inspect Stream")).toBeVisible()
+  await disclosure(page).click()
   await page
     .getByRole("combobox", { name: "Pipeline", exact: true })
     .selectOption("daily")
@@ -273,6 +282,7 @@ test.describe("canvas API integration", () => {
     await button(page, "Edit").click()
     await button(page, "Add sqlite").click()
     await button(page, "Add duckdb").click()
+    await disclosure(page).click()
     await button(page, "Link connections").click()
     const list = async () =>
       (await page.request.get(root + "pipelines/", { headers })).json()
@@ -297,4 +307,92 @@ test.describe("canvas API integration", () => {
       page.getByRole("region", { name: "Pipeline canvas" }),
     ).not.toContainText("SELECT")
   })
+})
+
+for (const width of [1280, 1440]) {
+  test(
+    "palette scroll and keyboard search at " + width + "px",
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      const many = Array.from({ length: 36 }, (_, i) => ({
+        ...connections[0],
+        id: "db" + i,
+        name: "Database " + i,
+      }))
+      await open(page, true, many)
+      const palette = page.getByLabel("Connection palette")
+      const list = palette.getByRole("list")
+      await expect(button(page, "Link connections")).toBeHidden()
+      await expect(button(page, "Add Database 8")).toBeInViewport()
+      await button(page, "Add Database 35").scrollIntoViewIfNeeded()
+      await expect(button(page, "Add Database 35")).toBeInViewport()
+      const search = palette.getByLabel("Search connections")
+      await expect(search).toBeInViewport()
+      await search.fill("Database 23")
+      await expect(list.getByRole("listitem")).toHaveCount(1)
+      await search.fill("")
+      const height = await list.evaluate((el) => el.clientHeight)
+      await disclosure(page).press("Enter")
+      await expect(button(page, "Link connections")).toBeVisible()
+      expect(await list.evaluate((el) => el.clientHeight)).toBeLessThan(height)
+      await palette
+        .getByRole("combobox", { name: "Source", exact: true })
+        .press("Escape")
+      await expect(disclosure(page)).toBeFocused()
+      await expect(button(page, "Link connections")).toBeHidden()
+    },
+  )
+}
+
+const transform = (page: Page) =>
+  page
+    .locator(".vue-flow__viewport")
+    .evaluate((el) => (el as HTMLElement).style.transform)
+test("keep pan and zoom when adding a visible card and saving a source reconnect", async ({
+  page,
+}) => {
+  const { writes } = await open(page, true)
+  await page.locator(".vue-flow__controls-zoomout").click()
+  const pane = page.locator(".vue-flow__pane")
+  await pane.dragTo(pane, {
+    sourcePosition: { x: 100, y: 90 },
+    targetPosition: { x: 120, y: 120 },
+    steps: 8,
+  })
+  const before = await transform(page)
+  await button(page, "Add Archive").click()
+  await expect(node(page, "draftarchive")).toBeInViewport()
+  expect(await transform(page)).toBe(before)
+  await page
+    .locator(".vue-flow__edgeupdater-source")
+    .dragTo(node(page, "draftarchive").locator(".source"), { steps: 15 })
+  await expect(page.getByLabel("Source connection")).toHaveValue("archive")
+  await button(page, "Save changes").click()
+  await expect(node(page, "sourcearchive")).toBeVisible()
+  expect(writes).toEqual(["PUT daily"])
+  expect(await transform(page)).toBe(before)
+})
+test("pan only enough to reveal an offscreen card without zooming", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1080 })
+  await open(page, true)
+  const pane = page.locator(".vue-flow__pane")
+  await pane.dragTo(pane, {
+    sourcePosition: { x: 520, y: 90 },
+    targetPosition: { x: 100, y: 90 },
+    steps: 10,
+  })
+  const matrix = () =>
+    page.locator(".vue-flow__viewport").evaluate((el) => {
+      const m = new DOMMatrix(getComputedStyle(el).transform)
+      return { x: m.e, y: m.f, zoom: m.a }
+    })
+  const before = await matrix()
+  await button(page, "Add Events").click()
+  await expect(node(page, "draftevents")).toBeInViewport({ ratio: 0.99 })
+  const after = await matrix()
+  expect(after.x).toBeGreaterThan(before.x)
+  expect(after.y).toBeCloseTo(before.y)
+  expect(after.zoom).toBeCloseTo(before.zoom)
 })

@@ -13,10 +13,12 @@ Drag cards by their icons, pan the background, or use the zoom and fit controls.
 ## Build a pipeline on the canvas
 
 1. Open **Pipelines → Canvas → Edit**, even if you have no pipelines. Search by connection name or driver. Drag connections onto the grid or use **+** to add draft cards.
-2. Drag from the right dot of the source to the left dot of the destination. With a keyboard or touch screen, choose **Source** and **Destination** in the palette and select **Link connections**. You can use the menus without adding cards.
+2. Drag from the right dot of the source to the left dot of the destination. With a keyboard or touch screen, open **Link without dragging**, choose **Source** and **Destination** in the palette and select **Link connections**. You can use the menus without adding cards.
 3. Review the prefilled connections and complete the same form used by **New pipeline**. **Cancel** removes the proposed path and keeps the draft cards. **Create pipeline** saves the definition with scheduling paused. Use **List** to run a transfer or enable scheduling.
 
-To reconnect, drag the connection end of an existing path to a new card, or link a card to the corresponding side of the pipeline. You can also choose the saved **Pipeline** in the palette, change either connection and select **Edit pipeline**. Review the warnings before saving. Changing either endpoint clears a saved watermark or Kafka offset. Saving any edit pauses an active schedule or stream.
+To reconnect, drag the connection end of an existing path to a new card, or link a card to the corresponding side of the pipeline. You can also open **Link without dragging**, choose the saved **Pipeline**, change either connection and select **Edit pipeline**. Review the warnings before saving. Changing either endpoint clears a saved watermark or Kafka offset. Saving any edit pauses an active schedule or stream.
+
+See the [desktop editor](../img/pipeline-canvas.png) or the [narrow layout with the menus expanded](../img/pipeline-canvas-narrow.png).
 
 The palette shows connections you can see. Unsupported drivers cannot be added. Destinations need write access. Kafka can only be a source and requires an upsert-capable destination. The server checks access again when you save.
 
