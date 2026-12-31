@@ -88,3 +88,15 @@ Choose **Live** to follow one partition from its current end. The browser keeps 
 **Pause** closes the consumer. **Resume** and **Reconnect** request the next offset after the last received batch. If retention has removed that offset, **Start at end** discards the local buffer and follows new arrivals. Switching topics or partitions, leaving Live or reloading the page also clears the buffer and cursor.
 
 The WebSocket at `/api/v1/connectors/{id}/kafka/live` accepts signed-in sessions only. Send the access token as the first text frame and a JSON selection such as `{"topic":"shop.orders","partition":0}` as the second. Include an optional decimal string `offset` to resume. The first response confirms the cursor with an empty message list. Send `next` within 30 seconds after each response to receive another batch of up to 20 previews and a `next_offset`. The server checks access before each response and waits at least half a second between batches. Connector API keys can still browse via HTTP.
+
+## Operator audit trail
+
+Signed-in superusers can read `GET /api/v1/audit/` with optional `connector_id`, `key_id`, `skip` and `limit` filters. Results are newest first. Connector keys and ordinary sessions cannot read the trail. Clearing dashboard history or deleting a connector does not remove audit events.
+
+Grant creation, changes and removal record the acting user, grantee and previous or new write permission. Key issuance and revocation include the key ID and expiry timestamp. Expiration is enforced at authentication time without a separate scheduled event. Permission changes commit together with their audit events.
+
+Authorized SQL executions through `/execute` and key-authenticated calls to `/query` record an attempt before source execution. The actor for a key is the connector owner. Use the key ID to distinguish callers. The request ID is included when it is a UUID. The log excludes SQL, results, errors, key names, secrets and digests. This scope excludes denied requests, pipeline destination writes and non-SQL operations.
+
+A null `success` means the attempt is in progress or its outcome was lost. Check the destination before retrying. A failure to reserve the event prevents execution. A failure to record the outcome after a source commit leaves the attempt unresolved.
+
+Schedule `uv run python -m app.modules.audit.prune` from `backend/` daily with the application database settings. It removes events older than `AUDIT_RETENTION_DAYS` (default 90). Without this job events remain in the database. Archive them separately before pruning if longer retention is needed.

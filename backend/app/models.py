@@ -9,6 +9,7 @@ from evillab_kit import (
 from pydantic import EmailStr
 from sqlmodel import Field, Relationship, SQLModel
 
+from app.modules.audit import models as audit_models  # noqa: F401
 from app.modules.connectors.models import Connector
 from app.modules.dashboard import models as dashboard_models  # noqa: F401
 from app.modules.execution import models as execution_models  # noqa: F401

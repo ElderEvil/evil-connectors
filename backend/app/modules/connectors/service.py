@@ -101,7 +101,9 @@ class ConnectorService:
 
     def access(self, connector_id: uuid.UUID) -> AccessService:
         return AccessService(
-            self.repository.session, self._get(connector_id, manage=True)
+            self.repository.session,
+            self._get(connector_id, manage=True),
+            self.principal,
         )
 
     def query_adapter_for(

@@ -7,6 +7,7 @@ from uuid import UUID
 from sqlmodel import Session, select
 
 from app.models import User
+from app.modules.audit.service import AuditService
 from app.modules.connectors.errors import ConnectorNotFound, InvalidConnection
 from app.modules.connectors.models import Connector
 from app.modules.permissions.models import ConnectorGrant, ConnectorKey
@@ -38,7 +39,10 @@ def authenticate_key(session: Session, token: str) -> Principal | None:
     if not owner or not owner.is_active:
         return None
     return Principal(
-        owner.id, key_connector_id=connector.id, key_can_write=key.can_write
+        owner.id,
+        key_id=key.id,
+        key_connector_id=connector.id,
+        key_can_write=key.can_write,
     )
 
 
@@ -48,6 +52,7 @@ class AccessService:
 
     session: Session
     connector: Connector
+    actor: Principal
 
     def list_access(self) -> AccessList:
         cid = self.connector.id
@@ -81,17 +86,37 @@ class AccessService:
                 "Choose an active user who does not already manage this connection"
             )
         grant = self.session.get(
-            ConnectorGrant, (self.connector.id, user.id)
-        ) or ConnectorGrant(connector_id=self.connector.id, user_id=user.id)
+            ConnectorGrant, (self.connector.id, user.id), with_for_update=True
+        )
+        if grant is None or grant.can_write != request.can_write:
+            AuditService(self.session).access(
+                self.actor,
+                self.connector.id,
+                "grant.created" if grant is None else "grant.changed",
+                grantee_id=user.id,
+                can_write=request.can_write,
+                previous_write=grant.can_write if grant else None,
+            )
+        if grant is None:
+            grant = ConnectorGrant(connector_id=self.connector.id, user_id=user.id)
         grant.can_write = request.can_write
         self.session.add(grant)
         self.session.commit()
         return GrantPublic(user_id=user.id, email=user.email, can_write=grant.can_write)
 
     def revoke_grant(self, user_id: UUID) -> None:
-        grant = self.session.get(ConnectorGrant, (self.connector.id, user_id))
+        grant = self.session.get(
+            ConnectorGrant, (self.connector.id, user_id), with_for_update=True
+        )
         if not grant:
             raise ConnectorNotFound("Grant not found")
+        AuditService(self.session).access(
+            self.actor,
+            self.connector.id,
+            "grant.revoked",
+            grantee_id=user_id,
+            previous_write=grant.can_write,
+        )
         self.session.delete(grant)
         self.session.commit()
 
@@ -104,6 +129,14 @@ class AccessService:
             can_write=request.can_write,
             expires_at=datetime.now(UTC) + timedelta(days=request.days),
         )
+        AuditService(self.session).access(
+            self.actor,
+            self.connector.id,
+            "key.issued",
+            key_id=key.id,
+            can_write=key.can_write,
+            expires_at=key.expires_at,
+        )
         self.session.add(key)
         self.session.commit()
         return IssuedKey(
@@ -115,8 +148,16 @@ class AccessService:
         )
 
     def revoke_key(self, key_id: UUID) -> None:
-        key = self.session.get(ConnectorKey, key_id)
+        key = self.session.get(ConnectorKey, key_id, with_for_update=True)
         if not key or key.connector_id != self.connector.id:
             raise ConnectorNotFound("Key not found")
+        AuditService(self.session).access(
+            self.actor,
+            self.connector.id,
+            "key.revoked",
+            key_id=key.id,
+            previous_write=key.can_write,
+            expires_at=key.expires_at,
+        )
         self.session.delete(key)
         self.session.commit()

@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     SENTRY_DSN: HttpUrl | None = None
     DATABASE_URL: PsycopgDsn
     CONNECTOR_FILE_ROOT: Path = Path("connector-data")
+    AUDIT_RETENTION_DAYS: int = Field(default=90, ge=1, le=36500)
 
     # Optional Pydantic AI assistant. Disabled by default; requires the `ai`
     # optional dependency. Provider API keys (e.g. OPENAI_API_KEY) are read from
