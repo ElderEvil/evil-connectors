@@ -87,6 +87,7 @@ const {
       <ResultGrid
         :columns="rowsData.columns"
         :rows="rowsData.rows"
+        :partial="offset > 0 || rowsData.truncated ? 'page' : undefined"
         empty-message="This table is empty."
       />
 

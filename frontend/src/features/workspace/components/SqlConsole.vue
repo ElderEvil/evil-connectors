@@ -8,12 +8,14 @@ import Dialog from "@/components/ui/Dialog.vue"
 import DialogTitle from "@/components/ui/DialogTitle.vue"
 import DialogContent from "@/components/ui/DialogContent.vue"
 import Textarea from "@/components/ui/Textarea.vue"
-import TabsContent from "@/components/ui/TabsContent.vue"
+import { inject } from "vue"
+import { TABS_KEY } from "@/components/ui/tabs-context"
 import { Loader2, Play } from "lucide-vue-next"
 import type { ConnectorPublic } from "@/client"
 import type { useSqlConsole } from "../useSqlConsole"
 import ResultGrid from "./ResultGrid.vue"
 
+const { active } = inject(TABS_KEY)!
 const { state, connector, storage } = defineProps<{
   state: ReturnType<typeof useSqlConsole>
   connector: ConnectorPublic
@@ -37,7 +39,8 @@ const {
 </script>
 
 <template>
-  <TabsContent value="sql">
+  <!-- Keep the result grid's sort, filter and scroll window when browsing a table. -->
+  <div v-show="active === 'sql'" role="tabpanel" data-slot="tabs-content">
     <div class="flex flex-col gap-4">
       <div class="grid gap-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -130,22 +133,14 @@ const {
         {{ queryError }}
       </Alert>
 
-      <div v-if="queryResult" class="flex flex-col gap-2">
-        <div
-          class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"
-        >
-          <span>{{ queryResult.row_count }} rows</span>
-          <span>{{ queryResult.duration_ms }} ms</span>
-          <span v-if="queryResult.truncated" class="text-peach">
-            Truncated at 500 rows
-          </span>
-        </div>
-        <ResultGrid
-          :columns="queryResult.columns"
-          :rows="queryResult.rows"
-          empty-message="Query returned no rows."
-        />
-      </div>
+      <ResultGrid
+        v-if="queryResult"
+        :columns="queryResult.columns"
+        :rows="queryResult.rows"
+        :duration="queryResult.duration_ms"
+        :partial="queryResult.truncated ? 'limit' : undefined"
+        empty-message="Query returned no rows."
+      />
 
       <div v-if="statementResult" class="flex flex-col gap-2">
         <div
@@ -168,19 +163,17 @@ const {
             {{ statementResult.row_count }} rows returned
           </span>
           <span>{{ statementResult.duration_ms }} ms</span>
-          <span v-if="statementResult.truncated" class="text-peach">
-            Truncated at 500 rows
-          </span>
         </div>
         <ResultGrid
           v-if="statementResult.columns && statementResult.columns.length"
           :columns="statementResult.columns"
           :rows="statementResult.rows ?? []"
+          :partial="statementResult.truncated ? 'limit' : undefined"
           empty-message="Statement returned no rows."
         />
       </div>
     </div>
-  </TabsContent>
+  </div>
   <Dialog v-model:open="saveOpen">
     <DialogContent>
       <DialogTitle>Save query</DialogTitle>

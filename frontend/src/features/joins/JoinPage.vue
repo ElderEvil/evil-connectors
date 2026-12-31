@@ -144,11 +144,12 @@ async function run() {
     </div>
     <p v-if="error" role="alert" class="break-words text-red">{{ error }}</p>
     <section v-if="result" class="space-y-2">
-      <p class="text-sm text-muted-foreground">
-        {{ result.row_count }} rows · {{ result.duration_ms }} ms
-        {{ result.truncated ? "· Truncated" : "" }}
-      </p>
-      <ResultGrid :columns="result.columns" :rows="result.rows" />
+      <ResultGrid
+        :duration="result.duration_ms"
+        :partial="result.truncated ? 'limit' : undefined"
+        :columns="result.columns"
+        :rows="result.rows"
+      />
     </section>
   </form>
 </template>

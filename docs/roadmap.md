@@ -6,8 +6,8 @@ Slice 21 introduced a read-only canvas. Slice 22 added [optional failure triage]
 
 Follow the [design rules](design.md) and work in this order.
 
-1. **Navigation** — Add Ctrl+K search across connections, tables and saved queries, a connection switcher and a full-width workspace.
-2. **Results grid** — Sort, filter, copy and export data in the shared grid.
+1. **Navigation (built)** — Use Ctrl+K search across connections, tables and saved queries, a connection switcher and a full-width workspace.
+2. **[Results grid](results-grid.md) (built)** — Sort, filter, copy and export data in the shared grid.
 3. **SQL editor** — Add syntax highlighting, completion, tabs and the ability to cancel a running query.
 4. **Row editing** — Review changes before saving them.
 5. **Comparison** — Compare two tables or two query results side by side.

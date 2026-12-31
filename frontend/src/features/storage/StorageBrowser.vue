@@ -435,13 +435,8 @@ async function download() {
           <ResultGrid
             :columns="preview.data.value.columns"
             :rows="preview.data.value.rows"
+            :partial="preview.data.value.truncated ? 'limit' : undefined"
           />
-          <p
-            v-if="preview.data.value.truncated"
-            class="text-xs text-muted-foreground"
-          >
-            Showing the first 50 rows.
-          </p>
         </template>
         <p v-else class="text-sm text-muted-foreground">
           Previews support CSV, JSON and Parquet files up to 4 MiB.
