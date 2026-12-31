@@ -1,4 +1,5 @@
 import re
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from time import monotonic
 from uuid import UUID
@@ -37,7 +38,8 @@ class PipelineService:
     def __init__(self, connectors: ConnectorService):
         if connectors.principal.key_connector_id is not None:
             raise AccessDenied("Sign in to use pipelines")
-        self.connectors = connectors
+        # Batches and edits lock pipeline rows across connector calls.
+        self.connectors = replace(connectors, keep_transaction=True)
         self.uid = connectors.principal.user_id
         self.repo = PipelineRepository(connectors.repository.session)
 

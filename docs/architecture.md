@@ -35,6 +35,8 @@ Every caller submits a trusted principal, connector ID, statement, execution mod
 
 The source database and application database have separate transactions. Rolling back an application transaction cannot undo a committed source write. Never retry a write solely because recording its outcome failed.
 
+`ConnectorService` ends its read transaction before handing out a source adapter, so a slow source cannot exhaust the application's connection pool. Commit pending application writes before requesting an adapter. `PipelineService` sets `keep_transaction` because its row locks must survive source calls.
+
 ## Frontend boundaries
 
 Group feature pages, components, composables and TanStack Query definitions under `frontend/src/features/<feature>/`. Start with `connections` for connector management and `workspace` for catalog browsing and SQL. Keep the router and authentication wiring at application scope, shared UI primitives in `src/components/ui/` and the generated SDK in `src/client/`.
