@@ -20,7 +20,7 @@ Charts include all your completed attempts in the rolling window, grouped by sta
 
 ## Review a failed run with Jev
 
-Enable `JEV_ENABLED=true` in the backend environment and supply `TYPESAFE_API_KEY` through the API process environment or secret manager. Restart the API. Keep the key out of the repository, frontend and worker. This integration runs independently of the optional Pydantic AI assistant and uses the base install.
+Enable `JEV_ENABLED=true` in the backend environment and supply `TYPESAFE_API_KEY` through the API process environment or secret manager. Alternatively, set `TYPESAFE_API_KEY_FILE` to the path of a private file containing only the token. The API reads it on demand. A nonempty `TYPESAFE_API_KEY` takes precedence. Restart the API after changing settings. Keep the key out of the repository, frontend and worker. This integration runs independently of the optional Pydantic AI assistant and uses the base install.
 
 Open **History** from the list or canvas, expand a failed attempt and select **Assess with Jev**. Opening history never contacts TypeSafe. Only a signed-in pipeline owner with current access to both connectors can request a decision. Connector keys cannot invoke it.
 

@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     # provider environment variables by Pydantic AI, never stored in settings.
     AI_ENABLED: bool = False
     JEV_ENABLED: bool = False
+    TYPESAFE_API_KEY_FILE: Path | None = None
     AI_MODEL: str = "openai:gpt-6.1-sol"
 
     SMTP_TLS: bool = True
