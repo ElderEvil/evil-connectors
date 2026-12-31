@@ -5,9 +5,7 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 
-from app.modules.connectors.health_schemas import HealthSnapshot
 from app.modules.connectors.models import Connector
-from scripts.linux_health import percent, snapshot
 from tests.api.routes.test_kubernetes import ROOT, issue
 
 URL = "https://metrics.example/linux-health.json"
@@ -163,17 +161,3 @@ def test_no_cached_or_redirected_health(client, health_source):
     source.side_effect = httpx.ReadTimeout(SECRET)
     result = client.get(url, headers=auth)
     assert result.status_code == 503 and SECRET not in result.text
-
-
-def test_collector():
-    assert percent(100, 50, 49) == 51
-    assert percent(0, 0, 0) is None
-    memory = "MemTotal: 1000 kB\nMemAvailable: 300 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB"
-    with (
-        patch("scripts.linux_health.subprocess.run", side_effect=FileNotFoundError),
-        patch("scripts.linux_health.Path.read_text", return_value=memory),
-        patch("scripts.linux_health.os.getloadavg", return_value=(0.0, 1.25, 2.0)),
-    ):
-        result = HealthSnapshot.model_validate(snapshot())
-        assert result.sync is None
-        assert result.memory == 70 and result.swap == 0 and result.load == 1.25

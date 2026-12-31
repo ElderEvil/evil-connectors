@@ -51,18 +51,29 @@ def clock_sync() -> str | None:
     return value if value in {"yes", "no"} else None
 
 
+def filesystem_usage() -> tuple[int | None, int | None]:
+    """Ignore immutable root images and measure the writable data filesystem."""
+    try:
+        fs = os.statvfs("/")
+        if fs.f_flag & os.ST_RDONLY:
+            fs = os.statvfs("/var")
+            if fs.f_flag & os.ST_RDONLY:
+                return None, None
+    except OSError:
+        return None, None
+    return (
+        percent(fs.f_blocks, fs.f_bfree, fs.f_bavail),
+        percent(fs.f_files, fs.f_ffree, fs.f_favail),
+    )
+
+
 def snapshot() -> dict[str, object]:
     memory, swap = memory_usage()
     try:
         load = os.getloadavg()[1]
     except OSError:
         load = None
-    try:
-        fs = os.statvfs("/")
-        disk = percent(fs.f_blocks, fs.f_bfree, fs.f_bavail)
-        inodes = percent(fs.f_files, fs.f_ffree, fs.f_favail)
-    except OSError:
-        disk = inodes = None
+    disk, inodes = filesystem_usage()
     return {
         "memory": memory,
         "swap": swap,
