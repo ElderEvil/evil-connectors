@@ -1,0 +1,127 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: prowler
+  namespace: evil-connectors-staging
+spec:
+  selector: {app: report-reader}
+  ports: [{name: https, port: 443, targetPort: 8443}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: report-settings
+  namespace: evil-connectors-staging
+data:
+  PROJECT_NAME: Evil Connectors Reports
+  FRONTEND_HOST: https://prowler.evil-connectors-staging.svc.cluster.local
+  PROWLER_CONNECTION_ID: CONNECTION_UUID
+  PROWLER_CONFIGMAP_URL: https://kubernetes.default.svc/api/v1/namespaces/posture/configmaps/prowler-report
+  CONNECTOR_FILE_ROOT: /tmp/connector-data
+  PUBLIC_SIGNUP: "false"
+  AI_ENABLED: "false"
+  JEV_ENABLED: "false"
+  OPENBLAS_NUM_THREADS: "1"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: report-proxy
+  namespace: evil-connectors-staging
+data:
+  default.conf: |
+    server {
+      listen 8443 ssl;
+      ssl_certificate /tls/tls.crt;
+      ssl_certificate_key /tls/tls.key;
+      ssl_protocols TLSv1.2 TLSv1.3;
+      access_log off;
+      server_tokens off;
+      location = /api/v1/connectors/CONNECTION_UUID/prowler {
+        if ($request_method != GET) { return 405; }
+        proxy_pass_request_body off;
+        proxy_pass_request_headers off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Authorization $http_authorization;
+        proxy_buffering off;
+        proxy_pass http://127.0.0.1:8000/api/v1/connectors/CONNECTION_UUID/prowler?;
+      }
+      location / { return 404; }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: report-reader
+  namespace: evil-connectors-staging
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: report-reader}
+  template:
+    metadata:
+      labels: {app: report-reader}
+    spec:
+      serviceAccountName: report-reader
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 10001
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: provision
+          image: CONNECTORS_IMAGE
+          command: [bash, -ec, "bash scripts/prestart.sh && python -m app.modules.connectors.prowler_admin prepare"]
+          envFrom: &settings
+            - configMapRef: {name: report-settings}
+            - secretRef: {name: app}
+          resources: &limits
+            requests: {cpu: 50m, memory: 192Mi}
+            limits: {cpu: 800m, memory: 400Mi}
+          securityContext: &restricted
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+      containers:
+        - name: api
+          image: CONNECTORS_IMAGE
+          command: [python, -m, uvicorn, app.main:app, --host, 127.0.0.1, --port, "8000", --no-access-log]
+          envFrom: *settings
+          resources: *limits
+          securityContext: *restricted
+          volumeMounts:
+            - {name: credentials, mountPath: /var/run/secrets/evil-connectors/prowler, readOnly: true}
+          readinessProbe:
+            exec:
+              command: [python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=3)"]
+            timeoutSeconds: 5
+            periodSeconds: 15
+        - name: proxy
+          image: docker.io/nginxinc/nginx-unprivileged@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+          command: [nginx, -g, "daemon off;"]
+          securityContext:
+            runAsUser: 101
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 200m, memory: 64Mi}
+          readinessProbe:
+            tcpSocket: {port: 8443}
+          volumeMounts:
+            - {name: tls, mountPath: /tls, readOnly: true}
+            - {name: proxy, mountPath: /etc/nginx/conf.d, readOnly: true}
+      volumes:
+        - name: credentials
+          projected:
+            defaultMode: 288
+            sources:
+              - serviceAccountToken: {path: token, expirationSeconds: 3600}
+              - configMap:
+                  name: kube-root-ca.crt
+                  items: [{key: ca.crt, path: ca.crt}]
+        - name: tls
+          secret: {secretName: report-server, defaultMode: 288}
+        - name: proxy
+          configMap: {name: report-proxy}

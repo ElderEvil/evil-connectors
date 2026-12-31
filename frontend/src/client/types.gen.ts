@@ -357,7 +357,7 @@ export type ConnectorCreate = {
  *
  * Supported source drivers.
  */
-export type ConnectorDriver = 'clickhouse' | 'redis' | 'kafka' | 'mongodb' | 'mysql' | 'mariadb' | 'postgres' | 'turso' | 'sqlite' | 'duckdb' | 's3';
+export type ConnectorDriver = 'clickhouse' | 'redis' | 'kafka' | 'kubernetes' | 'mongodb' | 'mysql' | 'mariadb' | 'postgres' | 'turso' | 'sqlite' | 'duckdb' | 's3';
 
 /**
  * ConnectorPublic
@@ -2921,6 +2921,52 @@ export type connectorsReadRelationshipsResponses = {
 };
 
 export type connectorsReadRelationshipsResponse = connectorsReadRelationshipsResponses[keyof connectorsReadRelationshipsResponses];
+
+export type connectorsReadProwlerReportData = {
+    body?: never;
+    path: {
+        /**
+         * Connection Id
+         */
+        connection_id: string;
+    };
+    query?: never;
+    url: '/api/v1/connectors/{connection_id}/prowler';
+};
+
+export type connectorsReadProwlerReportErrors = {
+    /**
+     * A scoped read-only key is required
+     */
+    403: unknown;
+    /**
+     * Report too large
+     */
+    413: unknown;
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+    /**
+     * Invalid ConfigMap or report
+     */
+    502: unknown;
+    /**
+     * Source unavailable
+     */
+    503: unknown;
+};
+
+export type connectorsReadProwlerReportError = connectorsReadProwlerReportErrors[keyof connectorsReadProwlerReportErrors];
+
+export type connectorsReadProwlerReportResponses = {
+    /**
+     * Successful Response
+     */
+    200: string;
+};
+
+export type connectorsReadProwlerReportResponse = connectorsReadProwlerReportResponses[keyof connectorsReadProwlerReportResponses];
 
 export type dashboardReadDashboardData = {
     body?: never;

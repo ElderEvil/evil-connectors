@@ -16,6 +16,7 @@ from app.modules.connectors.adapters import (
     build_adapter,
 )
 from app.modules.connectors.adapters.kafka import KafkaAdapter
+from app.modules.connectors.adapters.kubernetes import KubernetesAdapter
 from app.modules.connectors.configuration import (
     prepare_connection,
     resolve_config,
@@ -49,6 +50,16 @@ from app.shared.principal import Principal
 
 
 def _adapter_for(connector: Connector) -> SourceAdapter:
+    if (
+        connector.driver == ConnectorDriver.KUBERNETES
+        and connector.id == settings.PROWLER_CONNECTION_ID
+    ):
+        if (
+            not settings.PROWLER_CONFIGMAP_URL
+            or connector.endpoint != settings.PROWLER_CONFIGMAP_URL
+        ):
+            raise InvalidConnection("The configured report source has changed.")
+        return KubernetesAdapter(saved_config(connector), projected=True)
     return build_adapter(
         ConnectorDriver(connector.driver),
         saved_config(connector),
@@ -126,6 +137,18 @@ class ConnectorService:
         if not isinstance(adapter, SQLAdapter):
             raise InvalidConnection("This connector does not support SQL")
         return adapter
+
+    def prowler_report(self, connector_id: uuid.UUID) -> str:
+        if (
+            not self.principal.key_id
+            or self.principal.key_can_write
+            or self.principal.key_connector_id != connector_id
+        ):
+            raise AccessDenied("Use a read-only API key scoped to this connection.")
+        adapter = _adapter_for(self._get(connector_id))
+        if not isinstance(adapter, KubernetesAdapter):
+            raise InvalidConnection("Choose a Kubernetes report connection.")
+        return adapter.report()
 
     def events_for(self, connector_id: uuid.UUID) -> KafkaAdapter:
         adapter = _adapter_for(self._get(connector_id))
@@ -244,6 +267,8 @@ class ConnectorService:
         connector_in: ConnectorUpdate,
     ) -> ConnectorPublic:
         connector = self._get(connector_id, manage=True)
+        if connector.id == settings.PROWLER_CONNECTION_ID:
+            raise AccessDenied("This report source is managed by the operator.")
         name = connector_in.name
         if name is not None and self.repository.name_exists(
             connector.owner_id, name, connector.id

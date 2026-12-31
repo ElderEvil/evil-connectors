@@ -100,3 +100,28 @@ Authorized SQL executions through `/execute` and key-authenticated calls to `/qu
 A null `success` means the attempt is in progress or its outcome was lost. Check the destination before retrying. A failure to reserve the event prevents execution. A failure to record the outcome after a source commit leaves the attempt unresolved.
 
 Schedule `uv run python -m app.modules.audit.prune` from `backend/` daily with the application database settings. It removes events older than `AUDIT_RETENTION_DAYS` (default 90). Without this job events remain in the database. Archive them separately before pruning if longer retention is needed.
+
+## Kubernetes reports
+
+A Kubernetes connection reads one existing ConfigMap over verified HTTPS. It never runs Prowler, lists resources, reads Secrets or loads kubeconfig. Keep the ConfigMap dedicated to this report. Restrict its readers and exclude sensitive data.
+
+Use **New connection → Kubernetes / Prowler** for an external cluster. Supply the HTTPS URL of a named ConfigMap and a bearer token with only `get` on that name. Saving encrypts the token under the application secret. Changing the URL requires a fresh token. For the [private k3s service](prowler.md), use the projected service account instead.
+
+Store UTF-8 semicolon-delimited CSV in `data["prowler.csv"]`. The limit is 1,048,576 bytes, including header and line endings. Use [Prowler's CSV fields](https://github.com/prowler-cloud/prowler/blob/master/prowler/lib/outputs/csv/csv.py). Include at least one finding, unique headers, a consistent field count and these columns.
+
+| Field | Rule |
+| --- | --- |
+| PROVIDER | kubernetes |
+| ACCOUNT_UID | One nonempty [cluster identifier](https://github.com/prowler-cloud/prowler/blob/master/prowler/lib/outputs/finding.py) across all rows |
+| CHECK_ID | Nonempty check identifier |
+| STATUS | PASS, FAIL or MANUAL |
+
+Use a read-only key from **Manage access** for `GET /api/v1/connectors/{connection_id}/prowler`. Supply it in the Authorization Bearer header. The response is uncached `text/csv`. Other ConfigMap entries stay private. Sessions, write keys and keys for other connections cannot download the report. Revocation takes effect on subsequent requests.
+
+| HTTP | Meaning |
+| --- | --- |
+| 401 | Missing, expired, revoked or invalid key |
+| 403 | Wrong scope, write key or session |
+| 413 | CSV or upstream response exceeds its bound |
+| 502 | Invalid ConfigMap or malformed or mixed-cluster report |
+| 503 | Source inaccessible, report ConfigMap not published, or Kubernetes denies access |

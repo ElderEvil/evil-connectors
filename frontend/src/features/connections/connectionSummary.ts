@@ -11,6 +11,7 @@ export function connectionSummary(
     case "storage":
       if (detailed) return [connector.endpoint, connector.region].join(" · ")
       return connector.endpoint ?? spec.shortLabel
+    case "kubernetes":
     case "kafka":
     case "mongodb":
     case "turso":

@@ -28,7 +28,7 @@ import { extractErrorMessage, handleError } from "@/utils"
 import ServerFields from "./ServerFields.vue"
 import KafkaFields from "./KafkaFields.vue"
 import MongoFields from "./MongoFields.vue"
-import TursoFields from "./TursoFields.vue"
+import TokenFields from "./TokenFields.vue"
 import StorageFields from "./StorageFields.vue"
 import FileFields from "./FileFields.vue"
 import { drivers } from "../drivers.gen"
@@ -122,7 +122,7 @@ function onSubmit() {
             {{
               isEdit
                 ? "Update this connection."
-                : "Connect a database or S3-compatible store."
+                : "Choose a driver and enter the connection settings."
             }}
           </DialogDescription>
         </DialogHeader>
@@ -176,8 +176,10 @@ function onSubmit() {
             :form="form"
             :is-edit="isEdit"
           />
-          <TursoFields
-            v-else-if="driverSpec.form === 'turso'"
+          <TokenFields
+            v-else-if="
+              driverSpec.form === 'turso' || driverSpec.form === 'kubernetes'
+            "
             :form="form"
             :is-edit="isEdit"
           />

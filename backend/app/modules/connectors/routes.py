@@ -3,8 +3,11 @@ from typing import Annotated
 
 from evillab_kit import MessageResponse, Pagination
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import PlainTextResponse
 
 from app.api.deps import SessionDep, TokenDep, get_current_user
+from app.modules.connectors.adapters.base import AdapterError
+from app.modules.connectors.adapters.kubernetes import InvalidReport, ReportTooLarge
 from app.modules.connectors.assistant import (
     SchemaAnswer,
     SchemaQuestion,
@@ -219,3 +222,32 @@ def read_relationships(
     schema: str = Query(min_length=1, max_length=128),
 ) -> Relationships:
     return connectors.relationships(connector_id, schema)
+
+
+class ProwlerCSV(PlainTextResponse):
+    media_type = "text/csv"
+
+
+@router.get(
+    "/{connection_id}/prowler",
+    response_class=ProwlerCSV,
+    responses={
+        403: {"description": "A scoped read-only key is required"},
+        413: {"description": "Report too large"},
+        502: {"description": "Invalid ConfigMap or report"},
+        503: {"description": "Source unavailable"},
+    },
+)
+def read_prowler_report(connection_id: uuid.UUID, connectors: Connectors) -> ProwlerCSV:
+    headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+    try:
+        report = connectors.prowler_report(connection_id)
+    except ReportTooLarge as exc:
+        raise HTTPException(413, str(exc), headers=headers) from None
+    except InvalidReport as exc:
+        raise HTTPException(502, str(exc), headers=headers) from None
+    except AdapterError:
+        raise HTTPException(
+            503, "Kubernetes report unavailable.", headers=headers
+        ) from None
+    return ProwlerCSV(report, headers=headers)

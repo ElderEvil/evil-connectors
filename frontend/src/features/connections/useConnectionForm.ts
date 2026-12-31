@@ -116,12 +116,12 @@ export function useConnectionForm(
           })
         return
       }
-      if (values.driver === "turso") {
+      if (values.driver === "turso" || values.driver === "kubernetes") {
         if (!values.endpoint.trim())
           ctx.addIssue({
             code: "custom",
             path: ["endpoint"],
-            message: "Enter a database URL",
+            message: "Enter the endpoint URL",
           })
         if (
           !values.password &&
@@ -131,7 +131,7 @@ export function useConnectionForm(
           ctx.addIssue({
             code: "custom",
             path: ["password"],
-            message: "Enter the database auth token for this URL",
+            message: "Enter the access token for this URL",
           })
         return
       }
@@ -235,7 +235,12 @@ export function useConnectionForm(
   )
   function changeDriver(event: Event) {
     const driver = (event.target as HTMLSelectElement).value as ConnectorDriver
-    if (driver === "kafka" || driver === "turso" || driver === "mongodb")
+    if (
+      driver === "kubernetes" ||
+      driver === "kafka" ||
+      driver === "turso" ||
+      driver === "mongodb"
+    )
       form.values.endpoint = ""
     if (driver === "s3") form.values.endpoint = "http://127.0.0.1:9000"
     form.values.database = driver === "redis" ? "0" : ""
@@ -260,7 +265,7 @@ export function useConnectionForm(
         endpoint: form.values.endpoint.trim(),
         username: form.values.username.trim() || null,
       }
-    if (driver === "turso")
+    if (driver === "turso" || driver === "kubernetes")
       return { driver, endpoint: form.values.endpoint.trim() }
     if (driver === "s3")
       return {
