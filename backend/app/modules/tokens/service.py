@@ -1,14 +1,13 @@
-import secrets
 from datetime import timedelta
 from uuid import UUID
 
 from evillab_kit import AccessDenied, NotFound, utcnow
+from evillab_kit.tokens import digest_token, issue_token
 from sqlmodel import Session
 
 from app.modules.audit.service import AuditService
 from app.modules.connectors.repository import ConnectorRepository
 from app.modules.connectors.service import ConnectorService
-from app.modules.permissions.service import digest
 from app.modules.tokens.models import PersonalToken
 from app.modules.tokens.repository import TokenRepository
 from app.modules.tokens.schemas import IssuedToken, TokenCreate, TokenPublic
@@ -21,7 +20,7 @@ def authenticate_personal(
     session: Session, secret: str
 ) -> tuple[PersonalToken, list[UUID]] | None:
     repo = TokenRepository(session)
-    token = repo.active(digest(secret))
+    token = repo.active(digest_token(secret))
     if token is None or not (
         ids := repo.connections(token.user_id, [token.id])[token.id]
     ):
@@ -52,10 +51,10 @@ class TokenService:
         for cid in request.connector_ids:
             if service.read_connector(cid).owner_id != self.actor.user_id:
                 raise AccessDenied("Select connections you own")
-        secret = PREFIX + secrets.token_urlsafe(32)
+        secret, digest = issue_token(PREFIX)
         token = PersonalToken(
             user_id=self.actor.user_id,
-            digest=digest(secret),
+            digest=digest,
             expires_at=utcnow() + timedelta(days=request.days),
             **request.model_dump(exclude={"days", "connector_ids"}),
         )

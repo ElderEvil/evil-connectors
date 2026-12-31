@@ -1,3 +1,4 @@
+import json
 import os
 from unittest.mock import patch
 from uuid import uuid4
@@ -46,7 +47,7 @@ def test_turso_tokens(client, normal_user_token_headers):
         {"endpoint": "https://other"},
     ]:
         assert client.put(base, headers=h, json=change).status_code == 422
-    with patch("app.modules.connectors.adapters.turso.httpx.stream") as stream:
+    with patch("httpx.AsyncHTTPTransport.handle_async_request") as send:
         assert (
             client.post(
                 ROOT + "test",
@@ -59,13 +60,20 @@ def test_turso_tokens(client, normal_user_token_headers):
             ).status_code
             == 422
         )
-        stream.assert_not_called()
-        stream.return_value.__enter__.return_value = httpx.Response(401, text=TOKEN)
-        denied = client.post(base + "/test", headers=h)
-        assert not denied.json()["ok"] and TOKEN not in denied.text
-        assert stream.call_args.args[1] == "https://demo.turso.io/v2/pipeline"
-        assert stream.call_args.kwargs["headers"]["Authorization"] == "Bearer " + TOKEN
-        assert not stream.call_args.kwargs["follow_redirects"]
+        send.assert_not_called()
+        for status in (401, 403):
+            send.return_value = httpx.Response(status, text=TOKEN)
+            denied = client.post(base + "/test", headers=h)
+            assert not denied.json()["ok"] and TOKEN not in denied.text
+            assert "Turso denied access" in denied.json()["message"]
+            request = send.call_args.args[0]
+            assert str(request.url) == "https://demo.turso.io/v2/pipeline"
+            assert request.headers["Authorization"] == "Bearer " + TOKEN
+        send.return_value = httpx.Response(
+            302, headers={"location": "https://other.example"}
+        )
+        assert not client.post(base + "/test", headers=h).json()["ok"]
+        assert send.call_count == 3
 
 
 def test_turso_wire():
@@ -75,20 +83,20 @@ def test_turso_wire():
         "rows": [[{"type": "integer", "value": "42"}], [{"type": "null"}]],
         "affected_row_count": 0,
     }
-    with patch("app.modules.connectors.adapters.turso.httpx.stream") as stream:
+    with patch("httpx.AsyncHTTPTransport.handle_async_request") as send:
 
         def respond():
-            stream.return_value.__enter__.return_value = httpx.Response(
-                200,
-                request=httpx.Request("POST", "https://example.org"),
-                json={"results": [{"type": "ok", "response": {"result": data}}]},
-            )
+            raw = json.dumps(
+                {"results": [{"type": "ok", "response": {"result": data}}]}
+            ).encode()
+            send.return_value = httpx.Response(200, stream=httpx.ByteStream(raw))
 
         respond()
         result = adapter.execute_query("select 42", max_rows=1)
         assert result.rows == [[42]] and result.truncated
         assert (
-            "LIMIT 2" in stream.call_args.kwargs["json"]["requests"][0]["stmt"]["sql"]
+            "LIMIT 2"
+            in json.loads(send.call_args.args[0].content)["requests"][0]["stmt"]["sql"]
         )
         respond()
         adapter.append_rows(
@@ -100,8 +108,13 @@ def test_turso_wire():
                 duration_ms=1,
             ),
         )
-        stmt = stream.call_args.kwargs["json"]["requests"][0]["stmt"]
+        stmt = json.loads(send.call_args.args[0].content)["requests"][0]["stmt"]
         assert "O'Hara" not in stmt["sql"] and stmt["args"][0]["value"] == "O'Hara"
+        send.return_value = httpx.Response(
+            200, headers={"Content-Length": str(16 * 1024 * 1024 + 1)}
+        )
+        with pytest.raises(AdapterError, match="Turso response exceeds 16 MiB"):
+            adapter.execute_query("select 42", max_rows=1)
         with pytest.raises(AdapterError):
             adapter.execute_statement("select 1;select 2")
 

@@ -10,6 +10,7 @@ from sqlmodel import select
 from app.core.config import settings
 from app.modules.audit.models import AuditEvent
 from app.modules.mcp.server import register_mcp
+from app.modules.permissions.models import ConnectorKey
 from app.modules.tokens.models import PersonalToken
 from tests.api.routes.test_access import create
 from tests.api.routes.test_pipelines import P
@@ -169,3 +170,26 @@ def test_pipeline_scope_requires_both_endpoints(client, pair, monkeypatch):
             "jev_available"
         ]
     client.delete(P + pid, headers=h)
+
+
+def test_existing_token_digests(client, pair, db):
+    owner, bases, ids = pair
+    scoped = client.post(
+        bases[0] + "/keys", headers=owner, json={"name": "legacy"}
+    ).json()
+    personal = issue(client, owner, ids)
+    key = db.get(ConnectorKey, UUID(scoped["id"]))
+    token = db.get(PersonalToken, UUID(personal["id"]))
+    assert key and token
+    key.digest = "2908227872081d016d85c7f967b8b82b37622d09c10c61dec0978cf71b5e0a45"
+    token.digest = "09f62404d38299a5f4b80cef30b02ab2fd2e8fa692ad9f4e727afe3052a4fe93"
+    db.commit()
+    assert (
+        client.get(
+            bases[0] + "/catalog/schemas",
+            headers={"Authorization": "Bearer ec_" + "A" * 43},
+        ).status_code
+        == 200
+    )
+    server = client, {"Authorization": "Bearer ecp_" + "A" * 43}
+    assert {c["id"] for c in call(server, "list_connections")["result"]} == set(ids)

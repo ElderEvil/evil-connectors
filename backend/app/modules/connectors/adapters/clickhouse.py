@@ -4,11 +4,14 @@ import json
 from time import perf_counter
 
 import httpx
+from evillab_kit.http import FetchError, ResponseTooLarge, bounded_fetch
 
 from app.modules.connectors.adapters.base import AdapterError
 from app.modules.connectors.adapters.server import ServerAdapter
 from app.modules.connectors.adapters.sql import first_keyword, insert_target
 from app.modules.connectors.schemas import ForeignKey, QueryResult, StatementResult
+
+FETCH_TIMEOUT = 20
 
 
 class ClickHouseAdapter(ServerAdapter):
@@ -51,7 +54,7 @@ class ClickHouseAdapter(ServerAdapter):
                 port=c.port or (8443 if tls else 8123),
                 path="/",
             )
-            with httpx.stream(
+            body = bounded_fetch(
                 "POST",
                 url,
                 params=options,
@@ -60,18 +63,9 @@ class ClickHouseAdapter(ServerAdapter):
                     "X-ClickHouse-Key": c.password or "",
                 },
                 content=statement.encode(),
-                trust_env=False,
-                timeout=20,
-                follow_redirects=False,
-            ) as response:
-                response.raise_for_status()
-                body = bytearray()
-                for chunk in response.iter_bytes():
-                    body.extend(chunk)
-                    if len(body) > 16 * 1024 * 1024:
-                        raise AdapterError(
-                            "Result exceeds 16 MiB. Select fewer or smaller rows."
-                        )
+                timeout=FETCH_TIMEOUT,
+                max_bytes=16 * 1024 * 1024,
+            )
             data = json.loads(body) if body.strip() else {"meta": [], "data": []}
             columns = [field["name"] for field in data["meta"]]
             rows = data["data"]
@@ -79,8 +73,12 @@ class ClickHouseAdapter(ServerAdapter):
                 not isinstance(row, list) or len(row) != len(columns) for row in rows
             ):
                 raise ValueError
+        except ResponseTooLarge:
+            raise AdapterError(
+                "Result exceeds 16 MiB. Select fewer or smaller rows."
+            ) from None
         except (
-            httpx.HTTPError,
+            FetchError,
             httpx.InvalidURL,
             ValueError,
             KeyError,

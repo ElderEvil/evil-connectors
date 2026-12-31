@@ -1,3 +1,5 @@
+import json
+import ssl
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
@@ -25,6 +27,10 @@ def resource(report=CSV):
     }
 
 
+def config_map(payload):
+    return httpx.Response(200, stream=httpx.ByteStream(json.dumps(payload).encode()))
+
+
 def body(url=URL):
     return {
         "driver": "kubernetes",
@@ -48,7 +54,7 @@ def report_source(client, normal_user_token_headers):
     assert created.is_success and TOKEN not in created.text
     base = ROOT + created.json()["id"]
     auth, kid = issue(client, base, owner)
-    with patch("httpx.HTTPTransport.handle_request") as transport:
+    with patch("httpx.AsyncHTTPTransport.handle_async_request") as transport:
         yield base, auth, kid, transport
     client.delete(base, headers=owner)
 
@@ -82,7 +88,7 @@ def test_kubernetes_connection(client, normal_user_token_headers, report_source,
     )
     assert client.put(base, headers=auth, json={"name": "other"}).status_code == 403
     transport.assert_not_called()
-    transport.return_value = httpx.Response(200, json=resource())
+    transport.return_value = config_map(resource())
     response = client.get(base + "/prowler", headers=auth)
     assert response.status_code == 200 and response.content == CSV.encode()
     assert response.headers["content-type"] == "text/csv; charset=utf-8"
@@ -133,7 +139,7 @@ def test_malformed_report(client, report_source):
             ]
         ],
     ]:
-        transport.return_value = httpx.Response(200, json=payload)
+        transport.return_value = config_map(payload)
         response = client.get(base + "/prowler", headers=auth)
         assert response.status_code == 502 and "private" not in response.text
 
@@ -141,7 +147,7 @@ def test_malformed_report(client, report_source):
 def test_importable_failures(client, report_source):
     base, auth, _, transport = report_source
     csv = CSV + ROW.replace("PASS", "FAIL").replace("high", "HIGH")
-    transport.return_value = httpx.Response(200, json=resource(csv))
+    transport.return_value = config_map(resource(csv))
     assert client.get(base + "/prowler", headers=auth).content == csv.encode()
 
 
@@ -152,12 +158,12 @@ def test_report_byte_limit(client, report_source):
         prefix + ("a" * 65535 + "\n" + "kubernetes;cluster;id;Title;PASS;low;pod;") * 15
     )
     report += "a" * (kubernetes.MAX_REPORT - len(report) - 2) + "é"
-    transport.return_value = httpx.Response(200, json=resource(report))
+    transport.return_value = config_map(resource(report))
     assert client.get(base + "/prowler", headers=auth).content == report.encode()
-    transport.return_value = httpx.Response(200, json=resource(report + "a"))
+    transport.return_value = config_map(resource(report + "a"))
     assert client.get(base + "/prowler", headers=auth).status_code == 413
     transport.return_value = httpx.Response(
-        200, content=b"x" * (kubernetes.MAX_ENVELOPE + 1)
+        200, stream=httpx.ByteStream(b"x" * (kubernetes.MAX_ENVELOPE + 1))
     )
     assert client.get(base + "/prowler", headers=auth).status_code == 413
 
@@ -165,6 +171,7 @@ def test_report_byte_limit(client, report_source):
 def test_unavailable(client, normal_user_token_headers, report_source):
     base, auth, _, transport = report_source
     transport.side_effect = [
+        httpx.Response(206),
         httpx.Response(302, headers={"Location": "https://elsewhere.example"}),
         httpx.Response(403),
         httpx.Response(404),
@@ -172,12 +179,14 @@ def test_unavailable(client, normal_user_token_headers, report_source):
         httpx.ReadTimeout(TOKEN),
         httpx.ConnectError(TOKEN),
     ]
-    for _ in range(6):
+    for _ in range(7):
         response = client.get(base + "/prowler", headers=auth)
         assert response.status_code == 503 and "private" not in response.text
-    assert transport.call_count == 6
+    assert transport.call_count == 7
     transport.side_effect = None
-    transport.return_value = httpx.Response(200, text="not json")
+    transport.return_value = httpx.Response(200, headers={"Content-Encoding": "gzip"})
+    assert client.get(base + "/prowler", headers=auth).status_code == 502
+    transport.return_value = httpx.Response(200, stream=httpx.ByteStream(b"not json"))
     assert not client.post(
         ROOT + "test", headers=normal_user_token_headers, json=body()
     ).json()["ok"]
@@ -193,21 +202,26 @@ def test_projected_credentials(
     monkeypatch.setattr(settings, "PROWLER_CONNECTION_ID", UUID(base.split("/")[-1]))
     monkeypatch.setattr(settings, "PROWLER_CONFIGMAP_URL", url)
     monkeypatch.setattr(kubernetes, "SERVICE_ACCOUNT", tmp_path)
-    with patch("httpx.stream") as stream, patch("ssl.create_default_context"):
+    with (
+        patch("httpx.AsyncHTTPTransport.handle_async_request") as transport,
+        patch(
+            "ssl.create_default_context", return_value=ssl.create_default_context()
+        ) as context,
+    ):
         assert client.get(base + "/prowler", headers=auth).status_code == 503
-        stream.assert_not_called()
+        transport.assert_not_called()
         for token in ("rotated", "renewed"):
             (tmp_path / "token").write_text(token)
-            stream.return_value.__enter__.return_value = httpx.Response(
-                200, json=resource()
-            )
+            transport.return_value = config_map(resource())
             assert client.get(base + "/prowler", headers=auth).text == CSV
             assert (
-                stream.call_args.kwargs["headers"]["Authorization"] == "Bearer " + token
+                transport.call_args.args[0].headers["Authorization"]
+                == "Bearer " + token
             )
         monkeypatch.setattr(settings, "PROWLER_CONFIGMAP_URL", url + "2")
         assert client.get(base + "/prowler", headers=auth).status_code == 422
-        assert stream.call_count == 2
+        assert transport.call_count == 2
+        context.assert_called_with(cafile=str(tmp_path / "ca.crt"))
     client.delete(base, headers=owner)
 
 
