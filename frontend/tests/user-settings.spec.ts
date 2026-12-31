@@ -256,25 +256,36 @@ test("Selected mode is preserved across sessions", async ({ page }) => {
   expect(isDarkMode).toBe(true)
 })
 
-test("User can switch color palettes", async ({ page }) => {
+test("Palette previews follow display mode and selection survives reload", async ({
+  page,
+}) => {
   await page.goto("/settings")
-
-  await page.getByTestId("theme-button").click()
-  await page.getByTestId("palette-hetzner").click()
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "hetzner")
-  await expect(page.getByTestId("palette-hetzner")).not.toBeVisible()
-
-  await page.reload()
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "hetzner")
-
-  await page.getByTestId("theme-button").click()
-  await page.getByTestId("palette-kanagawa").click()
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "kanagawa")
-
-  await page.reload()
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "kanagawa")
-
-  await page.getByTestId("theme-button").click()
-  await page.getByTestId("palette-catppuccin").click()
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "catppuccin")
+  const menu = page.getByTestId("theme-button")
+  for (const [id, dark, light] of [
+    ["blood", "rgb(10, 10, 10)", "rgb(250, 248, 243)"],
+    ["hemo", "rgb(22, 17, 39)", "rgb(255, 243, 246)"],
+    ["hetzner", "rgb(11, 13, 16)", "rgb(255, 255, 255)"],
+    ["catppuccin", "rgb(30, 30, 46)", "rgb(239, 241, 245)"],
+  ] as const) {
+    await menu.click()
+    const choice = page.getByTestId("palette-" + id)
+    await choice.click()
+    await page.reload()
+    await expect(page.locator("html")).toHaveAttribute("data-theme", id)
+    for (const [mode, base] of [
+      ["dark", dark],
+      ["light", light],
+    ]) {
+      await menu.click()
+      await page.getByTestId(mode + "-mode").click()
+      await expect(page.locator("body")).toHaveCSS("background-color", base)
+      await menu.click()
+      await expect(choice).toHaveAttribute("aria-current", "true")
+      await expect(choice.locator(".palette-preview")).toHaveCSS(
+        "background-image",
+        /conic-gradient/,
+      )
+      await page.keyboard.press("Escape")
+    }
+  }
 })

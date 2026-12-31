@@ -1,20 +1,16 @@
 import { computed, reactive } from "vue"
 
 export type Theme = "dark" | "light" | "system"
-export type ThemePalette = "catppuccin" | "hetzner" | "kanagawa"
 
-export const palettes: { id: ThemePalette; label: string }[] = [
-  { id: "catppuccin", label: "Catppuccin" },
+export const palettes = [
+  { id: "blood", label: "Blood" },
+  { id: "hemo", label: "Hemo" },
   { id: "hetzner", label: "Hetzner" },
-  { id: "kanagawa", label: "Kanagawa" },
-]
-
+  { id: "catppuccin", label: "Catppuccin" },
+] as const
+type ThemePalette = (typeof palettes)[number]["id"]
+const PALETTE_KEY = "evil-connectors-palette"
 const STORAGE_KEY = "vite-ui-theme"
-const PALETTE_STORAGE_KEY = "evil-connectors-palette"
-
-function isPalette(value: unknown): value is ThemePalette {
-  return palettes.some((palette) => palette.id === value)
-}
 
 function systemPrefersDark() {
   return window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -28,9 +24,9 @@ function resolve(theme: Theme): "dark" | "light" {
 }
 
 const state = reactive({
+  palette: "catppuccin" as ThemePalette,
   theme: "dark" as Theme,
   resolved: "dark" as "dark" | "light",
-  palette: "catppuccin" as ThemePalette,
 })
 
 function apply(theme: Theme) {
@@ -38,13 +34,14 @@ function apply(theme: Theme) {
   const root = document.documentElement
   root.classList.remove("light", "dark")
   root.classList.add(resolved)
-  root.dataset.theme = state.palette
   state.resolved = resolved
-}
-
-function applyPalette(palette: ThemePalette) {
-  state.palette = palette
-  document.documentElement.dataset.theme = palette
+  root.dataset.theme = state.palette
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute(
+      "content",
+      getComputedStyle(root).getPropertyValue("--background").trim(),
+    )
 }
 
 let initialized = false
@@ -53,9 +50,10 @@ export function initTheme() {
   if (initialized) return
   initialized = true
   const stored = (localStorage.getItem(STORAGE_KEY) as Theme | null) ?? "dark"
+  const palette = document.documentElement.dataset.theme
+  state.palette =
+    palettes.find((item) => item.id === palette)?.id ?? "catppuccin"
   state.theme = stored
-  const storedPalette = localStorage.getItem(PALETTE_STORAGE_KEY)
-  state.palette = isPalette(storedPalette) ? storedPalette : "catppuccin"
   apply(stored)
   window
     .matchMedia("(prefers-color-scheme: dark)")
@@ -73,14 +71,15 @@ export function useTheme() {
     apply(theme)
   }
   const setPalette = (palette: ThemePalette) => {
-    localStorage.setItem(PALETTE_STORAGE_KEY, palette)
-    applyPalette(palette)
+    localStorage.setItem(PALETTE_KEY, palette)
+    state.palette = palette
+    apply(state.theme)
   }
   return {
+    palette: computed(() => state.palette),
+    setPalette,
     theme: computed(() => state.theme),
     resolvedTheme: computed(() => state.resolved),
-    palette: computed(() => state.palette),
     setTheme,
-    setPalette,
   }
 }

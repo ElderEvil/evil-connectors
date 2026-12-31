@@ -117,7 +117,7 @@ function notify() {
       <h1 class="text-3xl font-semibold tracking-tight">Styleguide</h1>
       <p class="max-w-2xl text-muted-foreground">
         Catppuccin Mocha is the default dark theme, with Catppuccin Latte as its
-        light counterpart. The Hetzner and Kanagawa palettes fill the same
+        light counterpart. Blood, Hemo and Hetzner fill the same
         <code class="text-lavender">--ctp-*</code> roles; switch between them in
         the appearance menu. Every colour is a CSS variable: the palette below
         feeds the semantic tokens, and the shadcn-style primitives in
