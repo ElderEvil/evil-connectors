@@ -9,8 +9,10 @@ import Label from "@/components/ui/Label.vue"
 import LoadingButton from "@/components/ui/LoadingButton.vue"
 import PasswordInput from "@/components/ui/PasswordInput.vue"
 import { useZodForm } from "@/lib/form"
+import { usePublicSignup } from "@/composables/usePublicSignup"
 import { useAuth } from "@/stores/auth"
 
+const { data: publicSignup } = usePublicSignup()
 const schema = z.object({
   username: z.email({ message: "Invalid email address" }),
   password: z
@@ -85,7 +87,7 @@ function onSubmit() {
         </LoadingButton>
       </div>
 
-      <div class="text-center text-sm">
+      <div v-if="publicSignup" class="text-center text-sm">
         Don't have an account yet?
         <RouterLink to="/signup" class="underline underline-offset-4">
           Sign up

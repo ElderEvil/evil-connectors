@@ -9,8 +9,10 @@ import Label from "@/components/ui/Label.vue"
 import LoadingButton from "@/components/ui/LoadingButton.vue"
 import PasswordInput from "@/components/ui/PasswordInput.vue"
 import { useZodForm } from "@/lib/form"
+import { usePublicSignup } from "@/composables/usePublicSignup"
 import { useAuth } from "@/stores/auth"
 
+const { data: publicSignup, isError } = usePublicSignup()
 const schema = z
   .object({
     email: z.email({ message: "Invalid email address" }),
@@ -47,7 +49,26 @@ function onSubmit() {
 
 <template>
   <AuthLayout>
-    <form class="flex flex-col gap-6" novalidate @submit.prevent="onSubmit">
+    <div v-if="!publicSignup" class="space-y-4 text-center">
+      <p role="status">
+        {{
+          isError
+            ? "Could not check registration availability."
+            : publicSignup === false
+              ? "Public registration is disabled."
+              : "Checking registration…"
+        }}
+      </p>
+      <RouterLink to="/login" class="underline underline-offset-4"
+        >Log in</RouterLink
+      >
+    </div>
+    <form
+      v-else
+      class="flex flex-col gap-6"
+      novalidate
+      @submit.prevent="onSubmit"
+    >
       <div class="flex flex-col items-center gap-2 text-center">
         <h1 class="text-2xl font-bold">Create an account</h1>
       </div>
