@@ -2,6 +2,7 @@ import { computed, watch } from "vue"
 import { z } from "zod"
 import type { ConnectorDriver, ConnectorPublic } from "@/client"
 import { useZodForm } from "@/lib/form"
+import { tokenFields } from "./tokenFields"
 import { drivers } from "./drivers.gen"
 
 const driverIds = Object.keys(drivers) as [
@@ -116,15 +117,13 @@ export function useConnectionForm(
           })
         return
       }
-      if (values.driver === "turso" || values.driver === "kubernetes") {
+      const fields = tokenFields(values.driver)
+      if (fields) {
         if (!values.endpoint.trim())
           ctx.addIssue({
             code: "custom",
             path: ["endpoint"],
-            message:
-              values.driver === "turso"
-                ? "Enter a database URL"
-                : "Enter a ConfigMap URL",
+            message: "Enter a " + fields.label.toLowerCase(),
           })
         if (
           !values.password &&
@@ -135,9 +134,11 @@ export function useConnectionForm(
             code: "custom",
             path: ["password"],
             message:
-              values.driver === "turso"
-                ? "Enter the database auth token for this URL"
-                : "Enter the Kubernetes bearer token for this URL",
+              "Enter the " +
+              (values.driver === "kubernetes"
+                ? fields.token
+                : fields.token.toLowerCase()) +
+              " for this URL",
           })
         return
       }
@@ -241,12 +242,7 @@ export function useConnectionForm(
   )
   function changeDriver(event: Event) {
     const driver = (event.target as HTMLSelectElement).value as ConnectorDriver
-    if (
-      driver === "kubernetes" ||
-      driver === "kafka" ||
-      driver === "turso" ||
-      driver === "mongodb"
-    )
+    if (tokenFields(driver) || driver === "kafka" || driver === "mongodb")
       form.values.endpoint = ""
     if (driver === "s3") form.values.endpoint = "http://127.0.0.1:9000"
     form.values.database = driver === "redis" ? "0" : ""
@@ -271,7 +267,7 @@ export function useConnectionForm(
         endpoint: form.values.endpoint.trim(),
         username: form.values.username.trim() || null,
       }
-    if (driver === "turso" || driver === "kubernetes")
+    if (tokenFields(driver))
       return { driver, endpoint: form.values.endpoint.trim() }
     if (driver === "s3")
       return {

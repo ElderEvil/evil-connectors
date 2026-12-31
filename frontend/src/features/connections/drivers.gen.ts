@@ -2,6 +2,17 @@
 import type { ConnectorDriver } from "@/client"
 
 export const drivers = {
+  linux_health: {
+    label: "Linux health",
+    shortLabel: "Linux health",
+    form: "linux_health",
+    port: null,
+    tlsPort: null,
+    fixedDriver: true,
+    catalog: false,
+    query: false,
+    upsert: false,
+  },
   kubernetes: {
     label: "Kubernetes / Prowler",
     shortLabel: "Kubernetes",

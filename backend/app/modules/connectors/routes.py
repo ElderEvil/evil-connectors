@@ -2,17 +2,19 @@ import uuid
 from typing import Annotated
 
 from evillab_kit import MessageResponse, Pagination
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import PlainTextResponse
 
 from app.api.deps import SessionDep, TokenDep, get_current_user
 from app.modules.connectors.adapters.base import AdapterError
 from app.modules.connectors.adapters.kubernetes import InvalidReport, ReportTooLarge
+from app.modules.connectors.adapters.linux_health import InvalidSnapshot
 from app.modules.connectors.assistant import (
     SchemaAnswer,
     SchemaQuestion,
     prepare_prompt,
 )
+from app.modules.connectors.health_schemas import LinuxHealth
 from app.modules.connectors.repository import ConnectorRepository
 from app.modules.connectors.schemas import (
     CatalogColumnsPublic,
@@ -251,3 +253,26 @@ def read_prowler_report(connection_id: uuid.UUID, connectors: Connectors) -> Pro
             503, "Kubernetes report unavailable.", headers=headers
         ) from None
     return ProwlerCSV(report, headers=headers)
+
+
+@router.get(
+    "/{connection_id}/linux-health",
+    responses={
+        403: {"description": "A scoped read-only key is required"},
+        502: {"description": "Malformed Linux health snapshot"},
+        503: {"description": "No current source data"},
+    },
+)
+def read_linux_health(
+    connection_id: uuid.UUID, connectors: Connectors, response: Response
+) -> LinuxHealth:
+    headers = {"Cache-Control": "no-store"}
+    response.headers.update(headers)
+    try:
+        return connectors.linux_health(connection_id)
+    except InvalidSnapshot as exc:
+        raise HTTPException(502, str(exc), headers=headers) from None
+    except AdapterError:
+        raise HTTPException(
+            503, "Current Linux health data unavailable.", headers=headers
+        ) from None

@@ -32,6 +32,15 @@ def _normalize_connection(
 ) -> dict[str, Any]:
     driver = ConnectorDriver(driver)
     spec = DRIVERS[driver]
+    if spec.form == "linux_health":
+        url = (endpoint or "").strip()
+        match = re.fullmatch(
+            r"https://[a-zA-Z0-9][a-zA-Z0-9.-]*(?::([0-9]{1,5}))?/linux-health[.]json",
+            url,
+        )
+        if not match or (match[1] and not 1 <= int(match[1]) <= 65535):
+            raise InvalidConnection("Enter an HTTPS URL ending in /linux-health.json.")
+        return {key: url if key == "endpoint" else None for key in SETTINGS}
     if spec.form == "kubernetes":
         url = (endpoint or "").strip()
         label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
@@ -306,6 +315,10 @@ def prepare_connection(
     if spec.form != "kubernetes" and len(body.password or "") > 512:
         raise InvalidConnection("Password must be at most 512 characters.")
     if not reuse:
+        if spec.form == "linux_health" and not re.fullmatch(
+            r"[A-Za-z0-9._~+/=-]+", body.password or ""
+        ):
+            raise InvalidConnection("Enter a Linux health source bearer token.")
         if spec.form == "kubernetes" and not re.fullmatch(
             r"[A-Za-z0-9._~+/=-]+", body.password or ""
         ):

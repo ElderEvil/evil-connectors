@@ -17,6 +17,7 @@ from app.modules.connectors.adapters import (
 )
 from app.modules.connectors.adapters.kafka import KafkaAdapter
 from app.modules.connectors.adapters.kubernetes import KubernetesAdapter
+from app.modules.connectors.adapters.linux_health import LinuxHealthAdapter
 from app.modules.connectors.configuration import (
     prepare_connection,
     resolve_config,
@@ -29,6 +30,7 @@ from app.modules.connectors.errors import (
     DuplicateName,
     InvalidConnection,
 )
+from app.modules.connectors.health_schemas import LinuxHealth
 from app.modules.connectors.models import Connector, ConnectorDriver
 from app.modules.connectors.repository import ConnectorRepository
 from app.modules.connectors.schemas import (
@@ -138,14 +140,23 @@ class ConnectorService:
             raise InvalidConnection("This connector does not support SQL")
         return adapter
 
-    def prowler_report(self, connector_id: uuid.UUID) -> str:
+    def _read_key_adapter(self, connector_id: uuid.UUID) -> SourceAdapter:
         if (
             not self.principal.key_id
             or self.principal.key_can_write
             or self.principal.key_connector_id != connector_id
         ):
             raise AccessDenied("Use a read-only API key scoped to this connection.")
-        adapter = _adapter_for(self._get(connector_id))
+        return _adapter_for(self._get(connector_id))
+
+    def linux_health(self, connector_id: uuid.UUID) -> LinuxHealth:
+        adapter = self._read_key_adapter(connector_id)
+        if not isinstance(adapter, LinuxHealthAdapter):
+            raise InvalidConnection("Choose a Linux health connection.")
+        return LinuxHealth(connection_id=connector_id, **adapter.read().model_dump())
+
+    def prowler_report(self, connector_id: uuid.UUID) -> str:
+        adapter = self._read_key_adapter(connector_id)
         if not isinstance(adapter, KubernetesAdapter):
             raise InvalidConnection("Choose a Kubernetes report connection.")
         return adapter.report()

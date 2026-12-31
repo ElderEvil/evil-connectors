@@ -17,6 +17,7 @@ from app.modules.connectors.adapters.clickhouse import ClickHouseAdapter
 from app.modules.connectors.adapters.duckdb import DuckDBAdapter
 from app.modules.connectors.adapters.kafka import KafkaAdapter
 from app.modules.connectors.adapters.kubernetes import KubernetesAdapter
+from app.modules.connectors.adapters.linux_health import LinuxHealthAdapter
 from app.modules.connectors.adapters.mongodb import MongoAdapter
 from app.modules.connectors.adapters.mysql import MySQLAdapter
 from app.modules.connectors.adapters.postgres import PostgresAdapter
@@ -36,7 +37,15 @@ class DriverSpec:
     label: str
     adapter: Callable[[ConnectionConfig], SourceAdapter]
     form: Literal[
-        "server", "file", "storage", "redis", "turso", "mongodb", "kafka", "kubernetes"
+        "server",
+        "file",
+        "storage",
+        "redis",
+        "turso",
+        "mongodb",
+        "kafka",
+        "kubernetes",
+        "linux_health",
     ]
     port: int | None = None
     tls_port: int | None = None
@@ -57,6 +66,9 @@ class DriverSpec:
 
 
 DRIVERS = {
+    ConnectorDriver.LINUX_HEALTH: DriverSpec(
+        "Linux health", LinuxHealthAdapter, "linux_health"
+    ),
     ConnectorDriver.KUBERNETES: DriverSpec(
         "Kubernetes / Prowler",
         KubernetesAdapter,

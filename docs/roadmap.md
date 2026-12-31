@@ -7,6 +7,7 @@ Slice 21 introduced a read-only canvas. Slice 22 added [optional failure triage]
 | 22 | TypeSafe Jev decisions | Classify a failed transfer from approved metadata and suggest what to check. Extend to schema matching and intent routing. |
 | 23 | Native FastAPI MCP endpoint | Explore authorized schemas, query data and inspect pipeline failures from an MCP client. |
 | 23.5 | Personal MCP tokens | Use one revocable token for selected connections and capabilities. |
+| 23.6 | Linux health connector | Supply [fresh Linux resource metrics](linux-health.md) to Evil Security with a scoped read-only key. |
 | 24.1 | Editable pipeline canvas | Drag connections onto the canvas and link sources to destinations. |
 | 24.2 | Visual column mapping | Map source columns to destination columns. |
 | 24.3 | Transformations and preview | Preview a bounded sample of transformed data before writing. |

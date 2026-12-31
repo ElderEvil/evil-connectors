@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tokenFields } from "../tokenFields"
 import { useMutation, useQueryClient } from "@tanstack/vue-query"
 import { Loader2 } from "lucide-vue-next"
 import { computed, ref, watch } from "vue"
@@ -177,9 +178,7 @@ function onSubmit() {
             :is-edit="isEdit"
           />
           <TokenFields
-            v-else-if="
-              driverSpec.form === 'turso' || driverSpec.form === 'kubernetes'
-            "
+            v-else-if="tokenFields(form.values.driver)"
             :form="form"
             :is-edit="isEdit"
           />

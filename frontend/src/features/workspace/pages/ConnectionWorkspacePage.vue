@@ -208,6 +208,18 @@ function onDeleted() {
       <p class="text-sm text-muted-foreground">Connection ID</p>
       <code class="select-all break-all">{{ connector.id }}</code>
     </section>
+    <section
+      v-else-if="connector && spec.form === 'linux_health'"
+      class="space-y-3 rounded-lg border p-5"
+    >
+      <h2 class="font-semibold">Linux health</h2>
+      <p class="text-sm">
+        Test the connection to verify the latest snapshot. In Manage access,
+        create a read-only key for Evil Security. Keep the source token here.
+      </p>
+      <p class="text-sm text-muted-foreground">Connection ID</p>
+      <code class="select-all break-all">{{ connector.id }}</code>
+    </section>
     <KafkaBrowser
       v-else-if="connector && spec.form === 'kafka'"
       :key="connector.updated_at ?? connector.id"
