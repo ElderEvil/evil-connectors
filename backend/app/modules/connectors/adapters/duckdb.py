@@ -1,12 +1,14 @@
 """DuckDB source adapter (file-backed)."""
 
 import time
-from contextlib import closing
+from collections.abc import Generator
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import duckdb
+from filelock import FileLock, Timeout
 
 from app.modules.connectors.adapters.base import (
     AdapterError,
@@ -53,20 +55,41 @@ class DuckDBAdapter:
             raise AdapterError("In-memory DuckDB databases are not supported")
         return str(Path(raw).expanduser())
 
-    def _connect(self, *, read_only: bool = False) -> duckdb.DuckDBPyConnection:
+    @contextmanager
+    def _connect(
+        self, *, read_only: bool = False
+    ) -> Generator[duckdb.DuckDBPyConnection]:
+        # Coordinate API processes and the pipeline worker on the same volume.
+        # Hold the guard until DuckDB has closed the file, including on errors.
         path = self._path()
-        if read_only and not Path(path).is_file():
-            raise AdapterError(f"DuckDB database file not found: {path}")
-        return duckdb.connect(
-            database=path,
-            read_only=read_only,
-            config={"enable_external_access": False, "lock_configuration": True},
-        )
+        guard = FileLock(path + ".lock")
+        try:
+            guard.acquire(timeout=5)
+        except Timeout as exc:
+            raise AdapterError("DuckDB database is busy. Try again later.") from exc
+        except OSError as exc:
+            raise AdapterError("Cannot lock the DuckDB database.") from exc
+        try:
+            if read_only and not Path(path).is_file():
+                raise AdapterError(f"DuckDB database file not found: {path}")
+            with closing(
+                duckdb.connect(
+                    database=path,
+                    read_only=read_only,
+                    config={
+                        "enable_external_access": False,
+                        "lock_configuration": True,
+                    },
+                )
+            ) as conn:
+                yield conn
+        finally:
+            guard.release()
 
     def test_connection(self) -> ConnectionTestResult:
         start = time.perf_counter()
         try:
-            with closing(self._connect()) as conn:
+            with self._connect() as conn:
                 row = conn.execute("SELECT version()").fetchone()
             latency_ms = round((time.perf_counter() - start) * 1000, 2)
             version = str(row[0]) if row else "unknown"
@@ -90,7 +113,7 @@ class DuckDBAdapter:
         params: list[Any] | tuple[Any, ...] | None = None,
     ) -> list[tuple[Any, ...]]:
         try:
-            with closing(self._connect(read_only=True)) as conn:
+            with self._connect(read_only=True) as conn:
                 cursor = conn.execute(query, params or [])
                 return list(cursor.fetchall())
         except duckdb.Error as exc:
@@ -196,7 +219,7 @@ class DuckDBAdapter:
         )
         start = time.perf_counter()
         try:
-            with closing(self._connect(read_only=True)) as conn:
+            with self._connect(read_only=True) as conn:
                 cursor = conn.execute(statement, [limit + 1, offset])
                 columns = [desc[0] for desc in cursor.description or []]
                 rows = [
@@ -229,7 +252,7 @@ class DuckDBAdapter:
             params = window.params
         start = time.perf_counter()
         try:
-            with closing(self._connect(read_only=True)) as conn:
+            with self._connect(read_only=True) as conn:
                 cursor = conn.execute(statement, params)
                 columns = [desc[0] for desc in cursor.description or []]
                 rows = [
@@ -256,7 +279,7 @@ class DuckDBAdapter:
         statement = validate_single_statement(sql_text)
         start = time.perf_counter()
         try:
-            with closing(self._connect()) as conn:
+            with self._connect() as conn:
                 cursor = conn.execute(statement)
                 if cursor.description:
                     columns = [desc[0] for desc in cursor.description]
@@ -291,7 +314,7 @@ class DuckDBAdapter:
     def append_rows(
         self, target: str, data: QueryResult, *, upsert_key: str | None = None
     ) -> None:
-        with closing(self._connect()) as conn:
+        with self._connect() as conn:
             conn.begin()
             conn.executemany(
                 (

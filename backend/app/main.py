@@ -7,7 +7,7 @@ from fastapi.routing import APIRoute
 from starlette.middleware.cors import CORSMiddleware
 
 from app.api.main import api_router
-from app.api.routes.utils import health_check
+from app.api.routes.utils import health_check, readiness_check
 from app.core.config import settings
 
 FRONTEND_DIR = Path(__file__).parent / "frontend"
@@ -41,5 +41,8 @@ app.add_exception_handler(DomainError, domain_error_response)
 app.include_router(api_router, prefix=settings.API_V1_STR)
 app.add_api_route(
     "/health", health_check, methods=["GET"], tags=["utils"], include_in_schema=False
+)
+app.add_api_route(
+    "/ready", readiness_check, tags=["utils"], methods=["GET"], include_in_schema=False
 )
 app.frontend("/", directory=FRONTEND_DIR)

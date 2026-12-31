@@ -138,3 +138,17 @@ test("A stale session returns to login and can sign in again", async ({
   await page.goto("/connections")
   expect((await response).status()).toBe(200)
 })
+
+test("closed registration hides sign up and keeps login available", async ({
+  page,
+}) => {
+  await page.route("**/utils/public-signup/", (route) =>
+    route.fulfill({ json: false }),
+  )
+  await page.goto("/signup")
+  await expect(page.getByText("Public registration is disabled.")).toBeVisible()
+  await expect(page.locator("form")).toHaveCount(0)
+  await page.getByRole("link", { name: "Log in" }).click()
+  await expect(page.getByTestId("email-input")).toBeVisible()
+  await expect(page.getByRole("link", { name: "Sign up" })).toHaveCount(0)
+})

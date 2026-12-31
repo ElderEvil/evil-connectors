@@ -103,3 +103,7 @@ Install the following GitHub Apps to enable the included repository automation:
 * [PR Submit](https://github.com/apps/pr-submit) lets the **Bump pre-commit hooks** and **Prepare Release** workflows create pull requests.
 
 To publish backend coverage reports for your public repository, [install Artifact Viewer](https://github.com/apps/artifact-viewer/installations/new) and set the Actions repository variable `ARTIFACT_VIEWER_ENABLED` to `true`. This makes reports from pushes and pull requests (including forks) public and adds a coverage status to pull requests.
+
+## k3s staging
+
+See the [application and worker deployment contract](docs/k3s.md) for configuration, probes, storage and recovery checks.

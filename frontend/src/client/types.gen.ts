@@ -2287,6 +2287,24 @@ export type utilsHealthCheckResponses = {
 
 export type utilsHealthCheckResponse = utilsHealthCheckResponses[keyof utilsHealthCheckResponses];
 
+export type utilsPublicSignupEnabledData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/utils/public-signup/';
+};
+
+export type utilsPublicSignupEnabledResponses = {
+    /**
+     * Response Utils-Public Signup Enabled
+     *
+     * Successful Response
+     */
+    200: boolean;
+};
+
+export type utilsPublicSignupEnabledResponse = utilsPublicSignupEnabledResponses[keyof utilsPublicSignupEnabledResponses];
+
 export type auditListAuditEventsData = {
     body?: never;
     path?: never;
