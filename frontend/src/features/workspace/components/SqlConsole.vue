@@ -8,12 +8,14 @@ import Dialog from "@/components/ui/Dialog.vue"
 import DialogTitle from "@/components/ui/DialogTitle.vue"
 import DialogContent from "@/components/ui/DialogContent.vue"
 import Textarea from "@/components/ui/Textarea.vue"
-import TabsContent from "@/components/ui/TabsContent.vue"
+import { inject } from "vue"
+import { TABS_KEY } from "@/components/ui/tabs-context"
 import { Loader2, Play } from "lucide-vue-next"
 import type { ConnectorPublic } from "@/client"
 import type { useSqlConsole } from "../useSqlConsole"
 import ResultGrid from "./ResultGrid.vue"
 
+const { active } = inject(TABS_KEY)!
 const { state, connector, storage } = defineProps<{
   state: ReturnType<typeof useSqlConsole>
   connector: ConnectorPublic
@@ -37,7 +39,8 @@ const {
 </script>
 
 <template>
-  <TabsContent value="sql">
+  <!-- Keep the result grid's sort, filter and scroll window when browsing a table. -->
+  <div v-show="active === 'sql'" role="tabpanel" data-slot="tabs-content">
     <div class="flex flex-col gap-4">
       <div class="grid gap-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -170,7 +173,7 @@ const {
         />
       </div>
     </div>
-  </TabsContent>
+  </div>
   <Dialog v-model:open="saveOpen">
     <DialogContent>
       <DialogTitle>Save query</DialogTitle>

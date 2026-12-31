@@ -104,7 +104,11 @@ export function sortRows(rows: unknown[][], column: number, direction: 1 | -1) {
 function field(value: unknown, delimiter: string) {
   if (value == null) return ""
   let raw = text(value)
-  if (typeof value === "string" && /^(?:[\t\r\n]|\s*[=+@\-＝＋＠－])/.test(raw))
+  if (
+    typeof value === "string" &&
+    !decimal.test(raw) &&
+    /^(?:[\t\r\n]|\s*[=+@\-＝＋＠－])/.test(raw)
+  )
     raw = "'" + raw
   if (
     (delimiter === "," && typeof value === "string") ||

@@ -2,7 +2,7 @@
 
 Table previews, SQL results, cross-connector joins and storage previews share a read-only grid.
 
-**Check the row count before exporting.** Sorting, filtering, copying results and exporting use only the loaded rows. **This page only** means other pages are excluded. **Truncated** means the source returned more rows than the limit allowed. The grid never fetches more data. Files from these views include `-loaded` in their names.
+**Check the row count before exporting.** Sorting, filtering, copying results and exporting use only the loaded rows. **This page only** means other pages are excluded. **Truncated** means the source returned more rows than the limit allowed. The grid never fetches more data. Files from partial results include `-loaded` in their names. A table that fits on one page has no partial warning or filename suffix.
 
 ![Orders sorted by amount in the SQL console](../img/results-grid.png)
 
@@ -20,7 +20,7 @@ Table previews, SQL results, cross-connector joins and storage previews share a 
 
 **CSV** uses UTF-8 with a byte order mark, commas and CRLF row endings. NULL is an unquoted blank field, empty text is `""` and literal NULL text is `"NULL"`. Many spreadsheet readers collapse the first two. Use JSON when this distinction matters.
 
-**Copy results** includes headers and uses tabs for spreadsheet pasting. **Copy row** omits headers. In both spreadsheet copies and CSV, formula-like text (including headers and signed strings) gets a leading apostrophe. Negative numeric values stay numeric. Cell copies and JSON preserve original text.
+**Copy results** includes headers and uses tabs for spreadsheet pasting. **Copy row** omits headers. In both spreadsheet copies and CSV, plain numbers sent as text keep their original digits and sign, including `-10.5` and `+2.5e-3`. The entire value must match a number with an optional sign, digits, an optional fraction and an optional exponent. Formula-like text and headers still get a leading apostrophe, including `-cmd`, `-1+2` and ` +123` with a leading space. Cell copies and JSON preserve original text.
 
 ## Numeric precision
 

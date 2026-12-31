@@ -50,6 +50,14 @@ test.beforeEach(async ({ page }) => {
 
 async function show(page: Page, names = columns, values: unknown[][] = rows) {
   const id = "00000000-0000-4000-8000-000000000030"
+  await page.route("**/api/v1/dashboard", (r) =>
+    r.fulfill({
+      json: {
+        connections: [{ id, name: "Warehouse", driver: "sqlite" }],
+        saved: [],
+      },
+    }),
+  )
   await page.route("**/dashboard/connections/" + id + "/visit", (r) =>
     r.fulfill({ status: 204 }),
   )
@@ -62,7 +70,35 @@ async function show(page: Page, names = columns, values: unknown[][] = rows) {
     if (path === "/catalog/schemas")
       return route.fulfill({ json: { schemas: ["main"] } })
     if (path === "/catalog/tables")
-      return route.fulfill({ json: { tables: [] } })
+      return route.fulfill({
+        json: {
+          tables: ["orders", "summary"].map((name) => ({
+            name,
+            schema_name: "main",
+            kind: "table",
+          })),
+        },
+      })
+    if (path.endsWith("/columns"))
+      return route.fulfill({ json: { columns: [] } })
+    if (path.endsWith("/rows")) {
+      const offset = Number(
+        new URL(route.request().url()).searchParams.get("offset"),
+      )
+      const truncated = path.includes("/orders/") && offset === 0
+      const rows = Array.from({ length: truncated ? 100 : 1 }, (_, i) => [
+        offset + i + 1,
+      ])
+      return route.fulfill({
+        json: {
+          columns: ["id"],
+          rows,
+          row_count: rows.length,
+          duration_ms: 1,
+          truncated,
+        },
+      })
+    }
     if (path === "/query")
       return route.fulfill({
         json: {
@@ -88,11 +124,11 @@ async function action(page: Page, name: string) {
   await page.getByRole("button", { name: "Actions", exact: true }).click()
   await page.getByRole("menuitem", { name, exact: true }).click()
 }
-async function download(page: Page, format: string) {
+async function download(page: Page, format: string, scope = "loaded") {
   const waiting = page.waitForEvent("download")
   await action(page, "Export " + format)
   const file = await waiting
-  expect(file.suggestedFilename()).toContain("loaded")
+  expect(file.suggestedFilename()).toContain(scope)
   return readFile(await file.path(), "utf8")
 }
 for (const width of [1280, 1440]) {
@@ -148,8 +184,12 @@ for (const width of [1280, 1440]) {
       await expect
         .poll(clipboard)
         .toBe("2\t9007199254740992\tОдеса\t2026-01-02\t0.07\t'-cmd")
+      await grid.getByRole("cell", { name: "-10.5" }).click()
+      await action(page, "Copy row")
+      await expect.poll(clipboard).toContain("\t-10.5\t")
       await action(page, "Copy results")
       const pasted = await clipboard()
+      expect(pasted).toContain("\t-10.5\t")
       expect(pasted.startsWith(columns.join("\t") + "\r\n-7\t")).toBeTruthy()
       expect(pasted).toContain('"Київ, ""центр""\nвул. Хрещатик"')
       await grid
@@ -165,7 +205,7 @@ for (const width of [1280, 1440]) {
       await page.keyboard.press("Escape")
       const csv = await download(page, "CSV")
       expect(csv).toContain(
-        '\uFEFF"id","id","customer","date","amount","details"\r\n-7,"","\' +123",,"\'-10.5","\'@bad"',
+        '\uFEFF"id","id","customer","date","amount","details"\r\n-7,"","\' +123",,"-10.5","\'@bad"',
       )
       expect(csv).toContain('"Київ, ""центр""\nвул. Хрещатик"')
       expect(csv).toContain(',"NULL","\'=SUM(1,2)"')
@@ -238,4 +278,92 @@ test("format JSON text without rewriting numbers or duplicate keys", async ({
   await expect(page.getByRole("dialog").locator("pre")).toHaveText(
     '{\n  "id": 9007199254740993,\n  "id": 0.1234567890123456789,\n  "city": "Київ, центр"\n}',
   )
+})
+
+test("CSV preserves signed numbers only when the whole string is numeric", async ({
+  page,
+}) => {
+  const numbers = ["-10.5", "+10", "-1.23e+4", "+3E-5"]
+  const formulas = [
+    "-cmd",
+    "-1+2",
+    " +123",
+    "=1",
+    "+1+2",
+    "@a",
+    "＝1",
+    "＋1",
+    "－1",
+    "＠a",
+    "\t2",
+    "\r2",
+    "\n2",
+    "-10.5\n",
+  ]
+  await show(
+    page,
+    ["value"],
+    [...numbers, ...formulas].map((v) => [v]),
+  )
+  const csv = await download(page, "CSV")
+  for (const number of numbers) expect(csv).toContain(`"${number}"`)
+  for (const formula of formulas) expect(csv).toContain(`"'${formula}"`)
+})
+
+test("only tables with other pages use the partial label and filename", async ({
+  page,
+}) => {
+  await show(page)
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true })
+  await button("summary").click()
+  const grid = page.getByRole("region", { name: "Results", exact: true })
+  await expect(grid.getByRole("cell", { name: "1", exact: true })).toBeVisible()
+  const label = grid.getByText("This page only", { exact: true })
+  await expect(label).toHaveCount(0)
+  await download(page, "CSV", "results.csv")
+  await button("orders").click()
+  await expect(label).toBeVisible()
+  await download(page, "CSV", "results-loaded.csv")
+  await button("Next").click()
+  await expect(grid.getByRole("cell", { name: "101" })).toBeVisible()
+  await expect(label).toBeVisible()
+  await download(page, "CSV", "results-loaded.csv")
+})
+
+test("a table opened from search preserves the sorted, filtered SQL viewport", async ({
+  page,
+}) => {
+  const grid = await show(
+    page,
+    ["id", "state"],
+    Array.from({ length: 500 }, (_, id) => [id, id % 2 ? "closed" : "open"]),
+  )
+  const sort = grid.getByRole("columnheader").first().getByRole("button")
+  await sort.click()
+  await sort.click()
+  const filter = grid.getByLabel("Filter rows")
+  await filter.fill("open")
+  await expect(grid.getByText("250 of 500 rows")).toBeVisible()
+  const pane = grid.locator("table").locator("..")
+  await pane.evaluate((el) => {
+    el.scrollTop = 3200
+  })
+  const cell = grid.locator('[data-row="101"] td').first()
+  await expect(cell).toHaveText("296")
+  await page.keyboard.press("Control+k")
+  const search = page.getByRole("combobox", { name: "Search workspace" })
+  await search.fill("orders")
+  await expect(page.getByRole("listbox").getByRole("option")).toHaveCount(1)
+  await search.press("Enter")
+  await expect(page.getByText("main.orders", { exact: true })).toBeVisible()
+  await page.getByRole("tab", { name: "SQL console" }).click()
+  await expect(filter).toHaveValue("open")
+  await expect(pane).toHaveJSProperty("scrollTop", 3200)
+  await expect(cell).toHaveText("296")
+  await expect(cell).toBeInViewport()
+  await pane.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
+  await expect(grid.locator('[data-row="249"] td').first()).toHaveText("0")
 })
