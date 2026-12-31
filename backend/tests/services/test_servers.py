@@ -1,6 +1,7 @@
 import os
 from unittest.mock import MagicMock, patch
 
+import httpx
 import pytest
 
 from app.modules.connectors.adapters import (
@@ -110,18 +111,31 @@ def test_clickhouse_http() -> None:
         ),
     )
     assert isinstance(adapter, SQLAdapter)
-    with patch("httpx.stream") as stream:
-        response = stream.return_value.__enter__.return_value
-        response.iter_bytes.return_value = [b'{"meta":[{"name":"x"}],"data":[[1],[2]]}']
+    with patch("httpx.AsyncHTTPTransport.handle_async_request") as send:
+        send.return_value = httpx.Response(
+            200, stream=httpx.ByteStream(b'{"meta":[{"name":"x"}],"data":[[1],[2]]}')
+        )
         result = adapter.execute_query("SELECT 1", max_rows=1)
         assert result.truncated and result.rows == [[1]]
-        assert str(stream.call_args.args[1]) == "https://warehouse.local:8443/"
-        assert stream.call_args.kwargs["params"]["readonly"] == "1"
-        assert not stream.call_args.kwargs["follow_redirects"]
-        assert "secret" not in str(stream.call_args.kwargs["params"])
-        response.iter_bytes.return_value = []
+        request = send.call_args.args[0]
+        assert str(request.url.copy_with(query=None)) == "https://warehouse.local:8443/"
+        assert request.url.params["readonly"] == "1"
+        assert request.headers["X-ClickHouse-Key"] == "secret"
+        assert "secret" not in str(request.url)
+        send.return_value = httpx.Response(200, stream=httpx.ByteStream(b""))
         adapter.execute_statement("CREATE TABLE t (id Int32) ENGINE=Memory")
-        assert "readonly" not in stream.call_args.kwargs["params"]
-        response.iter_bytes.return_value = [b"invalid secret"]
+        assert "readonly" not in send.call_args.args[0].url.params
+        send.return_value = httpx.Response(
+            302, headers={"location": "https://other.example"}
+        )
+        assert not adapter.test_connection().ok and send.call_count == 3
+        send.return_value = httpx.Response(
+            200, stream=httpx.ByteStream(b"invalid secret")
+        )
         failure = adapter.test_connection()
         assert not failure.ok and "secret" not in failure.message
+        send.return_value = httpx.Response(
+            200, headers={"Content-Length": str(16 * 1024 * 1024 + 1)}
+        )
+        with pytest.raises(AdapterError, match="Result exceeds 16 MiB"):
+            adapter.execute_query("SELECT 1", max_rows=1)

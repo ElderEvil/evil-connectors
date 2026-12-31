@@ -6,6 +6,7 @@ from time import perf_counter
 from typing import Any
 
 import httpx
+from evillab_kit.http import FetchError, ResponseTooLarge, bounded_fetch
 
 from app.modules.connectors.adapters.base import (
     AdapterError,
@@ -28,7 +29,15 @@ from app.modules.connectors.schemas import (
     TableRowsResult,
 )
 
+FETCH_TIMEOUT = 15
 MAX_RESPONSE = 16 * 1024 * 1024
+
+
+def _check_response(status: int, _headers: httpx.Headers) -> None:
+    if status in (401, 403):
+        raise AdapterError(
+            "Turso denied access. Check the database token and permissions."
+        )
 
 
 def _bind(value: Any) -> dict[str, Any]:
@@ -68,27 +77,15 @@ class TursoAdapter(SQLiteCatalog):
         stmt = {"sql": sql, "args": [_bind(v) for v in args or []]}
         body = {"requests": [{"type": "execute", "stmt": stmt}, {"type": "close"}]}
         try:
-            with httpx.stream(
+            raw = bounded_fetch(
                 "POST",
                 endpoint + "/v2/pipeline",
                 headers={"Authorization": f"Bearer {self.config.password}"},
                 json=body,
-                timeout=15,
-                follow_redirects=False,
-                trust_env=False,
-            ) as response:
-                if response.status_code in (401, 403):
-                    raise AdapterError(
-                        "Turso denied access. Check the database token and permissions."
-                    )
-                response.raise_for_status()
-                raw = bytearray()
-                for chunk in response.iter_bytes(65536):
-                    raw.extend(chunk)
-                    if len(raw) > MAX_RESPONSE:
-                        raise AdapterError(
-                            "Turso response exceeds 16 MiB. Narrow the query."
-                        )
+                timeout=FETCH_TIMEOUT,
+                max_bytes=MAX_RESPONSE,
+                check_headers=_check_response,
+            )
             result = json.loads(raw)["results"][0]
             if result["type"] != "ok":
                 raise AdapterError(
@@ -100,7 +97,11 @@ class TursoAdapter(SQLiteCatalog):
                 "rows": [[_value(cell) for cell in row] for row in data["rows"]],
                 "affected_rows": int(data["affected_row_count"]),
             }
-        except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError) as exc:
+        except ResponseTooLarge:
+            raise AdapterError(
+                "Turso response exceeds 16 MiB. Narrow the query."
+            ) from None
+        except (FetchError, ValueError, KeyError, TypeError, IndexError) as exc:
             raise AdapterError(
                 "Turso request failed. Check the database URL and server availability."
             ) from exc

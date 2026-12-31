@@ -9,10 +9,12 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
+from evillab_kit.http import FetchError, ResponseTooLarge, bounded_fetch
 
 from app.modules.connectors.adapters.base import AdapterError, ConnectionConfig
 from app.modules.connectors.schemas import ConnectionTestResult
 
+FETCH_TIMEOUT = 10
 MAX_REPORT = 1024 * 1024
 MAX_ENVELOPE = 6 * MAX_REPORT + 64 * 1024
 SERVICE_ACCOUNT = Path("/var/run/secrets/evil-connectors/prowler")
@@ -92,6 +94,15 @@ def validate_csv(report: str) -> str:
     return report
 
 
+def _check_response(status: int, headers: httpx.Headers) -> None:
+    if status != 200:
+        raise AdapterError(
+            "Cannot read the configured ConfigMap. Check the URL and access grant."
+        )
+    if headers.get("content-encoding", "identity").lower() != "identity":
+        raise InvalidReport
+
+
 @dataclass
 class KubernetesAdapter:
     config: ConnectionConfig
@@ -115,33 +126,18 @@ class KubernetesAdapter:
                 )
             if not token:
                 raise AdapterError("Configure a Kubernetes bearer token.")
-            with httpx.stream(
+            body = bounded_fetch(
                 "GET",
                 url,
                 headers={
                     "Authorization": f"Bearer {token}",
                     "Accept": "application/json",
-                    "Accept-Encoding": "identity",
                 },
                 verify=verify,
-                follow_redirects=False,
-                trust_env=False,
-                timeout=10,
-            ) as response:
-                if response.status_code != 200:
-                    raise AdapterError(
-                        "Cannot read the configured ConfigMap. Check the URL and access grant."
-                    )
-                if (
-                    response.headers.get("content-encoding", "identity").lower()
-                    != "identity"
-                ):
-                    raise InvalidReport
-                body = bytearray()
-                for block in response.iter_bytes(chunk_size=65536):
-                    if len(body) + len(block) > MAX_ENVELOPE:
-                        raise ReportTooLarge
-                    body.extend(block)
+                timeout=FETCH_TIMEOUT,
+                max_bytes=MAX_ENVELOPE,
+                check_headers=_check_response,
+            )
             resource = json.loads(body.decode("utf-8"))
             metadata = resource["metadata"]
             parts = urlsplit(url).path.split("/")
@@ -156,7 +152,9 @@ class KubernetesAdapter:
             if not isinstance(report, str):
                 raise InvalidReport
             return validate_csv(report)
-        except OSError, httpx.HTTPError, httpx.InvalidURL:
+        except ResponseTooLarge:
+            raise ReportTooLarge from None
+        except OSError, FetchError:
             raise AdapterError("The Kubernetes report source is unavailable.") from None
         except csv.Error, ValueError, KeyError, TypeError, IndexError, RecursionError:
             raise InvalidReport from None

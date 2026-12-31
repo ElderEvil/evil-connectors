@@ -1,9 +1,8 @@
-import hashlib
-import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
+from evillab_kit.tokens import digest_token, issue_token
 from sqlmodel import Session, select
 
 from app.models import User
@@ -22,13 +21,9 @@ from app.modules.permissions.schemas import (
 from app.shared.principal import Principal
 
 
-def digest(token: str) -> str:
-    return hashlib.sha256(token.encode()).hexdigest()
-
-
 def authenticate_key(session: Session, token: str) -> Principal | None:
     key = session.exec(
-        select(ConnectorKey).where(ConnectorKey.digest == digest(token))
+        select(ConnectorKey).where(ConnectorKey.digest == digest_token(token))
     ).first()
     if not key or key.expires_at <= datetime.now(UTC):
         return None
@@ -121,11 +116,11 @@ class AccessService:
         self.session.commit()
 
     def issue(self, request: KeyRequest) -> IssuedKey:
-        token = "ec_" + secrets.token_urlsafe(32)
+        token, digest = issue_token("ec_")
         key = ConnectorKey(
             connector_id=self.connector.id,
             name=request.name,
-            digest=digest(token),
+            digest=digest,
             can_write=request.can_write,
             expires_at=datetime.now(UTC) + timedelta(days=request.days),
         )

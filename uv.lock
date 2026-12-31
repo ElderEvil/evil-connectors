@@ -823,7 +823,7 @@ dependencies = [
     { name = "duckdb" },
     { name = "email-validator" },
     { name = "emails" },
-    { name = "evillab-kit", extra = ["auth"] },
+    { name = "evillab-kit", extra = ["auth", "http"] },
     { name = "fastapi", extra = ["mcp", "standard"] },
     { name = "filelock" },
     { name = "httpx" },
@@ -865,7 +865,7 @@ requires-dist = [
     { name = "duckdb", specifier = ">=1.4,<2" },
     { name = "email-validator", specifier = ">=2.1.0.post1,<3.0.0.0" },
     { name = "emails", specifier = ">=1.1.2,<2.0" },
-    { name = "evillab-kit", extras = ["auth"], specifier = ">=0.2.0,<0.3.0" },
+    { name = "evillab-kit", extras = ["auth", "http"], specifier = ">=0.3,<0.4" },
     { name = "fastapi", extras = ["standard", "mcp"], specifier = ">=0.170.8,<1.0.0" },
     { name = "filelock", specifier = ">=3.20,<4" },
     { name = "httpx", specifier = ">=0.25.1,<1.0.0" },
@@ -897,7 +897,7 @@ dev = [
 
 [[package]]
 name = "evillab-kit"
-version = "0.2.0"
+version = "0.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
@@ -905,15 +905,18 @@ dependencies = [
     { name = "sqlmodel" },
     { name = "starlette" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/be/ba/785873a34c742763f44b2484dcf1b9fe353650ad04fd560f888c51e3e9a5/evillab_kit-0.2.0.tar.gz", hash = "sha256:6348940e45d698d2d48dc2ab23b782538b95539c0e7cfc0b0901507a226f87ef", size = 16508, upload-time = "2026-12-30T18:41:56.55Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2c/c4/4a45000ae1e2d7118b2e5a17a6b1d315eede61f85eaf862737bab6d1bc90/evillab_kit-0.3.0.tar.gz", hash = "sha256:176ba148d446e22686b36993923678ce61f3376d7bb9231f90ad09e876c65c4a", size = 23480, upload-time = "2026-12-31T12:39:24.138Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/bd/19/cea8e0fcec4d2600e31ae62b6e1f6359a058c8734b37369d931d771505a3/evillab_kit-0.2.0-py3-none-any.whl", hash = "sha256:e3325adfc5aba9d0d5fe8025970a8a631e97df8eea9371fa664778aeaaa4fb64", size = 13247, upload-time = "2026-12-30T18:41:55.907Z" },
+    { url = "https://files.pythonhosted.org/packages/f9/b9/b884275ab6350730f6885cc824932db3b62abcc7865f10a0bbc27c8a31c6/evillab_kit-0.3.0-py3-none-any.whl", hash = "sha256:7e511a3b952904d519a7aea197e1dcb209b0c3b7fb6eb154577a2a8ec0d84054", size = 16981, upload-time = "2026-12-31T12:39:22.926Z" },
 ]
 
 [package.optional-dependencies]
 auth = [
     { name = "pwdlib", extra = ["argon2", "bcrypt"] },
     { name = "pyjwt" },
+]
+http = [
+    { name = "httpx" },
 ]
 
 [[package]]
