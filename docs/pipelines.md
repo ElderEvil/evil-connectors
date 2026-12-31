@@ -112,7 +112,9 @@ Keep the worker running while schedules are active. For SQL pipelines, choose **
 
 ## Recover from interruptions
 
-For SQL transfers, a worker reserves each pipeline before reading the source. Other workers skip a reserved pipeline. A transfer failure pauses the schedule. If the process stops mid-run, the pipeline can remain marked as running. Verify the worker has stopped and inspect the destination before retrying. After one hour, you can delete the interrupted definition and recreate it.
+For SQL transfers, a worker reserves each pipeline before reading the source. Other workers skip a reserved pipeline. A transfer failure pauses the schedule. If the process stops mid-run, the pipeline stays marked as running for up to one hour. The worker or the Pipelines page then marks that attempt as failed and leaves the schedule paused. Inspect the destination before choosing **Retry**, then enable the schedule again. The app never repeats an interrupted SQL transfer by itself.
+
+A run that outlasts its hour loses the reservation. It cannot start a write or replace a newer result afterwards. A write already in progress can still finish.
 
 Repeated appends can produce duplicates. The app cannot roll back a remote write if the worker stops before it records success. Deleting a pipeline leaves previously transferred data in place.
 

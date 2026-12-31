@@ -2,11 +2,13 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
-from sqlmodel import Session
+import pytest
+from sqlmodel import Session, select
 
 from app.core.config import settings
 from app.core.db import engine
-from app.modules.pipelines.models import Pipeline
+from app.modules.execution.service import ExecutionService
+from app.modules.pipelines.models import Pipeline, PipelineRun
 from app.modules.pipelines.service import run_due
 from tests.api.routes.test_connectors import _db_payload
 from tests.utils.user import authentication_token_from_email
@@ -307,3 +309,139 @@ def test_incremental_boundary(client, normal_user_token_headers):
         ]
     finally:
         execute(f"DROP TABLE {target}")
+
+
+@pytest.fixture
+def append_job(client, normal_user_token_headers):
+    h = normal_user_token_headers
+    cid = client.post(C, headers=h, json=_db_payload(name=str(uuid4()))).json()["id"]
+    target = "resume_" + uuid4().hex
+
+    def execute(sql):
+        res = client.post(C + cid + "/execute", headers=h, json={"sql": sql})
+        assert res.is_success, res.text
+        return res.json()["rows"]
+
+    execute(f"CREATE TABLE {target} (id int)")
+    job = client.post(
+        P,
+        headers=h,
+        json={
+            "source_id": cid,
+            "destination_id": cid,
+            "name": "Interrupted",
+            "sql": "SELECT 1 AS id",
+            "target": target,
+            "interval_minutes": 5,
+        },
+    ).json()
+    pid = UUID(job["id"])
+    yield pid, lambda: execute(f"SELECT count(*) FROM {target}")[0][0]
+    client.delete(P + str(pid), headers=h)
+    execute(f"DROP TABLE {target}")
+
+
+def abandon(pid, age):
+    """Leave the state a killed worker commits before reading the source."""
+    started = datetime.now(UTC) - age
+    with Session(engine) as session:
+        job = session.get(Pipeline, pid)
+        job.status, job.last_run, job.next_run = "running", started, None
+        session.add(
+            PipelineRun(
+                pipeline_id=pid,
+                started_at=started,
+                trigger="scheduled",
+                phase="writing destination",
+            )
+        )
+        session.commit()
+
+
+@pytest.mark.parametrize("entry", ["worker", "list", "run", "delete"])
+def test_interrupted_run_can_be_retried(
+    client, normal_user_token_headers, append_job, entry
+):
+    h = normal_user_token_headers
+    pid, count = append_job
+    url = P + str(pid)
+    abandon(pid, timedelta(minutes=61))
+    if entry == "delete":
+        assert client.delete(url, headers=h).status_code == 204
+        return
+    if entry == "worker":
+        with Session(engine) as session:
+            run_due(session)
+        with Session(engine) as session:
+            assert session.get(Pipeline, pid).status == "failed"
+    if entry != "run":
+        job = next(j for j in client.get(P, headers=h).json() if j["id"] == str(pid))
+        assert job["status"] == "failed" and not job["next_run"]
+        assert "Inspect the destination" in job["last_error"]
+    # An append may already have landed, so recovery never repeats it unasked.
+    assert count() == 0
+    assert client.post(url + "/run", headers=h).json()["status"] == "succeeded"
+    assert count() == 1
+    latest, interrupted = client.get(url + "/history", headers=h).json()
+    assert latest["trigger"] == "retry" and latest["status"] == "succeeded"
+    assert interrupted["status"] == "failed" and interrupted["error"]
+    assert interrupted["phase"] == "writing destination"
+
+
+def test_active_run_is_not_interrupted(client, normal_user_token_headers, append_job):
+    h = normal_user_token_headers
+    pid, count = append_job
+    url = P + str(pid)
+    abandon(pid, timedelta(minutes=59))
+    with Session(engine) as session:
+        run_due(session)
+    assert client.get(P, headers=h).json()[0]["status"] == "running"
+    assert client.post(url + "/run", headers=h).status_code == 422
+    assert client.delete(url, headers=h).status_code == 422
+    assert count() == 0
+    abandon(pid, timedelta(minutes=61))
+
+
+@pytest.mark.parametrize("retried", [False, True])
+@pytest.mark.parametrize("stage", ["before", "after"])
+def test_late_worker_cannot_overwrite_recovery(
+    client, normal_user_token_headers, append_job, stage, retried
+):
+    """A run that outlives its reservation must neither write nor record a result."""
+    h = normal_user_token_headers
+    pid, count = append_job
+    url = P + str(pid)
+    transfer = ExecutionService.transfer
+
+    def expire():
+        with Session(engine) as session:
+            job = session.get(Pipeline, pid)
+            run = session.exec(
+                select(PipelineRun).where(PipelineRun.pipeline_id == pid)
+            ).one()
+            job.last_run = run.started_at = job.last_run - timedelta(hours=2)
+            session.commit()
+        assert client.get(P, headers=h).json()[0]["status"] == "failed"
+        if retried:
+            with patch.object(ExecutionService, "transfer", transfer):
+                assert client.post(url + "/run", headers=h).is_success
+
+    def slow(self, *args, before_write, **kwargs):
+        def write():
+            if stage == "before":
+                expire()
+            before_write()
+
+        result = transfer(self, *args, before_write=write, **kwargs)
+        if stage == "after":
+            expire()
+        return result
+
+    with patch.object(ExecutionService, "transfer", slow):
+        late = client.post(url + "/run", headers=h)
+    assert late.status_code == 409, late.text
+    assert count() == retried + (stage == "after")
+    job = client.get(P, headers=h).json()[0]
+    assert job["status"] == ("succeeded" if retried else "failed")
+    runs = client.get(url + "/history", headers=h).json()
+    assert [r["status"] for r in runs] == ["succeeded"] * retried + ["failed"]
