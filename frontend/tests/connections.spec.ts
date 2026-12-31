@@ -21,6 +21,35 @@ test.describe("Connections", () => {
     await page.goto("/connections")
   })
 
+  test("changing the ConfigMap URL requires a new bearer token", async ({
+    page,
+  }) => {
+    const name = "Report " + crypto.randomUUID().slice(0, 8)
+    const url =
+      "https://cluster.example/api/v1/namespaces/audit/configmaps/report"
+    const dialog = page.getByRole("dialog")
+    await page.getByRole("button", { name: "New connection" }).click()
+    await dialog.locator("#connection-name").fill(name)
+    await dialog.locator("#connection-driver").selectOption("kubernetes")
+    await dialog.getByLabel("ConfigMap URL").fill(url)
+    const token = dialog.getByLabel("Kubernetes bearer token")
+    await expect(token).toHaveAttribute("type", "password")
+    await token.fill("test-only-placeholder")
+    await dialog.getByRole("button", { name: "Create connection" }).click()
+    const card = page.locator('[data-slot="card"]').filter({ hasText: name })
+    await card.getByRole("button", { name: "Edit" }).click()
+    await expect(token).toHaveValue("")
+    await dialog.getByLabel("ConfigMap URL").fill(url + "-other")
+    await dialog.getByRole("button", { name: "Test connection" }).click()
+    await expect(
+      dialog.getByText("Enter the Kubernetes bearer token for this URL"),
+    ).toBeVisible()
+    await page.keyboard.press("Escape")
+    await card.getByRole("button", { name: "Delete" }).click()
+    await dialog.getByRole("button", { name: "Delete" }).click()
+    await expect(card).toHaveCount(0)
+  })
+
   test("create, test, browse catalog, query and delete a connection", async ({
     page,
   }) => {

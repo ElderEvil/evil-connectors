@@ -121,7 +121,10 @@ export function useConnectionForm(
           ctx.addIssue({
             code: "custom",
             path: ["endpoint"],
-            message: "Enter the endpoint URL",
+            message:
+              values.driver === "turso"
+                ? "Enter a database URL"
+                : "Enter a ConfigMap URL",
           })
         if (
           !values.password &&
@@ -131,7 +134,10 @@ export function useConnectionForm(
           ctx.addIssue({
             code: "custom",
             path: ["password"],
-            message: "Enter the access token for this URL",
+            message:
+              values.driver === "turso"
+                ? "Enter the database auth token for this URL"
+                : "Enter the Kubernetes bearer token for this URL",
           })
         return
       }
