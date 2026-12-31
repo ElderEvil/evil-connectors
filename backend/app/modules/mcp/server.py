@@ -1,14 +1,11 @@
 """Explicit tool allowlist. All source work goes through application services."""
 
-from datetime import datetime
-from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import FastAPI
 from fastmcp.exceptions import ToolError
 from fastmcp.server.auth import require_scopes
 from mcp.types import ToolAnnotations
-from pydantic import BaseModel, Field
 from pydantic_core import to_json
 
 from app.core.config import settings
@@ -27,47 +24,20 @@ from app.modules.mcp.auth import (
     connectors,
     pipelines,
 )
+from app.modules.mcp.schemas import (
+    Attempt,
+    Column,
+    Connection,
+    Destination,
+    Limit,
+    Name,
+    Pipeline,
+    SqlText,
+)
 from app.modules.pipelines import jev
 from app.modules.pipelines.schemas import FailureAssessment
 
 READ = ToolAnnotations(read_only_hint=True, destructive_hint=False)
-Name = Annotated[str, Field(min_length=1, max_length=128)]
-
-
-class Connection(BaseModel):
-    id: UUID
-    name: str
-    driver: str
-
-
-class Column(BaseModel):
-    name: str
-    data_type: str
-    nullable: bool
-    is_primary_key: bool
-
-
-class Pipeline(BaseModel):
-    id: UUID
-    name: str
-    source_id: UUID
-    destination_id: UUID
-    status: str
-    last_run: datetime | None
-    last_rows: int | None
-    next_run: datetime | None
-
-
-class Attempt(BaseModel):
-    id: UUID
-    started_at: datetime
-    status: str
-    phase: str
-    trigger: str
-    duration_ms: int | None
-    rows: int | None
-    assessment: FailureAssessment | None = None
-    jev_available: bool = False
 
 
 def bounded[T](value: T) -> T:
@@ -127,8 +97,8 @@ def register_mcp(app: FastAPI) -> None:
     @server.tool(auth=read, annotations=READ)
     def query(
         connection_id: UUID,
-        sql: Annotated[str, Field(min_length=1, max_length=100000)],
-        max_rows: Annotated[int, Field(ge=1, le=100)] = 25,
+        sql: SqlText,
+        max_rows: Limit = 25,
     ) -> QueryResult:
         """Run one read-only SQL query. Results go to the MCP client. Prefer aggregates."""
         with connectors() as api:
@@ -152,7 +122,7 @@ def register_mcp(app: FastAPI) -> None:
     @server.tool(auth=inspect, annotations=READ)
     def pipeline_history(
         pipeline_id: UUID,
-        limit: Annotated[int, Field(ge=1, le=100)] = 10,
+        limit: Limit = 10,
         failed_only: bool = False,
     ) -> list[Attempt]:
         """Inspect recent attempts and saved Jev assessments, excluding errors, SQL and output."""
@@ -172,11 +142,11 @@ def register_mcp(app: FastAPI) -> None:
             )
 
     @server.tool(auth=inspect, annotations=READ)
-    def check_destination(pipeline_id: UUID, run_id: UUID) -> dict[str, Any]:
+    def check_destination(pipeline_id: UUID, run_id: UUID) -> Destination:
         """Inspect the latest failed write's destination catalog. No retries or Jev requests."""
         with pipelines(pipeline_id) as (jobs, _):
             check = jobs.diagnose(pipeline_id, run_id)
-            return bounded(check.model_dump(exclude={"draft"}))
+            return bounded(Destination.model_validate(check, from_attributes=True))
 
     if settings.MCP_JEV_ENABLED and jev.enabled():
 
