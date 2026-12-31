@@ -12,6 +12,8 @@ const props = defineProps<{
 const ctx = inject(DROPDOWN_KEY)!
 const style = ref<Record<string, string>>({})
 
+const menu = ref<HTMLElement>()
+
 function position() {
   const rect = ctx.triggerEl.value?.getBoundingClientRect()
   if (!rect) return
@@ -20,9 +22,14 @@ function position() {
     props.align === "start"
       ? rect.left
       : Math.max(8, rect.right - width)
+  const height = menu.value?.offsetHeight ?? 0
+  const below = rect.bottom + 4
+  const top = below + height <= window.innerHeight - 8
+    ? below
+    : Math.max(8, rect.top - height - 4)
   style.value = {
     position: "fixed",
-    top: `${Math.min(rect.bottom + 4, window.innerHeight - 20)}px`,
+    top: `${top}px`,
     left: `${left}px`,
     minWidth: `${Math.max(rect.width, 160)}px`,
     zIndex: "100",
@@ -40,13 +47,14 @@ watch(ctx.open, (value) => {
   <Teleport to="body">
     <div
       v-if="ctx.open.value"
+      ref="menu"
       data-dropdown-content
       data-slot="dropdown-menu-content"
       role="menu"
       :style="style"
       :class="
         cn(
-          'bg-popover text-popover-foreground border rounded-md shadow-md p-1 min-w-44',
+          'bg-popover text-popover-foreground border rounded-md shadow-md p-1 min-w-44 max-h-[calc(100dvh-1rem)] overflow-y-auto',
           props.class,
         )
       "

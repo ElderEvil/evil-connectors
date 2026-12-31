@@ -1,3 +1,4 @@
+import { sqlEditor, expectSql } from "./utils/sqlEditor"
 import { rmSync } from "node:fs"
 import { join } from "node:path"
 import { test, expect } from "@playwright/test"
@@ -34,7 +35,7 @@ test("pin a connection, save a query and review private history", async ({
     await expect(button("Unpin " + name)).toBeVisible()
     await button("SQL console").click()
     await dialog.getByRole("link", { name: new RegExp(name) }).click()
-    await page.locator("#sql-editor").fill(sql)
+    await sqlEditor(page).fill(sql)
     await button("Run query").click()
     await expect(page.getByRole("cell", { name: "42" })).toBeVisible()
     await button("Save query").click()
@@ -45,7 +46,7 @@ test("pin a connection, save a query and review private history", async ({
     await expect(page.getByText(sql, { exact: true })).toBeVisible()
     await expect(page.getByText("1 succeeded")).toBeVisible()
     await page.getByRole("link", { name: /My answer/ }).click()
-    await expect(page.locator("#sql-editor")).toHaveValue(sql)
+    await expectSql(page, sql)
     await expect(page.getByRole("cell", { name: "42" })).toHaveCount(0)
     await page.goto("/")
     page.on("dialog", (d) => d.accept())
@@ -60,7 +61,7 @@ test("pin a connection, save a query and review private history", async ({
     await page.getByLabel("Search saved queries").fill("tot")
     await expect(button("Edit My answer")).toHaveCount(0)
     await page.getByRole("link", { name: /Totals/ }).click()
-    await expect(page.locator("#sql-editor")).toHaveValue("SELECT 77")
+    await expectSql(page, "SELECT 77")
     await page.goto("/queries")
     await button("Delete Totals").click()
     await expect(button("Edit Totals")).toHaveCount(0)

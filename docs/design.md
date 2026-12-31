@@ -20,10 +20,6 @@ Our goal is to make Evil Connectors the best place to look at and query your own
 
 Use the [Styleguide page](../frontend/src/pages/StyleguidePage.vue) at `/styleguide` to check components and design tokens.
 
-## Known gaps
-
-- The [SQL console](../frontend/src/features/workspace/components/SqlConsole.vue) uses a plain textarea without syntax highlighting or completion.
-
 ## UI review
 
 - [ ] Which area owns this change? Can I open a table in two actions?

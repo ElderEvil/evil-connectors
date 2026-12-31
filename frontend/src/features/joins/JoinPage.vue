@@ -12,7 +12,7 @@ import {
 import { useAuth } from "@/stores/auth"
 import Button from "@/components/ui/Button.vue"
 import Input from "@/components/ui/Input.vue"
-import Textarea from "@/components/ui/Textarea.vue"
+import { SqlEditor } from "@/features/workspace/editor"
 import ResultGrid from "@/features/workspace/components/ResultGrid.vue"
 import { extractErrorMessage } from "@/utils"
 const { user } = useAuth()
@@ -52,10 +52,7 @@ async function run() {
 }
 </script>
 <template>
-  <form
-    class="space-y-6 [&_p]:max-w-prose [&_textarea]:max-w-3xl"
-    @submit.prevent="run"
-  >
+  <form class="space-y-6 [&_p]:max-w-prose" @submit.prevent="run">
     <header>
       <h1 class="text-2xl font-semibold">Cross-connector joins</h1>
       <p class="mt-1 text-sm text-muted-foreground">
@@ -108,13 +105,16 @@ async function run() {
               pattern="[A-Za-z][A-Za-z0-9_]{0,47}"
           /></label>
         </div>
-        <label class="grid gap-1"
-          >Source SQL<Textarea
+        <div class="grid min-w-0 gap-1">
+          Source SQL<SqlEditor
+            label="Source SQL"
             v-model="s.sql"
-            required
-            class="font-mono text-xs"
-            :rows="4"
-        /></label>
+            :driver="
+              data?.connections.find((c) => c.id === s.connector_id)?.driver
+            "
+            :disabled="busy"
+          />
+        </div>
       </section>
     </fieldset>
     <Button
@@ -126,18 +126,20 @@ async function run() {
       ><Plus />Add source</Button
     >
     <div class="space-y-3 rounded-xl border bg-card p-4">
-      <label class="grid gap-2 text-sm font-semibold"
-        >DuckDB SQL<Textarea
+      <div class="grid min-w-0 gap-2 text-sm font-semibold">
+        DuckDB SQL<SqlEditor
+          label="DuckDB SQL"
+          driver="duckdb"
           v-model="sql"
-          required
           :disabled="busy"
-          class="font-mono text-xs font-normal"
-          :rows="4"
-      /></label>
+        />
+      </div>
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span class="text-xs text-muted-foreground"
           >Read-only · 500 result rows · temporary tables use your aliases</span
-        ><Button type="submit" :disabled="busy"
+        ><Button
+          type="submit"
+          :disabled="busy || !sql.trim() || sources.some((s) => !s.sql.trim())"
           ><Play />{{ busy ? "Running…" : "Run join" }}</Button
         >
       </div>

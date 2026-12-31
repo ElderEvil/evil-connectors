@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ChevronsUpDown, LogOut, Settings } from "lucide-vue-next"
+import { inject } from "vue"
+import { sqlSessions, isRunning } from "@/features/workspace/sqlTabs"
 import { useRouter } from "vue-router"
 
 import Avatar from "@/components/ui/Avatar.vue"
@@ -20,7 +22,16 @@ function handleSettings() {
   router.push("/settings")
 }
 
+const sessions = inject(sqlSessions)
 function handleLogout() {
+  if (
+    sessions &&
+    isRunning(sessions) &&
+    !window.confirm(
+      "SQL is still running. Signing out won't stop it. Log out anyway?",
+    )
+  )
+    return
   logout()
 }
 </script>

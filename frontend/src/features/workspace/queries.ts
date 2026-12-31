@@ -2,6 +2,22 @@ import { useQuery, useQueryClient } from "@tanstack/vue-query"
 import { computed, ref, watch } from "vue"
 import { type CatalogTable, ConnectorsService } from "@/client"
 
+export function catalogColumns(
+  connector_id: string,
+  schema: string,
+  table: string,
+) {
+  return {
+    queryKey: ["catalog-columns", connector_id, schema, table],
+    queryFn: async () =>
+      (
+        await ConnectorsService.readCatalogColumns({
+          path: { connector_id, schema, table },
+        })
+      ).data,
+  }
+}
+
 export function useCatalog(
   connectorId: string,
   enabled: () => boolean,
@@ -58,28 +74,19 @@ export function useCatalog(
     )
   })
 
-  const columnsQuery = useQuery({
-    queryKey: computed(() => [
-      "catalog-columns",
-      connectorId,
-      selectedTable.value?.schema,
-      selectedTable.value?.table.name,
-    ]),
-    queryFn: async () => {
+  const columnsQuery = useQuery(
+    computed(() => {
       const selected = selectedTable.value
-      if (!selected) throw new Error("No table selected")
-      return (
-        await ConnectorsService.readCatalogColumns({
-          path: {
-            connector_id: connectorId,
-            schema: selected.schema,
-            table: selected.table.name,
-          },
-        })
-      ).data
-    },
-    enabled: computed(() => enabled() && Boolean(selectedTable.value)),
-  })
+      return {
+        ...catalogColumns(
+          connectorId,
+          selected?.schema ?? "",
+          selected?.table.name ?? "",
+        ),
+        enabled: enabled() && !!selected,
+      }
+    }),
+  )
   const columnsData = computed(() => columnsQuery.data.value ?? null)
 
   const rowsQuery = useQuery({

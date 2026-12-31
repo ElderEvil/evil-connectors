@@ -1,3 +1,4 @@
+import { sqlEditor } from "./utils/sqlEditor"
 import { rmSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
@@ -85,9 +86,7 @@ test.describe("Connections", () => {
     ).toBeVisible()
 
     await page.getByRole("tab", { name: "SQL console" }).click()
-    await page
-      .locator("#sql-editor")
-      .fill("SELECT 1 AS answer, 'evil' AS label")
+    await sqlEditor(page).fill("SELECT 1 AS answer, 'evil' AS label")
     await page.getByRole("button", { name: "Run query" }).click()
     await expect(
       page.getByRole("columnheader", { name: "answer" }),
@@ -130,25 +129,27 @@ test.describe("Connections", () => {
 
       await page.getByRole("tab", { name: "SQL console" }).click()
       await page.getByRole("button", { name: "Read / Write" }).click()
-      await page
-        .locator("#sql-editor")
-        .fill(
-          "CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT NOT NULL)",
-        )
+      await sqlEditor(page).fill(
+        "CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT NOT NULL)",
+      )
       await page.getByRole("button", { name: "Execute statement" }).click()
-      await expect(page.getByText("CREATE", { exact: true })).toBeVisible()
-      await expect(page.getByText("notes", { exact: true })).toBeVisible()
+      await expect(
+        page.locator('[data-slot="badge"]').filter({ hasText: /^CREATE$/ }),
+      ).toBeVisible()
+      await expect(
+        page.getByRole("button", { name: "notes", exact: true }),
+      ).toBeVisible()
 
-      await page
-        .locator("#sql-editor")
-        .fill("INSERT INTO notes (title) VALUES ('hello')")
+      await sqlEditor(page).fill("INSERT INTO notes (title) VALUES ('hello')")
       await page.getByRole("button", { name: "Execute statement" }).click()
       await expect(page.getByText("1 row affected")).toBeVisible()
-      await page
-        .locator("#sql-editor")
-        .fill("CREATE TABLE comments (note_id INTEGER REFERENCES notes(id))")
+      await sqlEditor(page).fill(
+        "CREATE TABLE comments (note_id INTEGER REFERENCES notes(id))",
+      )
       await page.getByRole("button", { name: "Execute statement" }).click()
-      await expect(page.getByText("CREATE", { exact: true })).toBeVisible()
+      await expect(
+        page.locator('[data-slot="badge"]').filter({ hasText: /^CREATE$/ }),
+      ).toBeVisible()
       await page.getByRole("tab", { name: "Schema", exact: true }).click()
       await page
         .getByLabel("Explore table", { exact: true })
@@ -162,7 +163,7 @@ test.describe("Connections", () => {
       await page.getByRole("tab", { name: "SQL console" }).click()
 
       await page.getByRole("button", { name: "Read-only" }).click()
-      await page.locator("#sql-editor").fill("SELECT title FROM notes")
+      await sqlEditor(page).fill("SELECT title FROM notes")
       await page.getByRole("button", { name: "Run query" }).click()
       await expect(
         page.getByRole("columnheader", { name: "title" }),

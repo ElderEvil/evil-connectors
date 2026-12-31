@@ -1,3 +1,4 @@
+import { sqlEditor, expectSql } from "./utils/sqlEditor"
 import { readFile } from "node:fs/promises"
 import { expect, test } from "@playwright/test"
 
@@ -76,9 +77,9 @@ test("Storage viewers can browse prefixes and run read-only SQL", async ({
     0,
   )
   await expect(page.getByRole("button", { name: "Run query" })).toBeDisabled()
-  await page
-    .locator("#sql-editor")
-    .fill("SELECT count(*) FROM read_json('s3://reports/monthly/*.json')")
+  await sqlEditor(page).fill(
+    "SELECT count(*) FROM read_json('s3://reports/monthly/*.json')",
+  )
   await page.getByRole("button", { name: "Run query" }).click()
   await expect(page.getByRole("cell", { name: "42" })).toBeVisible()
   await page.getByRole("tab", { name: "Objects" }).click()
@@ -133,7 +134,8 @@ test("RustFS round trip with a real local bucket", async ({ page }) => {
   await page.getByRole("button", { name: /notes.csv/ }).click()
   await expect(page.getByRole("cell", { name: "hello" })).toBeVisible()
   await button("Open in SQL").click()
-  await expect(page.locator("#sql-editor")).toHaveValue(
+  await expectSql(
+    page,
     `SELECT *\nFROM read_csv('s3://${bucket}/${name}/notes.csv')\nLIMIT 100;`,
   )
   await expect(button("Read / Write")).toHaveCount(0)

@@ -18,7 +18,7 @@ import StreamOptions from "./StreamOptions.vue"
 import TransferOptions from "./TransferOptions.vue"
 import Button from "@/components/ui/Button.vue"
 import Input from "@/components/ui/Input.vue"
-import Textarea from "@/components/ui/Textarea.vue"
+import { SqlEditor } from "@/features/workspace/editor"
 import Dialog from "@/components/ui/Dialog.vue"
 import DialogContent from "@/components/ui/DialogContent.vue"
 import DialogTitle from "@/components/ui/DialogTitle.vue"
@@ -108,6 +108,10 @@ const warning = computed(
     editing.value && editEffects(editing.value, props.sql ?? "", payload.value),
 )
 async function create() {
+  if (!kafka.value && !draft.value.sql.trim()) {
+    showErrorToast("Enter read-only SQL")
+    return
+  }
   if (busy.value || problem.value) return
   busy.value = true
   try {
@@ -181,14 +185,15 @@ async function create() {
           v-model="draft.stream"
           :source="draft.source_id"
         />
-        <label v-else
-          >Read-only SQL<Textarea
+        <div v-else class="grid min-w-0 grid-cols-1 gap-1">
+          Read-only SQL<SqlEditor
+            label="Read-only SQL"
             v-model="draft.sql"
-            required
-            :rows="4"
-            class="font-mono text-xs"
-            placeholder="SELECT id, total FROM orders"
-        /></label>
+            :disabled="busy"
+            :driver="source?.driver"
+            hint="SELECT id, total FROM orders"
+          />
+        </div>
         <div class="grid gap-3" :class="{ 'sm:grid-cols-2': storage }">
           <label v-if="storage"
             >Bucket<Input v-model="draft.bucket" required
