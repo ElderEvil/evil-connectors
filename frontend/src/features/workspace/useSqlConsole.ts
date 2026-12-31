@@ -1,15 +1,15 @@
-import { inject, ref, watch, type Ref } from "vue"
+import { runTarget } from "./statements"
+import { computed, inject, markRaw, ref, watch, type Ref } from "vue"
 import {
   type ConnectorPublic,
   ConnectorsService,
   DashboardService,
-  type QueryResult,
-  type StatementResult,
 } from "@/client"
 import { useProgress } from "@/features/execution/useProgress"
 import useCustomToast from "@/composables/useCustomToast"
 import { extractErrorMessage, handleError } from "@/utils"
 import { drivers } from "@/features/connections/drivers.gen"
+import { createTabs, sqlSessions } from "./sqlTabs"
 
 export function useSqlConsole(
   connectorId: string,
@@ -18,19 +18,12 @@ export function useSqlConsole(
   invalidateCatalog: () => void,
 ) {
   const { showSuccessToast, showErrorToast } = useCustomToast()
-  const drafts = inject<Map<string, string>>("sqlDrafts")!
-  const sql = ref(drafts.get(connectorId) ?? "")
-  watch(
-    sql,
-    (value) => {
-      drafts.set(connectorId, value)
-    },
-    { flush: "sync" },
-  )
-  const writeMode = ref(false)
-  const queryResult = ref<QueryResult | null>(null)
-  const statementResult = ref<StatementResult | null>(null)
-  const queryError = ref<string | null>(null)
+  const sessions = inject(sqlSessions)!
+  if (!sessions.has(connectorId)) sessions.set(connectorId, createTabs())
+  const { book, open, close } = sessions.get(connectorId)!
+  const current = computed(() => book.current)
+  const target = computed(() => runTarget(current.value))
+  const queryRunning = computed(() => book.tabs.some((t) => t.running))
   const progress = useProgress(
     () =>
       activeTab.value === "sql" &&
@@ -38,20 +31,21 @@ export function useSqlConsole(
       drivers[connector.value.driver ?? "postgres"].query,
     connectorId,
   )
-  const queryRunning = ref(false)
-
   const saveOpen = ref(false)
   const saveName = ref("")
   const saving = ref(false)
   const path = { connector_id: connectorId }
   async function saveQuery() {
-    if (saving.value || !saveName.value.trim() || !sql.value.trim()) return
+    const tab = current.value
+    const sql = tab.sql
+    if (saving.value || !saveName.value.trim() || !sql.trim()) return
     saving.value = true
     try {
       await DashboardService.saveQuery({
         path,
-        body: { name: saveName.value.trim(), sql: sql.value },
+        body: { name: saveName.value.trim(), sql },
       })
+      tab.saved = sql
       saveOpen.value = false
       saveName.value = ""
       showSuccessToast("Query saved to dashboard favorites")
@@ -61,81 +55,59 @@ export function useSqlConsole(
       saving.value = false
     }
   }
-
   watch(
     () => connector.value?.can_write,
     (allowed) => {
-      if (!allowed) writeMode.value = false
+      if (allowed === false) for (const tab of book.tabs) tab.writeMode = false
     },
+    { immediate: true },
   )
-  watch(writeMode, () => {
-    queryError.value = null
-    queryResult.value = null
-    statementResult.value = null
-  })
-
-  function reviewDraft(draft: string) {
-    if (queryRunning.value) return
-    if (
-      sql.value.trim() &&
-      !window.confirm("Replace the current SQL with this draft?")
-    )
-      return
-    writeMode.value = false
-    queryError.value = null
-    queryResult.value = null
-    statementResult.value = null
-    sql.value = draft
+  function reviewDraft(draft: string, name?: string) {
+    open(draft, name)
     activeTab.value = "sql"
   }
-
   async function runQuery() {
-    if (queryRunning.value || !sql.value.trim()) return
-    queryRunning.value = true
-    queryError.value = null
+    const tab = current.value
+    const sql = target.value.text
+    if (tab.running || !sql) return
+    tab.running = true
+    tab.error = ""
+    tab.filter = ""
+    tab.sort = undefined
+    tab.result = null
+    tab.statement = null
     try {
-      if (
-        connector.value?.can_write &&
-        drivers[connector.value.driver ?? "postgres"].catalog &&
-        writeMode.value
-      ) {
+      if (tab.writeMode) {
+        if (
+          !connector.value?.can_write ||
+          !drivers[connector.value.driver ?? "postgres"].catalog
+        )
+          return
         const response = await ConnectorsService.executeConnectorStatement({
-          path: { connector_id: connectorId },
-          body: { sql: sql.value },
+          path,
+          body: { sql },
         })
-        statementResult.value = response.data
-        queryResult.value = null
+        tab.statement = markRaw(response.data)
         invalidateCatalog()
       } else {
         const response = await ConnectorsService.executeConnectorQuery({
-          path: { connector_id: connectorId },
-          body: { sql: sql.value, max_rows: 500 },
+          path,
+          body: { sql, max_rows: 500 },
         })
-        queryResult.value = response.data
-        statementResult.value = null
+        tab.result = markRaw(response.data)
       }
     } catch (err) {
-      queryResult.value = null
-      statementResult.value = null
-      queryError.value = extractErrorMessage(err)
+      tab.error = extractErrorMessage(err)
     } finally {
-      queryRunning.value = false
+      tab.running = false
     }
   }
-
-  function onSqlKeydown(event: KeyboardEvent) {
-    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-      event.preventDefault()
-      void runQuery()
-    }
-  }
-
   return {
-    sql,
-    writeMode,
-    queryResult,
-    statementResult,
-    queryError,
+    book,
+    current,
+    target,
+    open,
+    close,
     progress,
     queryRunning,
     saveOpen,
@@ -144,6 +116,5 @@ export function useSqlConsole(
     saveQuery,
     reviewDraft,
     runQuery,
-    onSqlKeydown,
   }
 }

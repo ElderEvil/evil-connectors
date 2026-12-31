@@ -8,7 +8,7 @@ Follow the [design rules](design.md) and work in this order.
 
 1. **Navigation (built)** — Use Ctrl+K search across connections, tables and saved queries, a connection switcher and a full-width workspace.
 2. **[Results grid](results-grid.md) (built)** — Sort, filter, copy and export data in the shared grid.
-3. **SQL editor** — Add syntax highlighting, completion, tabs and the ability to cancel a running query.
+3. **[SQL editor](sql-editor.md)** — Highlighting, completion and query tabs are available. Cancelling a running query remains open.
 4. **Row editing** — Review changes before saving them.
 5. **Comparison** — Compare two tables or two query results side by side.
 6. **Paste data** — Paste CSV or JSON into a table and review the rows before writing.

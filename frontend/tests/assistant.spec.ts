@@ -1,3 +1,4 @@
+import { expectSql } from "./utils/sqlEditor"
 import { expect, test } from "@playwright/test"
 
 test("Reviewing a schema draft leaves it unexecuted in read-only mode", async ({
@@ -49,7 +50,7 @@ test("Reviewing a schema draft leaves it unexecuted in read-only mode", async ({
   await page.getByLabel("Ask about main.notes").fill("Count notes")
   await page.getByRole("button", { name: "Ask assistant" }).click()
   await page.getByRole("button", { name: "Review in SQL console" }).click()
-  await expect(page.locator("#sql-editor")).toHaveValue(draft)
+  await expectSql(page, draft)
   await expect(page.getByRole("button", { name: "Run query" })).toBeVisible()
   expect(requests).toEqual([])
 })

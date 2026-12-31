@@ -1,3 +1,4 @@
+import { sqlEditor, expectSql } from "./utils/sqlEditor"
 import { rmSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test, type Page, type Locator } from "@playwright/test"
@@ -224,7 +225,7 @@ test.describe("workspace search", () => {
       await input.fill("Quarterly")
       await expect(options).toHaveCount(1)
       await input.press("Enter")
-      await expect(page.locator("#sql-editor")).toHaveValue("SELECT 42")
+      await expectSql(page, "SELECT 42")
       await page.getByRole("button", { name: "Search workspace" }).click()
       await input.fill("South")
       await expect(options.first()).toContainText("South")
@@ -248,7 +249,7 @@ test.describe("workspace search", () => {
     "table lookup preserves SQL, write mode and result",
     async ({ page, sources: { ids } }) => {
       await page.goto("/connections/" + ids[0] + "?tab=sql")
-      const editor = page.locator("#sql-editor")
+      const editor = sqlEditor(page)
       await page.getByRole("button", { name: "Read / Write" }).click()
       await editor.fill("SELECT 381 AS sample")
       await page.getByRole("button", { name: "Execute statement" }).click()
@@ -262,49 +263,75 @@ test.describe("workspace search", () => {
         page.getByRole("columnheader", { name: "North" }),
       ).toBeVisible()
       await page.getByRole("tab", { name: "SQL console" }).click()
-      await expect(editor).toHaveValue("SELECT 381 AS sample")
+      await expectSql(page, "SELECT 381 AS sample")
       await expect(
         page.getByRole("button", { name: "Execute statement" }),
       ).toBeVisible()
       await expect(page.getByRole("cell", { name: "381" })).toBeVisible()
     },
   )
-  workspace(
-    "switching connections keeps private drafts separate",
-    async ({ page, sources: { ids, email, password } }) => {
-      await page.goto("/connections/" + ids[0] + "?tab=sql")
-      const editor = page.locator("#sql-editor")
-      await editor.fill("SELECT 783")
-      const switcher = page.getByLabel("Switch connection")
-      const sql = page.getByRole("tab", { name: "SQL console" })
-      await switcher.selectOption(ids[1]!)
-      await expect(page.getByRole("heading", { name: "South" })).toBeVisible()
-      await sql.click()
-      await expect(editor).toHaveValue("")
-      await switcher.selectOption(ids[0]!)
-      await expect(page.getByRole("heading", { name: "North" })).toBeVisible()
-      await sql.click()
-      await expect(editor).toHaveValue("SELECT 783")
-      await page.keyboard.press("Control+k")
-      const input = page.getByRole("combobox", { name: "Search workspace" })
-      await input.fill("Quarterly")
-      await expect(page.getByRole("listbox").getByRole("option")).toHaveCount(1)
-      const confirmation = page.waitForEvent("dialog")
-      page.once("dialog", (dialog) => dialog.dismiss())
-      await input.press("Enter")
-      expect((await confirmation).message()).toContain(
-        "Replace the current SQL",
-      )
-      await expect(editor).toHaveValue("SELECT 783")
-      await page.getByTestId("user-menu").click()
-      await page.getByRole("menuitem", { name: "Log out" }).click()
-      await page.waitForURL("/login")
-      await logInUser(page, email, password)
-      await page.getByRole("link", { name: "Resume North" }).click()
-      await sql.click()
-      await expect(editor).toHaveValue("")
-    },
-  )
+  for (const width of [1280, 1440]) {
+    workspace(
+      "switching connections keeps private drafts separate at " + width,
+      async ({ page, sources: { ids, email, password } }) => {
+        await page.setViewportSize({ width, height: 850 })
+        await page.goto("/connections/" + ids[0] + "?tab=sql")
+        const editor = sqlEditor(page)
+        await editor.fill("SELECT 783")
+        const switcher = page.getByLabel("Switch connection")
+        const sql = page.getByRole("tab", { name: "SQL console" })
+        await switcher.selectOption(ids[1]!)
+        await expect(page.getByRole("heading", { name: "South" })).toBeVisible()
+        await sql.click()
+        await expectSql(page, "")
+        await switcher.selectOption(ids[0]!)
+        await expect(page.getByRole("heading", { name: "North" })).toBeVisible()
+        await sql.click()
+        await expectSql(page, "SELECT 783")
+        await page.getByRole("button", { name: "Read / Write" }).click()
+        await editor.press("Control+k")
+        const input = page.getByRole("combobox", { name: "Search workspace" })
+        await input.fill("Quarterly")
+        await expect(page.getByRole("listbox").getByRole("option")).toHaveCount(
+          1,
+        )
+        await input.press("Enter")
+        await expectSql(page, "SELECT 42")
+        await expect(
+          page.getByRole("button", { name: "Run query" }),
+        ).toBeVisible()
+        await editor.press("Control+k")
+        await input.fill("North orders")
+        await expect(page.getByRole("listbox").getByRole("option")).toHaveCount(
+          1,
+        )
+        await input.press("Enter")
+        await expect(
+          page.getByRole("columnheader", { name: "North" }),
+        ).toBeVisible()
+        await sql.click()
+        await expectSql(page, "SELECT 42")
+        await expect(
+          page.getByRole("button", { name: "Quarterly" }),
+        ).toHaveAttribute("aria-pressed", "true")
+        await page.getByRole("button", { name: /^Query 1/ }).click()
+        await expectSql(page, "SELECT 783")
+        await expect(
+          page.getByRole("button", { name: "Execute statement" }),
+        ).toBeVisible()
+        await page.getByTestId("user-menu").click()
+        await page.getByRole("menuitem", { name: "Log out" }).click()
+        await page.waitForURL("/login")
+        await logInUser(page, email, password)
+        await page.getByRole("link", { name: "Resume North" }).click()
+        await sql.click()
+        await expectSql(page, "")
+        await expect(
+          page.getByRole("group", { name: "Query tabs" }).getByRole("button"),
+        ).toHaveCount(1)
+      },
+    )
+  }
   workspace(
     "rank exact tables, preserve a keyboard selection and reuse successful catalogs",
     async ({ page, sources: { api, ids, auth } }) => {
@@ -355,11 +382,11 @@ test.describe("workspace search", () => {
       await expect(page.getByText("main.orders", { exact: true })).toBeVisible()
       await page.getByRole("tab", { name: "SQL console" }).click()
       await page.getByRole("button", { name: "Read / Write" }).click()
-      await page
-        .locator("#sql-editor")
-        .fill("CREATE TABLE shipments (id INTEGER)")
+      await sqlEditor(page).fill("CREATE TABLE shipments (id INTEGER)")
       await page.getByRole("button", { name: "Execute statement" }).click()
-      await expect(page.getByText("CREATE", { exact: true })).toBeVisible()
+      await expect(
+        page.locator('[data-slot="badge"]').filter({ hasText: /^CREATE$/ }),
+      ).toBeVisible()
       await page.keyboard.press("Control+k")
       await input.fill("shipments")
       await expect(results).toHaveCount(1)
@@ -369,7 +396,7 @@ test.describe("workspace search", () => {
     "cancel switching away while SQL is running",
     async ({ page, sources: { ids } }) => {
       await page.goto("/connections/" + ids[0] + "?tab=sql")
-      await page.locator("#sql-editor").fill("SELECT 792")
+      await sqlEditor(page).fill("SELECT 792")
       let release!: () => void
       const hold = new Promise<void>((resolve) => {
         release = resolve

@@ -1,3 +1,4 @@
+import { sqlEditor } from "./utils/sqlEditor"
 import { readFile } from "node:fs/promises"
 import { expect, test, type Page } from "@playwright/test"
 
@@ -113,7 +114,7 @@ async function show(page: Page, names = columns, values: unknown[][] = rows) {
   })
   await page.goto("/connections/" + id)
   await page.getByRole("tab", { name: "SQL console" }).click()
-  await page.locator("#sql-editor").fill("SELECT * FROM orders")
+  await sqlEditor(page).fill("SELECT * FROM orders")
   await page.getByRole("button", { name: "Run query" }).click()
   const grid = page.getByRole("region", { name: "Results", exact: true })
   await expect(grid).toBeVisible()

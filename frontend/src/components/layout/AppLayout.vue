@@ -1,4 +1,11 @@
 <script setup lang="ts">
+import {
+  sqlSessions,
+  isRunning,
+  hasDrafts,
+  type SqlSessions,
+} from "@/features/workspace/sqlTabs"
+import { isLoggedIn } from "@/stores/auth"
 import { Menu, Search } from "lucide-vue-next"
 import { onMounted, onBeforeUnmount, provide, ref, watch } from "vue"
 import { RouterView, useRouter } from "vue-router"
@@ -15,7 +22,18 @@ const router = useRouter()
 const searching = ref(false)
 const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K"
 // This layout is destroyed on sign-out. Never persist SQL in browser storage.
-provide("sqlDrafts", new Map<string, string>())
+const sessions: SqlSessions = new Map()
+provide(sqlSessions, sessions)
+function beforeUnload(event: BeforeUnloadEvent) {
+  // The 401 redirect removes the session token before replacing the page.
+  if (isLoggedIn() && (isRunning(sessions) || hasDrafts(sessions)))
+    event.preventDefault()
+}
+onMounted(() => window.addEventListener("beforeunload", beforeUnload))
+onBeforeUnmount(() => {
+  sessions.clear()
+  window.removeEventListener("beforeunload", beforeUnload)
+})
 watch(router.currentRoute, () => {
   mobileOpen.value = false
   searching.value = false
@@ -24,12 +42,13 @@ function keydown(event: KeyboardEvent) {
   if (event.key === "Escape") mobileOpen.value = false
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
     event.preventDefault()
+    event.stopPropagation()
     mobileOpen.value = false
     searching.value = true
   }
 }
-onMounted(() => window.addEventListener("keydown", keydown))
-onBeforeUnmount(() => window.removeEventListener("keydown", keydown))
+onMounted(() => window.addEventListener("keydown", keydown, true))
+onBeforeUnmount(() => window.removeEventListener("keydown", keydown, true))
 </script>
 
 <template>

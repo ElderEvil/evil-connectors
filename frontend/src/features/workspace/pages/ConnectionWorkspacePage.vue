@@ -113,12 +113,6 @@ function confirmLeave() {
 onBeforeRouteLeave((to) => to.name === "login" || confirmLeave())
 onBeforeRouteUpdate((to) => {
   if (to.params.id !== connectorId) return confirmLeave()
-  if (to.query.saved && consoleState.queryRunning.value) {
-    showErrorToast(
-      "Wait for the running SQL to finish before opening a saved query.",
-    )
-    return false
-  }
 })
 
 watch(
@@ -163,7 +157,7 @@ watch(
           path: { ...path, query_id: saved },
         })
         if (router.currentRoute.value === destination)
-          reviewDraft(response.data.sql)
+          reviewDraft(response.data.sql, response.data.name)
       } catch (err) {
         handleError(showErrorToast, err)
       }
@@ -394,6 +388,7 @@ function onDeleted() {
           </TabsContent>
           <SqlConsole
             :state="consoleState"
+            :catalog="catalog"
             :connector="connector"
             :storage="storage"
           />
