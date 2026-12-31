@@ -79,6 +79,21 @@ class PipelineRepository:
             .with_for_update(skip_locked=True)
         ).first()
 
+    def abandoned(self, before: datetime):
+        return self.session.exec(
+            select(Pipeline)
+            .where(Pipeline.status == "running", col(Pipeline.last_run) < before)
+            .with_for_update(skip_locked=True)
+        ).all()
+
+    def latest_run(self, item: Pipeline):
+        return self.session.exec(
+            select(PipelineRun).where(
+                PipelineRun.pipeline_id == item.id,
+                PipelineRun.started_at == item.last_run,
+            )
+        ).first()
+
     def owner(self, uid: UUID):
         return self.session.get(User, uid)
 

@@ -32,6 +32,28 @@ from app.modules.pipelines.schemas import (
 )
 from app.shared.principal import Principal
 
+# Well beyond a normal transfer. A shorter limit risks retrying a live append.
+RESERVATION = timedelta(hours=1)
+
+
+def _interrupt(repo: PipelineRepository, item: Pipeline) -> None:
+    """Fail an abandoned run without replaying it. The write may have landed."""
+    item.status = "failed"
+    item.last_error = (
+        "The run was interrupted. Inspect the destination before retrying."
+    )
+    run = repo.latest_run(item)
+    if run:
+        run.status = "failed"
+        run.error = item.last_error
+
+
+def recover_interrupted(session: Session) -> None:
+    repo = PipelineRepository(session)
+    for item in repo.abandoned(utcnow() - RESERVATION):
+        _interrupt(repo, item)
+    session.commit()
+
 
 class PipelineService:
     def __init__(self, connectors: ConnectorService):
@@ -42,6 +64,8 @@ class PipelineService:
         self.repo = PipelineRepository(connectors.repository.session)
 
     def all(self):
+        # Manual transfers also need recovery when no worker is online.
+        recover_interrupted(self.repo.session)
         return self.repo.list_for(self.uid)
 
     def review(self, pid: UUID) -> str:
@@ -317,16 +341,21 @@ class PipelineService:
             scheduled=sum(j.next_run is not None for j in jobs),
         )
 
-    def _locked(self, pid: UUID, *, remove: bool = False) -> Pipeline:
+    def _locked(self, pid: UUID) -> Pipeline:
         item = self.repo.lock(self.uid, pid)
         if not item:
             raise NotFound("Pipeline not found")
-        if item.status == "running" and not (
-            remove
-            and item.last_run
-            and item.last_run < datetime.now(UTC) - timedelta(hours=1)
-        ):
-            raise InvalidInput("Pipeline already running")
+        if item.status == "running":
+            if item.last_run and item.last_run >= utcnow() - RESERVATION:
+                raise InvalidInput("Pipeline already running")
+            _interrupt(self.repo, item)
+        return item
+
+    def _reserved(self, pid: UUID, started: datetime) -> Pipeline:
+        """Lock the pipeline only while this run still holds its reservation."""
+        item = self.repo.lock(self.uid, pid)
+        if item is None or item.status != "running" or item.last_run != started:
+            raise Conflict("This run lost its reservation. Check the pipeline history.")
         return item
 
     def schedule(self, pid: UUID, enabled: bool) -> Pipeline:
@@ -363,7 +392,7 @@ class PipelineService:
         return self._save(item)
 
     def remove(self, pid: UUID) -> None:
-        self.repo.delete(self._locked(pid, remove=True))
+        self.repo.delete(self._locked(pid))
         self.repo.session.commit()
 
     def run(self, pid: UUID) -> Pipeline:
@@ -465,8 +494,10 @@ class PipelineService:
         )
         self.repo.record(run)
         self._save(item)
+        pid, started_at = item.id, run.started_at
 
         def phase(label: str) -> None:
+            self._reserved(pid, started_at)
             run.phase = label
             self.repo.session.commit()
 
@@ -493,6 +524,7 @@ class PipelineService:
             )
         except Exception as exc:
             self.repo.session.rollback()
+            item = self._reserved(pid, started_at)
             item.status = "failed"
             item.last_error = (
                 str(exc)
@@ -500,6 +532,7 @@ class PipelineService:
                 else f"Transfer failed while {run.phase}. Inspect the destination before retrying."
             )
         else:
+            item = self._reserved(pid, started_at)
             item.status = "succeeded"
             item.watermark = watermark
             item.last_rows = rows
@@ -525,6 +558,7 @@ def heartbeat(session: Session) -> None:
 
 
 def run_due(session: Session) -> bool:
+    recover_interrupted(session)
     repo = PipelineRepository(session)
     item = repo.due(datetime.now(UTC))
     if item is None:
