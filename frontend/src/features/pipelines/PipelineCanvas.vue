@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, onUnmounted } from "vue"
+import { computed, nextTick, shallowRef, ref, watch, onUnmounted } from "vue"
 import {
   VueFlow,
   Background,
@@ -7,7 +7,7 @@ import {
   Handle,
   Position,
   MarkerType,
-  type Node,
+  type VueFlowInstance,
   type Edge,
 } from "@xyflow/vue"
 import "@xyflow/vue/style.css"
@@ -23,85 +23,96 @@ import {
 import type { ConnectorPublic, PipelinePublic } from "@/client"
 import type { PipelineProgress } from "@/features/execution/useProgress"
 import { drivers } from "@/features/connections/drivers.gen"
+import PipelinePalette from "./PipelinePalette.vue"
+import { usePipelineLayout, roles } from "./usePipelineLayout"
+import { canSource, linkProblem, type Link } from "./pipelineLinks"
 import Button from "@/components/ui/Button.vue"
 
 const props = defineProps<{
   jobs: PipelinePublic[]
   connections: ConnectorPublic[]
+  pending?: Link
+  confirmLeave: () => boolean | Promise<boolean>
   live: Map<string, PipelineProgress>
 }>()
-const emit = defineEmits<{ inspect: [id: string] }>()
+const emit = defineEmits<{ inspect: [id: string]; connect: [link: Link] }>()
 const connectors = computed(
   () => new Map(props.connections.map((c) => [c.id, c])),
 )
 const jobs = computed(() => new Map(props.jobs.map((job) => [job.id, job])))
-const roles = ["source", "destination"] as const
-type Card = Node<
-  { key: string; role: (typeof roles)[number] | "transfer" },
-  "card"
->
-const cards = ref<Card[]>([])
-const layout = ref(0)
-// Split the two roles so self-transfers and parallel jobs have distinct paths.
-function arrange() {
-  const groups = new Map<string, Set<string>>()
-  for (const job of props.jobs) {
-    const group = groups.get(job.source_id) ?? new Set()
-    group.add(job.destination_id)
-    groups.set(job.source_id, group)
-  }
-  // Place sources that fan out to multiple destinations between the groups.
-  function groupKey(job: PipelinePublic) {
-    const targets = groups.get(job.source_id)!
-    return [...targets].sort().join("/")
-  }
-  const ordered = props.jobs
-    .slice()
-    .sort(
-      (a, b) =>
-        groupKey(a).localeCompare(groupKey(b)) ||
-        a.source_id.localeCompare(b.source_id) ||
-        a.destination_id.localeCompare(b.destination_id) ||
-        a.id.localeCompare(b.id),
-    )
-  const nodes: Card[] = ordered.map((job, i) => ({
-    id: job.id,
-    type: "card",
-    position: { x: 330, y: i * 96 },
-    data: { key: job.id, role: "transfer" },
-  }))
-  for (const role of roles) {
-    const keys = [
-      ...new Set(
-        ordered.map(
-          (job) => job[role === "source" ? "source_id" : "destination_id"],
-        ),
-      ),
-    ]
-    keys.forEach((key, i) =>
-      nodes.push({
-        id: role + key,
-        type: "card",
-        position: {
-          x: role === "source" ? 0 : 660,
-          y: (((i + 0.5) * ordered.length) / keys.length - 0.5) * 96,
-        },
-        data: { key, role },
-      }),
-    )
-  }
-  cards.value = nodes
-  layout.value++
-}
-// Live frames and periodic refreshes must preserve the user's viewport and drags.
-watch(
-  () =>
-    JSON.stringify(
-      props.jobs.map((j) => [j.id, j.source_id, j.destination_id]),
-    ),
-  arrange,
-  { immediate: true },
+const { cards, drafts, layout, add, remove, saved, reset } = usePipelineLayout(
+  () => props.jobs,
 )
+const editing = ref(false)
+const flow = shallowRef<VueFlowInstance>()
+const reason = ref("")
+const fitOptions = { padding: "24px", maxZoom: 1.1, minZoom: 0.27 } as const
+function fit() {
+  void nextTick(() => flow.value?.fitView(fitOptions))
+}
+async function toggle() {
+  if (editing.value && drafts.value.length) {
+    if (!(await props.confirmLeave())) return
+    cards.value = cards.value.filter((card) => card.data.role !== "draft")
+  }
+  editing.value = !editing.value
+  reason.value = ""
+  fit()
+}
+function addCard(id: string) {
+  reason.value = ""
+  add(id)
+  fit()
+}
+function drop(event: DragEvent) {
+  const id = event.dataTransfer?.getData("application/x-connector-id")
+  const c = id && connectors.value.get(id)
+  if (!editing.value || !flow.value || !c || !canSource(c)) return
+  const { x, y } = flow.value.screenToFlowPosition({
+    x: event.clientX,
+    y: event.clientY,
+  })
+  add(c.id, { x: x - 126, y: y - 38 })
+}
+defineExpose({
+  dirty: computed(() => drafts.value.length > 0),
+  saved(job: PipelinePublic) {
+    saved(job)
+    fit()
+  },
+})
+
+type Pair = { source: string; target: string }
+function resolve({ source, target }: Pair): Link | undefined {
+  const from = cards.value.find((n) => n.id === source)?.data
+  const to = cards.value.find((n) => n.id === target)?.data
+  if (!from || !to || (from.role === "transfer" && to.role === "transfer"))
+    return
+  const transfer = [from, to].find((card) => card.role === "transfer")
+  const job = transfer && jobs.value.get(transfer.key)
+  if (transfer && !job) return
+  return {
+    pipeline: job?.id,
+    source_id: from.role === "transfer" && job ? job.source_id : from.key,
+    destination_id: to.role === "transfer" && job ? job.destination_id : to.key,
+  }
+}
+function valid(pair: Pair) {
+  // Vue Flow also validates persisted edges, including unavailable endpoints.
+  if ("id" in pair) return true
+  const link = resolve(pair)
+  reason.value = link
+    ? linkProblem(
+        connectors.value.get(link.source_id),
+        connectors.value.get(link.destination_id),
+      )
+    : "Link a connection to a pipeline or another connection."
+  return !reason.value
+}
+function connect(pair: Pair) {
+  const link = resolve(pair)
+  if (editing.value && link && valid(pair)) emit("connect", link)
+}
 
 function status(id: string) {
   return props.live.get(id)?.status ?? jobs.value.get(id)?.status ?? "ready"
@@ -158,33 +169,63 @@ watch(jobs, (next, previous) => {
 onUnmounted(() =>
   completed.value.forEach((timer) => window.clearTimeout(timer)),
 )
+// Render the proposed path only while the shared form is open.
+const preview = computed<Edge[]>(() => {
+  const link = props.pending
+  if (!link) return []
+  const endpoint = (role: (typeof roles)[number], id: string) =>
+    drafts.value.includes(id) ? "draft" + id : role + id
+  const source = endpoint("source", link.source_id)
+  const target = endpoint("destination", link.destination_id)
+  if (
+    ![source, target].every((id) => cards.value.some((card) => card.id === id))
+  )
+    return []
+  return [
+    {
+      id: "pending",
+      source,
+      target,
+      selectable: false,
+      reconnectable: false,
+      style: {
+        stroke: "var(--ctp-lavender)",
+        strokeDasharray: "6 4",
+        strokeWidth: 2,
+      },
+    },
+  ]
+})
 const edges = computed<Edge[]>(() =>
-  props.jobs.flatMap((job) =>
-    roles.map((role) => {
-      const input = role === "source"
-      const color = "var(--ctp-" + tone(job.id) + ")"
-      return {
-        id: role + job.id,
-        source: input ? "source" + job.source_id : job.id,
-        target: input ? job.id : "destination" + job.destination_id,
-        data: { job: job.id },
-        class:
-          status(job.id) === "running"
-            ? "flowing"
-            : status(job.id) === "succeeded" && completed.value.has(job.id)
-              ? "completed"
-              : "",
-        style: { stroke: color, strokeWidth: 2 },
-        markerEnd: {
-          type: MarkerType.ArrowClosed,
-          color,
-          width: 16,
-          height: 16,
-        },
-        ariaLabel: job.name + " " + role,
-      }
-    }),
-  ),
+  props.jobs
+    .flatMap<Edge>((job) =>
+      roles.map((role) => {
+        const input = role === "source"
+        const color = "var(--ctp-" + tone(job.id) + ")"
+        return {
+          id: role + job.id,
+          reconnectable: editing.value ? (input ? "source" : "target") : false,
+          source: input ? "source" + job.source_id : job.id,
+          target: input ? job.id : "destination" + job.destination_id,
+          data: { job: job.id },
+          class:
+            status(job.id) === "running"
+              ? "flowing"
+              : status(job.id) === "succeeded" && completed.value.has(job.id)
+                ? "completed"
+                : "",
+          style: { stroke: color, strokeWidth: 2 },
+          markerEnd: {
+            type: MarkerType.ArrowClosed,
+            color,
+            width: 16,
+            height: 16,
+          },
+          ariaLabel: job.name + " " + role,
+        }
+      }),
+    )
+    .concat(preview.value),
 )
 function openHistory(event: Event) {
   const select = event.target as HTMLSelectElement
@@ -201,22 +242,42 @@ function driver(id: string) {
     class="overflow-hidden rounded-xl border bg-card"
   >
     <header
-      class="flex flex-wrap items-center gap-3 border-b px-4 py-2 text-xs text-muted-foreground"
+      class="flex flex-wrap items-center gap-2 border-b px-3 py-2 sm:gap-3 sm:px-4 sm:py-2 text-xs text-muted-foreground"
     >
-      <span
-        v-for="(color, label) in {
-          Running: 'bg-blue',
-          Succeeded: 'bg-green',
-          Failed: 'bg-red',
-          Ready: 'bg-lavender',
-        }"
-        :key="label"
-        class="flex items-center gap-1.5"
-        ><span class="size-2 rounded-full" :class="color" />{{ label }}</span
+      <div class="flex rounded-lg border p-1">
+        <Button
+          size="sm"
+          :variant="editing ? 'ghost' : 'secondary'"
+          :aria-pressed="!editing"
+          @click="editing && toggle()"
+          >View</Button
+        >
+        <Button
+          size="sm"
+          :variant="editing ? 'secondary' : 'ghost'"
+          :aria-pressed="editing"
+          @click="!editing && toggle()"
+          >Edit</Button
+        >
+      </div>
+      <div
+        class="order-last flex w-full flex-wrap justify-between gap-2 sm:order-none sm:w-auto sm:gap-3"
       >
+        <span
+          v-for="(color, label) in {
+            Running: 'bg-blue',
+            Succeeded: 'bg-green',
+            Failed: 'bg-red',
+            Ready: 'bg-lavender',
+          }"
+          :key="label"
+          class="flex items-center gap-1.5"
+          ><span class="size-2 rounded-full" :class="color" />{{ label }}</span
+        >
+      </div>
       <select
         aria-label="Inspect pipeline"
-        class="ml-auto min-w-0 max-w-44 rounded-md border bg-background px-2 py-1.5 text-foreground"
+        class="order-2 w-full min-w-0 sm:order-none sm:ml-auto sm:w-auto sm:max-w-44 rounded-md border bg-background px-2 py-1.5 text-foreground"
         @change="openHistory"
       >
         <option value="">Inspect pipeline…</option>
@@ -224,113 +285,178 @@ function driver(id: string) {
           {{ job.name }}
         </option>
       </select>
-      <Button size="sm" variant="outline" @click="arrange"
+      <Button class="ml-auto sm:ml-0" size="sm" variant="outline" @click="reset"
         ><LayoutGrid />Reset layout</Button
       >
     </header>
-    <div class="canvas h-[clamp(26rem,66vh,52rem)]">
-      <VueFlow
-        :key="layout"
-        v-model:nodes="cards"
-        :edges="edges"
-        fit-view
-        :fit-view-options="{ padding: '24px', maxZoom: 1.1, minZoom: 0.27 }"
-        :min-zoom="0.18"
-        :max-zoom="2"
-        :nodes-connectable="false"
-        :edges-reconnectable="false"
-        :delete-key-code="null"
-        :zoom-on-double-click="false"
-        :edges-focusable="false"
-        @edge-click="({ edge }) => emit('inspect', String(edge.data?.job))"
+    <div :class="editing ? 'grid md:grid-cols-[15rem_minmax(0,1fr)]' : ''">
+      <PipelinePalette
+        v-if="editing"
+        :connections="connections"
+        :jobs="props.jobs"
+        :drafts="drafts"
+        @add="addCard"
+        @remove="
+          remove($event);
+          reason = ''
+        "
+        @connect="emit('connect', $event)"
+      />
+      <div
+        class="canvas relative min-w-0"
+        :class="
+          editing
+            ? 'editing h-[22rem] md:h-auto md:min-h-[36rem]'
+            : 'h-[22rem] sm:h-[clamp(26rem,66vh,52rem)]'
+        "
+        @dragover.prevent
+        @drop.prevent="drop"
       >
-        <Background :gap="20" color="var(--border)" />
-        <Controls :show-interactive="false" />
-        <template #node-card="{ data }">
-          <Handle
-            v-if="data.role !== 'source'"
-            type="target"
-            :position="Position.Left"
-          />
-          <div
-            class="flex h-[76px] w-[252px] items-center gap-3 rounded-xl border bg-background px-3 shadow-md"
+        <div class="absolute inset-0">
+          <VueFlow
+            :key="layout"
+            v-model:nodes="cards"
+            :edges="edges"
+            fit-view
+            :fit-view-options="fitOptions"
+            :min-zoom="0.18"
+            :max-zoom="2"
+            :nodes-connectable="editing"
+            @init="flow = $event"
+            :is-valid-connection="valid"
+            @connect="connect"
+            @reconnect="connect($event.connection)"
+            @connect-start="reason = ''"
+            @reconnect-start="reason = ''"
+            :edges-reconnectable="editing"
+            :delete-key-code="null"
+            :zoom-on-double-click="false"
+            :edges-focusable="false"
+            @edge-click="({ edge }) => emit('inspect', String(edge.data?.job))"
           >
-            <template v-if="data.role === 'transfer'">
-              <span
-                class="grid size-9 shrink-0 place-items-center rounded-lg bg-muted"
-                :style="{ color: 'var(--ctp-' + tone(data.key) + ')' }"
-                ><Activity class="size-5"
-              /></span>
-              <button
-                class="nodrag min-w-0 flex-1 cursor-pointer text-left hover:text-lavender"
-                type="button"
-                :aria-label="'Inspect ' + jobs.get(data.key)?.name"
-                @click="emit('inspect', data.key)"
+            <Background :gap="20" color="var(--border)" />
+            <Controls :show-interactive="false" />
+            <template #node-card="{ data }">
+              <Handle
+                v-if="data.role !== 'source'"
+                type="target"
+                :position="Position.Left"
+              />
+              <div
+                :class="
+                  data.role === 'draft'
+                    ? 'border-dashed border-primary bg-primary/5'
+                    : ''
+                "
+                class="flex h-[76px] w-[252px] items-center gap-3 rounded-xl border bg-background px-3 shadow-md"
               >
-                <span
-                  class="flex items-center gap-1 text-[11px] font-medium capitalize"
-                  :style="{ color: 'var(--ctp-' + tone(data.key) + ')' }"
-                  >{{ status(data.key) }}<History class="ml-auto size-3.5"
-                /></span>
-                <strong
-                  class="block truncate text-sm"
-                  :title="jobs.get(data.key)?.name"
-                  >{{ jobs.get(data.key)?.name }}</strong
-                >
-                <span class="block truncate text-xs text-muted-foreground">{{
-                  detail(data.key)
-                }}</span>
-              </button>
-            </template>
-            <template v-else>
-              <span
-                class="grid size-9 shrink-0 place-items-center rounded-lg bg-muted"
-                :class="data.role === 'source' ? 'text-teal' : 'text-mauve'"
-              >
-                <component
-                  :is="
-                    driver(data.key) === 'kafka'
-                      ? Radio
-                      : driver(data.key) === 's3'
-                        ? HardDrive
-                        : Database
-                  "
-                  class="size-5"
-                />
-              </span>
-              <div class="min-w-0 flex-1">
-                <span
-                  class="flex items-center gap-1 text-[11px] font-medium capitalize"
-                  :class="data.role === 'source' ? 'text-teal' : 'text-mauve'"
-                  >{{ data.role }}<ArrowRight class="size-3"
-                /></span>
-                <RouterLink
-                  v-if="connectors.has(data.key)"
-                  :to="'/connections/' + data.key"
-                  class="nodrag block truncate text-sm font-semibold hover:text-lavender"
-                  :title="connectors.get(data.key)?.name"
-                  >{{ connectors.get(data.key)?.name }}</RouterLink
-                >
-                <strong v-else>Unavailable</strong>
-                <span class="block text-xs text-muted-foreground">{{
-                  connectors.has(data.key)
-                    ? drivers[driver(data.key)].label
-                    : "Check access"
-                }}</span>
+                <template v-if="data.role === 'transfer'">
+                  <span
+                    class="grid size-9 shrink-0 place-items-center rounded-lg bg-muted"
+                    :style="{ color: 'var(--ctp-' + tone(data.key) + ')' }"
+                    ><Activity class="size-5"
+                  /></span>
+                  <button
+                    class="nodrag min-w-0 flex-1 cursor-pointer text-left hover:text-lavender"
+                    type="button"
+                    :aria-label="'Inspect ' + jobs.get(data.key)?.name"
+                    @click="emit('inspect', data.key)"
+                  >
+                    <span
+                      class="flex items-center gap-1 text-[11px] font-medium capitalize"
+                      :style="{ color: 'var(--ctp-' + tone(data.key) + ')' }"
+                      >{{ status(data.key) }}<History class="ml-auto size-3.5"
+                    /></span>
+                    <strong
+                      class="block truncate text-sm"
+                      :title="jobs.get(data.key)?.name"
+                      >{{ jobs.get(data.key)?.name }}</strong
+                    >
+                    <span
+                      class="block truncate text-xs text-muted-foreground"
+                      >{{ detail(data.key) }}</span
+                    >
+                  </button>
+                </template>
+                <template v-else>
+                  <span
+                    class="grid size-9 shrink-0 place-items-center rounded-lg bg-muted"
+                    :class="data.role === 'source' ? 'text-teal' : 'text-mauve'"
+                  >
+                    <component
+                      :is="
+                        driver(data.key) === 'kafka'
+                          ? Radio
+                          : driver(data.key) === 's3'
+                            ? HardDrive
+                            : Database
+                      "
+                      class="size-5"
+                    />
+                  </span>
+                  <div class="min-w-0 flex-1">
+                    <span
+                      class="flex items-center gap-1 text-[11px] font-medium capitalize"
+                      :class="
+                        data.role === 'source' ? 'text-teal' : 'text-mauve'
+                      "
+                      >{{ data.role }}<ArrowRight class="size-3"
+                    /></span>
+                    <RouterLink
+                      v-if="connectors.has(data.key)"
+                      :to="'/connections/' + data.key"
+                      class="nodrag block truncate text-sm font-semibold hover:text-lavender"
+                      :title="connectors.get(data.key)?.name"
+                      >{{ connectors.get(data.key)?.name }}</RouterLink
+                    >
+                    <strong v-else>Unavailable</strong>
+                    <span class="block text-xs text-muted-foreground">{{
+                      connectors.has(data.key)
+                        ? drivers[driver(data.key)].label
+                        : "Check access"
+                    }}</span>
+                  </div>
+                </template>
               </div>
+              <Handle
+                v-if="data.role !== 'destination'"
+                type="source"
+                :position="Position.Right"
+              />
             </template>
-          </div>
-          <Handle
-            v-if="data.role !== 'destination'"
-            type="source"
-            :position="Position.Right"
-          />
-        </template>
-      </VueFlow>
+          </VueFlow>
+        </div>
+        <div
+          v-if="!cards.length"
+          class="pointer-events-none absolute inset-0 grid place-content-center gap-2 p-8 text-center text-sm text-muted-foreground"
+        >
+          <strong class="text-base text-foreground">{{
+            editing ? "Add a connection" : "No pipelines yet"
+          }}</strong>
+          {{
+            editing
+              ? "Drag a connection here or use the + button."
+              : "Choose Edit to build your first pipeline."
+          }}
+        </div>
+        <p
+          v-if="editing && reason"
+          role="alert"
+          class="pointer-events-none absolute inset-x-3 top-3 z-10 mx-auto w-fit rounded-lg border bg-background px-3 py-2 text-sm text-red shadow"
+        >
+          {{ reason }}
+        </p>
+      </div>
     </div>
     <footer class="border-t px-4 py-2 text-xs text-muted-foreground">
-      Drag cards to arrange · Select a pipeline or path for run history · Select
-      a connector name to open it
+      <template v-if="editing"
+        >Drag from the right dot to a left dot. Link to a pipeline to change one
+        end, or use the menus.</template
+      >
+      <template v-else
+        >Drag cards to arrange · Select a pipeline or path for run history ·
+        Select a connector name to open it</template
+      >
     </footer>
   </section>
 </template>
@@ -352,6 +478,24 @@ function driver(id: string) {
 .canvas :deep(.vue-flow__edge:hover .vue-flow__edge-path) {
   opacity: 1;
   filter: drop-shadow(0 0 3px var(--ctp-lavender));
+}
+.editing :deep(.vue-flow__handle) {
+  width: 18px;
+  height: 18px;
+  border-width: 3px;
+  cursor: crosshair;
+}
+.editing :deep(.vue-flow__handle.source) {
+  background: var(--ctp-teal);
+}
+.editing :deep(.vue-flow__handle.target) {
+  background: var(--ctp-mauve);
+}
+.editing :deep(.vue-flow__handle.connectingto) {
+  outline: 3px solid var(--ctp-red);
+}
+.editing :deep(.vue-flow__handle.valid) {
+  outline-color: var(--ctp-green);
 }
 @media (prefers-reduced-motion: no-preference) {
   .canvas :deep(.completed .vue-flow__edge-path) {

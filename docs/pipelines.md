@@ -8,7 +8,19 @@ Switch to **Canvas** to see sources on the left, pipelines in the middle and des
 
 Blue paths move during a run. Green paths pulse briefly when a successful transfer finishes. Red marks failures. Motion follows the system reduced-motion setting. Animation speed is illustrative. The row count comes from the last recorded run.
 
-Drag cards by their icons, pan the background, or use the zoom and fit controls. **Reset layout** restores the automatic arrangement. Positions are local to the current view and reset when the topology changes or you leave the canvas. Use **List** to edit, schedule or run transfers.
+Drag cards by their icons, pan the background, or use the zoom and fit controls. **Reset layout** restores the automatic arrangement. Positions stay in the current canvas through live updates and data refreshes. Leaving the canvas resets the layout.
+
+## Build a pipeline on the canvas
+
+1. Open **Pipelines → Canvas → Edit**, even if you have no pipelines. Search by connection name or driver. Drag connections onto the grid or use **+** to add draft cards.
+2. Drag from the right dot of the source to the left dot of the destination. With a keyboard or touch screen, choose **Source** and **Destination** in the palette and select **Link connections**. You can use the menus without adding cards.
+3. Review the prefilled connections and complete the same form used by **New pipeline**. **Cancel** removes the proposed path and keeps the draft cards. **Create pipeline** saves the definition with scheduling paused. Use **List** to run a transfer or enable scheduling.
+
+To reconnect, drag the connection end of an existing path to a new card, or link a card to the corresponding side of the pipeline. You can also choose the saved **Pipeline** in the palette, change either connection and select **Edit pipeline**. Review the warnings before saving. Changing either endpoint clears a saved watermark or Kafka offset. Saving any edit pauses an active schedule or stream.
+
+The palette shows connections you can see. Unsupported drivers cannot be added. Destinations need write access. Kafka can only be a source and requires an upsert-capable destination. The server checks access again when you save.
+
+Draft cards stay in memory through data refreshes. Use **×** in the palette to remove one. Leaving the editor or reloading the page warns you before discarding remaining drafts.
 
 ## Monitor runs
 

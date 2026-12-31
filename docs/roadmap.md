@@ -1,6 +1,6 @@
 # Integration roadmap
 
-Slice 21 introduced a read-only canvas. Slice 22 added [optional failure triage](pipelines.md#review-a-failed-run-with-jev). Slice 23 added a [hosted MCP endpoint](mcp.md). Slice 23.5 adds scoped personal tokens. The visual builder and later slices remain proposals.
+Slice 21 introduced a read-only canvas. Slice 22 added [optional failure triage](pipelines.md#review-a-failed-run-with-jev). Slice 23 added a [hosted MCP endpoint](mcp.md). Slice 23.5 adds scoped personal tokens. Slice 24.1 adds the [editable canvas](pipelines.md#build-a-pipeline-on-the-canvas). Later slices remain proposals.
 
 ## Product priorities
 
@@ -29,7 +29,7 @@ Cloud consoles, terminals, containers, chat and email, market data, 3D views and
 | 22 | TypeSafe Jev decisions | Classify a failed transfer from approved metadata and suggest what to check. Extend to schema matching and intent routing. |
 | 23 | Native FastAPI MCP endpoint | Explore authorized schemas, query data and inspect pipeline failures from an MCP client. |
 | 23.5 | Personal MCP tokens | Use one revocable token for selected connections and capabilities. |
-| 24.1 | Editable pipeline canvas | Drag connections onto the canvas and link sources to destinations. |
+| 24.1 | Editable pipeline canvas (built) | Drag connections onto the canvas and link sources to destinations. |
 | 24.2 | Visual column mapping | Map source columns to destination columns. |
 | 24.3 | Transformations and preview | Preview a bounded sample of transformed data before writing. |
 | 24.4 | Draft validation and publishing | Check the draft for errors and publish it after review. |
