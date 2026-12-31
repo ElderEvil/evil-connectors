@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { Bookmark, Database, Search, Table2, X } from "lucide-vue-next"
+import {
+  Bookmark,
+  Database,
+  RefreshCw,
+  Search,
+  Table2,
+  X,
+} from "lucide-vue-next"
 import {
   computed,
   onBeforeUnmount,
@@ -8,6 +15,8 @@ import {
   shallowRef,
   watch,
 } from "vue"
+import { useQueryClient } from "@tanstack/vue-query"
+import { useAuth } from "@/stores/auth"
 import { useRouter } from "vue-router"
 import {
   ConnectorsService,
@@ -21,7 +30,9 @@ const emit = defineEmits<{ close: [] }>()
 const router = useRouter()
 const dialog = ref<HTMLDialogElement>()
 const term = ref("")
-const index = ref(0)
+const cache = useQueryClient()
+const { user } = useAuth()
+const highlighted = shallowRef<Destination>()
 const pending = ref(true)
 const failed = ref<string[]>([])
 const error = ref(false)
@@ -42,26 +53,63 @@ function revealMore(e: Event) {
     visible.value += 50
 }
 const results = computed(() => {
-  const words = term.value.toLowerCase().trim().split(/\s+/)
-  return items.value.filter((item) => {
-    const label = (item.name + " " + item.detail).toLowerCase()
-    return words.every((word) => label.includes(word))
-  })
+  const text = term.value.toLowerCase().trim()
+  if (!text) return items.value
+  const words = text.split(/\s+/)
+  // Stable buckets avoid re-sorting the entire catalog on every keypress.
+  const groups = Array.from({ length: 6 }, () => [] as Destination[])
+  for (const item of items.value) {
+    const name = item.name.toLowerCase()
+    const label = name + " " + item.detail.toLowerCase()
+    if (!words.every((word) => label.includes(word))) continue
+    const rank = name === text ? 0 : name.startsWith(text) ? 2 : 4
+    const saved = item.query && "saved" in item.query
+    groups[rank + (saved ? 1 : 0)]!.push(item)
+  }
+  return groups.flat()
+})
+// Keep an explicit selection by identity as late catalogs change the ranking.
+// Until the best match is known, don't highlight a provisional prefix match.
+const index = computed(() => {
+  if (highlighted.value) return results.value.indexOf(highlighted.value)
+  const first = results.value[0]
+  if (!first) return -1
+  if (
+    !pending.value ||
+    !term.value.trim() ||
+    (first.name.toLowerCase() === term.value.toLowerCase().trim() &&
+      !(first.query && "saved" in first.query))
+  )
+    return 0
+  return -1
 })
 
-// Keep source failures independent and never restart catalog reads while typing.
+// Connector mutations invalidate the ["connectors"] prefix. Never cache the
+// permission check: each opening starts from a fresh visible connection list.
 async function readSource(source: ConnectionSummary) {
   const path = { connector_id: source.id }
+  const catalogKey = ["connectors", "search", source.id, user.value?.id]
+  const policy = { staleTime: 60000, gcTime: 60000, retry: false }
   try {
-    const { data } = await ConnectorsService.readCatalogSchemas({
-      path,
-      ...request,
+    const data = await cache.fetchQuery({
+      ...policy,
+      queryKey: catalogKey,
+      queryFn: async () =>
+        (await ConnectorsService.readCatalogSchemas({ path, ...request })).data,
     })
     for (const schema of data.schemas) {
-      const { data } = await ConnectorsService.readCatalogTables({
-        path,
-        query: { schema },
-        ...request,
+      if (controller.signal.aborted) return
+      const data = await cache.fetchQuery({
+        ...policy,
+        queryKey: [...catalogKey, schema],
+        queryFn: async () =>
+          (
+            await ConnectorsService.readCatalogTables({
+              path,
+              query: { schema },
+              ...request,
+            })
+          ).data,
       })
       items.value = items.value.concat(
         data.tables.map((table) => ({
@@ -77,10 +125,23 @@ async function readSource(source: ConnectionSummary) {
   }
 }
 
-onMounted(async () => {
+onMounted(() => {
   dialog.value?.showModal()
+  void load()
+})
+async function load(refresh = false) {
+  pending.value = true
+  error.value = false
+  failed.value = []
+  items.value = []
+  highlighted.value = undefined
+  if (refresh) {
+    cache.removeQueries({ queryKey: ["connectors", "search"] })
+    dialog.value?.querySelector("input")?.focus()
+  }
   try {
     const { data } = await DashboardService.readDashboard(request)
+    if (controller.signal.aborted) return
     const names = new Map(data.connections.map((c) => [c.id, c.name]))
     items.value = [
       ...data.connections.map((c) => ({
@@ -109,10 +170,10 @@ onMounted(async () => {
   } finally {
     pending.value = false
   }
-})
+}
 onBeforeUnmount(() => controller.abort())
 watch(term, () => {
-  index.value = 0
+  highlighted.value = undefined
   visible.value = 50
 })
 watch(
@@ -126,12 +187,16 @@ watch(
 function move(delta: number) {
   const count = results.value.length
   if (!count) return
-  index.value = (index.value + delta + count) % count
-  visible.value = Math.max(visible.value, index.value + 1)
+  const start = index.value < 0 && delta < 0 ? 0 : index.value
+  highlighted.value = results.value[(start + delta + count) % count]
 }
-function open(item = results.value[index.value]) {
-  if (!item) return
+function closeSearch() {
   dialog.value?.close()
+  emit("close")
+}
+function open(item = results.value[Math.max(0, index.value)]) {
+  if (!item) return
+  closeSearch()
   void router.push({
     name: "connection",
     params: { id: item.id },
@@ -145,9 +210,9 @@ function open(item = results.value[index.value]) {
     ref="dialog"
     aria-label="Workspace search"
     class="mx-auto mt-[12vh] w-[min(36rem,94vw)] overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-xl backdrop:bg-black/45"
-    @close="emit('close')"
-    @click.self="dialog?.close()"
-    @keydown.esc.stop
+    @cancel.prevent="closeSearch"
+    @click.self="closeSearch"
+    @keydown.esc.stop.prevent="closeSearch"
   >
     <div>
       <div
@@ -162,7 +227,7 @@ function open(item = results.value[index.value]) {
           aria-controls="destinations"
           aria-expanded="true"
           :aria-activedescendant="
-            results.length ? 'destination-' + index : undefined
+            index >= 0 ? 'destination-' + index : undefined
           "
           class="min-w-0 flex-1 text-sm outline-none"
           placeholder="Connections, tables and saved queries"
@@ -173,8 +238,17 @@ function open(item = results.value[index.value]) {
         <Button
           variant="ghost"
           size="icon-sm"
+          aria-label="Refresh catalogs"
+          title="Refresh catalogs"
+          :disabled="pending"
+          @click="load(true)"
+          ><RefreshCw class="size-4"
+        /></Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
           aria-label="Close search"
-          @click="dialog?.close()"
+          @click="closeSearch"
           ><X
         /></Button>
       </div>
@@ -186,7 +260,7 @@ function open(item = results.value[index.value]) {
         class="max-h-[50vh] overflow-auto p-2"
       >
         <div
-          v-for="(item, i) in results.slice(0, visible)"
+          v-for="(item, i) in results.slice(0, Math.max(visible, index + 1))"
           :key="i"
           :id="'destination-' + i"
           role="option"
@@ -216,7 +290,7 @@ function open(item = results.value[index.value]) {
         role="status"
         class="space-y-1 border-t px-4 py-3 text-xs text-muted-foreground"
       >
-        <p v-if="error">Could not load connections. Reopen search to retry.</p>
+        <p v-if="error">Could not load connections. Refresh to retry.</p>
         <p v-else-if="pending">Searching catalogs…</p>
         <p v-else-if="!results.length">No results. Try another name.</p>
         <p v-else>↑ ↓ Navigate · Enter Open · Esc Close</p>
@@ -224,7 +298,7 @@ function open(item = results.value[index.value]) {
           v-if="failed.length"
           class="max-h-16 overflow-auto break-words text-destructive"
         >
-          Could not search {{ failed.join(", ") }}. Reopen to retry.
+          Could not search {{ failed.join(", ") }}. Refresh to retry.
         </p>
       </div>
     </div>

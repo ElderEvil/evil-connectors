@@ -306,6 +306,66 @@ test.describe("workspace search", () => {
     },
   )
   workspace(
+    "rank exact tables, preserve a keyboard selection and reuse successful catalogs",
+    async ({ page, sources: { api, ids, auth } }) => {
+      const headers = await auth()
+      for (const name of ["Orders by city", "Orders"]) {
+        const saved = await page.request.post(
+          api + "dashboard/connections/" + ids[0] + "/queries",
+          { headers, data: { name, sql: "SELECT 1" } },
+        )
+        expect(saved.ok()).toBeTruthy()
+      }
+      let reads = 0
+      page.on("request", (r) => {
+        if (r.url().includes("/catalog/")) reads++
+      })
+      let release!: () => void
+      const late = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      await page.route(
+        "**/connectors/" + ids[1] + "/catalog/schemas",
+        async (route) => {
+          await late
+          await route.continue()
+        },
+      )
+      await page.keyboard.press("Control+k")
+      const input = page.getByRole("combobox", { name: "Search workspace" })
+      await input.fill("orders")
+      const results = page.getByRole("listbox").getByRole("option")
+      await expect(results).toHaveCount(4)
+      await input.press("ArrowUp")
+      release()
+      await expect(results).toHaveCount(5)
+      await expect(results.first()).toContainText("· main")
+      await expect(results.nth(3)).toContainText("OrdersNorth")
+      await expect(results.last()).toContainText("Orders by city")
+      await expect(results.last()).toHaveAttribute("aria-selected", "true")
+      await input.press("Escape")
+      await page.keyboard.press("Control+k")
+      await input.fill("orders")
+      await expect(results).toHaveCount(5)
+      expect(reads).toBe(6)
+      await page.getByRole("button", { name: "Refresh catalogs" }).click()
+      await expect.poll(() => reads).toBe(12)
+      await expect(results).toHaveCount(5)
+      await input.press("Enter")
+      await expect(page.getByText("main.orders", { exact: true })).toBeVisible()
+      await page.getByRole("tab", { name: "SQL console" }).click()
+      await page.getByRole("button", { name: "Read / Write" }).click()
+      await page
+        .locator("#sql-editor")
+        .fill("CREATE TABLE shipments (id INTEGER)")
+      await page.getByRole("button", { name: "Execute statement" }).click()
+      await expect(page.getByText("CREATE", { exact: true })).toBeVisible()
+      await page.keyboard.press("Control+k")
+      await input.fill("shipments")
+      await expect(results).toHaveCount(1)
+    },
+  )
+  workspace(
     "cancel switching away while SQL is running",
     async ({ page, sources: { ids } }) => {
       await page.goto("/connections/" + ids[0] + "?tab=sql")

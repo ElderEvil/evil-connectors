@@ -149,6 +149,9 @@ export function useCatalog(
 
   function invalidateCatalog() {
     void queryClient.invalidateQueries({
+      queryKey: ["connectors", "search", connectorId],
+    })
+    void queryClient.invalidateQueries({
       queryKey: ["catalog-relationships", connectorId],
     })
     void queryClient.invalidateQueries({

@@ -43,7 +43,9 @@ Open [Evil Connectors](http://localhost:8000) and sign in with the local default
 
 Use **Ctrl+K** (**Cmd+K** on Mac) or **Search workspace** to find a connection, table or saved query. Type a table name with its connection or schema to narrow the results. Use the arrow keys and Enter to open a result, or Esc to return. In a workspace, select the connection name to switch sources.
 
-Search reads catalog metadata when opened, with up to four sources in parallel and a five-second timeout per request. It checks schemas and then tables for each catalog-enabled connection. Typing filters the results locally. A failed source is named separately. Reopen search to refresh the list.
+Search checks which connections and saved queries you can access each time it opens. It reads schemas and table names from up to four sources in parallel, with a five-second timeout per request. It names failed sources separately. Successful catalog reads stay in memory for one minute. Use **Refresh catalogs** for changes made outside the app. Typing filters locally, with exact names first, then prefixes, then other matches. Tables win ties with saved queries.
+
+Opening a table on the current connection keeps the SQL editor, its mode and its last result. When switching connections, only the SQL text is kept per connection in this tab. Reloading or signing out clears unsaved drafts. Save queries you want to keep.
 
 Open a recent connection, star it for quick access, or choose **SQL console**. **Save query** adds a private favorite that reopens in read-only mode for review. Use **Query library** to search by name or folder, filter by connection, edit SQL, duplicate drafts and organize them into folders. The dashboard shows seven days of query totals and recent runs. Opening the dashboard never probes sources.
 
