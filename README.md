@@ -60,6 +60,7 @@ Open **Connections → New connection** and choose a driver.
 | MongoDB | A database URI such as `mongodb://localhost:27017/shop` or `mongodb+srv://cluster.example/shop`. Enter the username and password separately. |
 | Redis | Host, port (default `6379`), database index (default `0`), optional ACL username and password. Choose `verify-full` for verified TLS. |
 | Kubernetes / Prowler | HTTPS ConfigMap URL and a bearer token scoped to read that one report. [Connection and import setup](docs/access.md#kubernetes-reports). |
+| Linux health | HTTPS snapshot URL and source bearer token. [Collect metrics and connect Evil Security](docs/linux-health.md). |
 | Turso / libSQL | Database URL such as `libsql://my-db.turso.io` and a database auth token. HTTPS is also supported. For a local libSQL server, use HTTP on `127.0.0.1` or `localhost`. |
 | SQLite | A filename such as `evil-demo.sqlite`. |
 | DuckDB | A filename such as `evil-demo.duckdb`. |

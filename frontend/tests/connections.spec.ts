@@ -21,6 +21,43 @@ test.describe("Connections", () => {
     await page.goto("/connections")
   })
 
+  test("Linux health keeps source credentials out of the workspace", async ({
+    page,
+  }) => {
+    const name = "Health " + crypto.randomUUID().slice(0, 8)
+    const dialog = page.getByRole("dialog")
+    await page.getByRole("button", { name: "New connection" }).click()
+    await dialog.locator("#connection-name").fill(name)
+    await dialog.locator("#connection-driver").selectOption("linux_health")
+    await dialog
+      .getByLabel("Health snapshot URL")
+      .fill("https://metrics.example/linux-health.json")
+    const token = dialog.getByLabel("Source bearer token")
+    await expect(token).toHaveAttribute("type", "password")
+    await token.fill("test-only-placeholder")
+    await dialog.getByRole("button", { name: "Create connection" }).click()
+    const card = page.locator('[data-slot="card"]').filter({ hasText: name })
+    await card.getByRole("button", { name: "Open" }).click()
+    await expect(
+      page.getByText(/create a read-only key for Evil Security/),
+    ).toBeVisible()
+    await expect(page.getByText("SQL console")).toHaveCount(0)
+    await page.goto("/connections")
+    await card.getByRole("button", { name: "Edit" }).click()
+    await expect(token).toHaveValue("")
+    await dialog
+      .getByLabel("Health snapshot URL")
+      .fill("https://other.example/linux-health.json")
+    await dialog.getByRole("button", { name: "Test connection" }).click()
+    await expect(
+      dialog.getByText("Enter the source bearer token for this URL"),
+    ).toBeVisible()
+    await page.keyboard.press("Escape")
+    await card.getByRole("button", { name: "Delete" }).click()
+    await dialog.getByRole("button", { name: "Delete" }).click()
+    await expect(card).toHaveCount(0)
+  })
+
   test("changing the ConfigMap URL requires a new bearer token", async ({
     page,
   }) => {

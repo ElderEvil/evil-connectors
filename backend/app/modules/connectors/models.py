@@ -20,6 +20,7 @@ class ConnectorDriver(CaseInsensitiveEnum):
     CLICKHOUSE = "clickhouse"
     REDIS = "redis"
     KAFKA = "kafka"
+    LINUX_HEALTH = "linux_health"
     KUBERNETES = "kubernetes"
     MONGODB = "mongodb"
     MYSQL = "mysql"

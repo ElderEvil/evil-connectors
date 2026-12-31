@@ -12,6 +12,7 @@ export function connectionSummary(
       if (detailed) return [connector.endpoint, connector.region].join(" · ")
       return connector.endpoint ?? spec.shortLabel
     case "kubernetes":
+    case "linux_health":
     case "kafka":
     case "mongodb":
     case "turso":

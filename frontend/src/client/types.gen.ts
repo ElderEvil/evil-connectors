@@ -357,7 +357,7 @@ export type ConnectorCreate = {
  *
  * Supported source drivers.
  */
-export type ConnectorDriver = 'clickhouse' | 'redis' | 'kafka' | 'kubernetes' | 'mongodb' | 'mysql' | 'mariadb' | 'postgres' | 'turso' | 'sqlite' | 'duckdb' | 's3';
+export type ConnectorDriver = 'clickhouse' | 'redis' | 'kafka' | 'linux_health' | 'kubernetes' | 'mongodb' | 'mysql' | 'mariadb' | 'postgres' | 'turso' | 'sqlite' | 'duckdb' | 's3';
 
 /**
  * ConnectorPublic
@@ -1078,6 +1078,48 @@ export type Lag = {
      * Lag
      */
     lag: string | null;
+};
+
+/**
+ * LinuxHealth
+ */
+export type LinuxHealth = {
+    /**
+     * Memory
+     */
+    memory: number | null;
+    /**
+     * Swap
+     */
+    swap: number | null;
+    /**
+     * Load
+     */
+    load: number | null;
+    /**
+     * Cpus
+     */
+    cpus: number | null;
+    /**
+     * Disk
+     */
+    disk: number | null;
+    /**
+     * Inodes
+     */
+    inodes: number | null;
+    /**
+     * Sync
+     */
+    sync: 'yes' | 'no' | null;
+    /**
+     * Version
+     */
+    version?: 'linux_health/1';
+    /**
+     * Connection Id
+     */
+    connection_id: string;
 };
 
 /**
@@ -3081,6 +3123,48 @@ export type connectorsReadProwlerReportResponses = {
 };
 
 export type connectorsReadProwlerReportResponse = connectorsReadProwlerReportResponses[keyof connectorsReadProwlerReportResponses];
+
+export type connectorsReadLinuxHealthData = {
+    body?: never;
+    path: {
+        /**
+         * Connection Id
+         */
+        connection_id: string;
+    };
+    query?: never;
+    url: '/api/v1/connectors/{connection_id}/linux-health';
+};
+
+export type connectorsReadLinuxHealthErrors = {
+    /**
+     * A scoped read-only key is required
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+    /**
+     * Malformed Linux health snapshot
+     */
+    502: unknown;
+    /**
+     * No current source data
+     */
+    503: unknown;
+};
+
+export type connectorsReadLinuxHealthError = connectorsReadLinuxHealthErrors[keyof connectorsReadLinuxHealthErrors];
+
+export type connectorsReadLinuxHealthResponses = {
+    /**
+     * Successful Response
+     */
+    200: LinuxHealth;
+};
+
+export type connectorsReadLinuxHealthResponse = connectorsReadLinuxHealthResponses[keyof connectorsReadLinuxHealthResponses];
 
 export type dashboardReadDashboardData = {
     body?: never;
