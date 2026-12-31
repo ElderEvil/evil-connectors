@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { drivers } from "@/features/connections/drivers.gen"
 import { useProgress } from "@/features/execution/useProgress"
 import { defineAsyncComponent, computed, ref, shallowRef, watch } from "vue"
-import StreamOptions from "./StreamOptions.vue"
-import TransferOptions from "./TransferOptions.vue"
+import { onBeforeRouteLeave } from "vue-router"
+import PipelineForm from "./PipelineForm.vue"
+import type { Link } from "./pipelineLinks"
 import PipelineConfirmation from "./PipelineConfirmation.vue"
 import FailureTriage from "./FailureTriage.vue"
 import PipelineMetrics from "./PipelineMetrics.vue"
 import StreamMonitor from "./StreamMonitor.vue"
 import PipelineHealth from "./PipelineHealth.vue"
-import { type PipelinePublic, type StreamSource } from "@/client"
+import { type PipelinePublic } from "@/client"
 import { useQuery, useQueryClient } from "@tanstack/vue-query"
 import {
   List,
@@ -24,8 +24,6 @@ import {
 import { ConnectorsService, PipelinesService as api } from "@/client"
 import { useAuth } from "@/stores/auth"
 import Button from "@/components/ui/Button.vue"
-import Input from "@/components/ui/Input.vue"
-import Textarea from "@/components/ui/Textarea.vue"
 import Dialog from "@/components/ui/Dialog.vue"
 import DialogContent from "@/components/ui/DialogContent.vue"
 import DialogTitle from "@/components/ui/DialogTitle.vue"
@@ -45,11 +43,7 @@ const { data: connections, isError: unavailable } = useQuery({
       const { data } = await ConnectorsService.readConnectors({
         query: { skip, limit: 100 },
       })
-      all.push(
-        ...data.data.filter(
-          (c) => c.driver === "kafka" || drivers[c.driver ?? "postgres"].query,
-        ),
-      )
+      all.push(...data.data)
       if (skip + data.data.length >= data.count || !data.data.length) return all
     }
   },
@@ -82,7 +76,6 @@ watch(
     void cache.invalidateQueries({ queryKey: ["pipeline-metrics"] })
   },
 )
-const editing = ref("")
 const history = ref("")
 const historyJob = computed(() =>
   data.value?.find((job) => job.id === history.value),
@@ -95,70 +88,58 @@ const runs = useQuery({
   gcTime: 0,
   refetchInterval: 5000,
 })
-function edit(job: PipelinePublic, copy = false) {
+
+const busy = ref(false)
+const form = shallowRef<{
+  job?: PipelinePublic
+  copy?: boolean
+  link?: Link
+  sql?: string
+}>()
+const graph = ref<InstanceType<typeof PipelineCanvas>>()
+const leave = shallowRef<(confirmed: boolean) => void>()
+function confirmLeave() {
+  if (!graph.value?.dirty) return true
+  if (leave.value) return false
+  return new Promise<boolean>((resolve) => {
+    leave.value = resolve
+  })
+}
+function decide(confirmed: boolean) {
+  leave.value?.(confirmed)
+  leave.value = undefined
+}
+onBeforeRouteLeave(confirmLeave)
+async function showList() {
+  if (await confirmLeave()) canvas.value = false
+}
+function edit(job: PipelinePublic, copy = false, link?: Link) {
   void act(async () => {
     const sql = job.stream
       ? ""
       : (await api.reviewPipeline({ path: { pid: job.id } })).data
-    editing.value = copy ? "" : job.id
-    draft.value = {
-      stream: job.stream ? { ...job.stream } : emptyStream(),
-      name: copy ? job.name.slice(0, 73) + " (copy)" : job.name,
-      watermark_column: job.watermark_column ?? null,
-      upsert_key: job.upsert_key ?? null,
-      source_id: job.source_id,
-      destination_id: job.destination_id,
-      target: job.target,
-      bucket: job.bucket ?? "",
-      minutes: job.interval_minutes ?? 0,
-      sql,
-    }
-    creating.value = true
+
+    form.value = { job, copy, sql, link }
   })
 }
-const busy = ref(false),
-  creating = ref(false)
-function emptyStream(): StreamSource {
-  return { topic: "", partition: 0, batch_size: 100, start: "earliest" }
-}
-function blank() {
-  return {
-    stream: emptyStream(),
-    name: "",
-    watermark_column: null as string | null,
-    upsert_key: null as string | null,
-    source_id: "",
-    destination_id: "",
-    sql: "",
-    bucket: "",
-    target: "",
-    minutes: 0,
+function connect(link: Link) {
+  if (!link.pipeline) form.value = { link }
+  else {
+    const job = data.value?.find((item) => item.id === link.pipeline)
+    if (job) edit(job, false, link)
   }
 }
-const draft = ref(blank())
-const kafka = computed(() => driverOf(draft.value.source_id)?.form === "kafka")
-function changeSource() {
-  draft.value.stream = emptyStream()
-  if (kafka.value && !driverOf(draft.value.destination_id)?.upsert)
-    draft.value.destination_id = ""
+function saved(job: PipelinePublic) {
+  form.value = undefined
+  graph.value?.saved(job)
+  cache.setQueryData<PipelinePublic[]>(
+    ["pipelines", user.value?.id],
+    (rows = []) => [job, ...rows.filter((row) => row.id !== job.id)],
+  )
+  void refetch()
+  void cache.invalidateQueries({ queryKey: ["pipeline-health"] })
+  void cache.invalidateQueries({ queryKey: ["pipeline-metrics"] })
 }
-const destinations = computed(() =>
-  connections.value?.filter(
-    (c) =>
-      c.can_write &&
-      c.driver !== "kafka" &&
-      (!kafka.value || driverOf(c.id)?.upsert),
-  ),
-)
-function driverOf(id: string) {
-  const connection = connections.value?.find((c) => c.id === id)
-  return connection && drivers[connection.driver ?? "postgres"]
-}
-const storage = computed(
-  () => driverOf(draft.value.destination_id)?.form === "storage",
-)
-const incremental = computed(() => !!driverOf(draft.value.source_id)?.catalog)
-const upsert = computed(() => !!driverOf(draft.value.destination_id)?.upsert)
 async function act(fn: () => Promise<unknown>) {
   if (busy.value) return
   busy.value = true
@@ -172,25 +153,6 @@ async function act(fn: () => Promise<unknown>) {
   } finally {
     busy.value = false
   }
-}
-function create() {
-  void act(async () => {
-    const { minutes, bucket, ...fields } = draft.value
-    const body = {
-      ...fields,
-      stream: kafka.value ? fields.stream : null,
-      sql: kafka.value ? null : fields.sql,
-      watermark_column: incremental.value ? fields.watermark_column : null,
-      upsert_key: !kafka.value && upsert.value ? fields.upsert_key : null,
-      interval_minutes: kafka.value ? null : minutes || null,
-      bucket: storage.value ? bucket : null,
-    }
-    if (editing.value)
-      await api.updatePipeline({ path: { pid: editing.value }, body })
-    else await api.createPipeline({ body })
-    creating.value = false
-    draft.value = blank()
-  })
 }
 const review = ref("")
 function inspect(pid: string) {
@@ -277,17 +239,10 @@ function toggle(job: PipelinePublic) {
           Transfer query results or stream Kafka events into a table.
         </p>
       </div>
-      <Button
-        @click="
-          editing = '';
-          draft = blank();
-          creating = true
-        "
-        ><Plus />New pipeline</Button
-      >
+      <Button @click="form = {}"><Plus />New pipeline</Button>
     </header>
     <PipelineHealth />
-    <div v-if="data?.length" class="flex items-center justify-between gap-2">
+    <div v-if="data" class="flex items-center justify-between gap-2">
       <h2 class="text-sm font-semibold">
         {{ data.length }} {{ data.length === 1 ? "pipeline" : "pipelines" }}
       </h2>
@@ -296,7 +251,7 @@ function toggle(job: PipelinePublic) {
           size="sm"
           :variant="canvas ? 'ghost' : 'secondary'"
           :aria-pressed="!canvas"
-          @click="canvas = false"
+          @click="showList"
           ><List />List</Button
         >
         <Button
@@ -314,7 +269,7 @@ function toggle(job: PipelinePublic) {
     </p>
     <p v-else-if="isPending">Loading…</p>
     <div
-      v-else-if="!data?.length"
+      v-else-if="!data?.length && !canvas"
       class="rounded-xl border bg-card px-6 py-12 text-center"
     >
       <Workflow class="mx-auto mb-3 size-8 text-lavender" />
@@ -324,7 +279,11 @@ function toggle(job: PipelinePublic) {
       </p>
     </div>
     <PipelineCanvas
-      v-if="canvas && data?.length && connections"
+      v-if="canvas && data && connections"
+      ref="graph"
+      :pending="form?.link"
+      :confirm-leave="confirmLeave"
+      @connect="connect"
       :jobs="data"
       :connections="connections"
       :live="live"
@@ -585,124 +544,23 @@ function toggle(job: PipelinePublic) {
         </div>
       </DialogContent></Dialog
     >
-    <Dialog v-model:open="creating"
-      ><DialogContent class="max-h-[90vh] max-w-2xl overflow-y-auto">
-        <DialogTitle>{{
-          editing ? "Edit pipeline" : "New pipeline"
-        }}</DialogTitle>
-        <form class="grid min-w-0 gap-3 text-sm" @submit.prevent="create">
-          <div class="grid gap-3 sm:grid-cols-2 items-end">
-            <label
-              >Pipeline name<Input v-model="draft.name" maxlength="80" required
-            /></label>
-            <label v-if="!kafka" class="grid gap-1"
-              >Schedule<select
-                v-model="draft.minutes"
-                class="h-9 rounded-md border bg-background px-2"
-              >
-                <option :value="0">Manual only</option>
-                <option :value="15">Every 15 minutes</option>
-                <option :value="60">Hourly</option>
-                <option :value="1440">Daily</option>
-              </select></label
-            >
 
-            <label class="grid gap-1"
-              >Source connection<select
-                v-model="draft.source_id"
-                @change="changeSource"
-                required
-                class="h-9 min-w-0 rounded-md border bg-background px-2"
-              >
-                <option value="" disabled>Select connection</option>
-                <option v-for="c in connections" :key="c.id" :value="c.id">
-                  {{ c.name }}
-                </option>
-              </select></label
-            >
-            <label class="grid gap-1"
-              >Destination connection<select
-                v-model="draft.destination_id"
-                required
-                class="h-9 min-w-0 rounded-md border bg-background px-2"
-              >
-                <option value="" disabled>Select writable connection</option>
-                <option v-for="c in destinations" :key="c.id" :value="c.id">
-                  {{ c.name }}
-                </option>
-              </select></label
-            >
-          </div>
-          <StreamOptions
-            v-if="kafka"
-            v-model="draft.stream"
-            :source="draft.source_id"
-          />
-          <label v-else
-            >Read-only SQL<Textarea
-              v-model="draft.sql"
-              required
-              :rows="4"
-              class="font-mono text-xs"
-              placeholder="SELECT id, total FROM orders"
-          /></label>
-          <div class="grid gap-3" :class="{ 'sm:grid-cols-2': storage }">
-            <label v-if="storage"
-              >Bucket<Input v-model="draft.bucket" required
-            /></label>
-            <label
-              >{{ storage ? "Folder prefix" : "Existing table"
-              }}<Input
-                v-model="draft.target"
-                maxlength="127"
-                required
-                :placeholder="storage ? 'reports/orders' : 'orders_archive'"
-            /></label>
-          </div>
-          <TransferOptions
-            v-if="!kafka"
-            :incremental="incremental"
-            :upsert="upsert"
-            v-model:watermark="draft.watermark_column"
-            v-model:key-column="draft.upsert_key"
-          />
-          <p
-            v-if="
-              editing &&
-              data?.some((j) => j.id === editing && j.watermark != null)
-            "
-            class="text-xs text-yellow"
-          >
-            Changing SQL, connections, target or transfer options resets the
-            watermark. Renaming and schedule changes preserve it.
-          </p>
-          <p v-if="kafka" class="text-xs text-muted-foreground">
-            Use PostgreSQL, DuckDB, SQLite or Turso with event_id as the primary
-            key. Streams start paused. Start the worker for polling every 15
-            seconds. Changing the source, partition, starting position or target
-            resets the offset.
-          </p>
-          <p v-else class="text-xs text-muted-foreground">
-            {{
-              incremental && draft.watermark_column !== null
-                ? "Incremental batches"
-                : "Up to 2,000 rows"
-            }}
-            · 8 MiB maximum.
-            {{
-              storage
-                ? "Exports create new JSON Lines files."
-                : upsert && draft.upsert_key !== null
-                  ? "New keys insert rows."
-                  : "Each run appends rows by column name. Use compatible target columns."
-            }}
-            New and edited schedules start paused.
-          </p>
-          <Button type="submit" :disabled="busy">{{
-            editing ? "Save changes" : "Create pipeline"
-          }}</Button>
-        </form></DialogContent
-      ></Dialog
-    >
+    <PipelineConfirmation
+      v-if="leave"
+      title="Discard draft cards?"
+      description="Leaving the editor removes unsaved cards. Saved pipelines will stay unchanged."
+      action="Discard drafts"
+      destructive
+      @cancel="decide(false)"
+      @confirm="decide(true)"
+    />
+    <PipelineForm
+      v-if="form"
+      v-bind="form"
+      :job="data?.find((j) => j.id === form?.job?.id) ?? form.job"
+      :connections="connections ?? []"
+      @close="form = undefined"
+      @saved="saved"
+    />
   </section>
 </template>
