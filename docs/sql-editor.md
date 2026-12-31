@@ -8,9 +8,11 @@ Open a connection and choose **SQL console**. Each connection has its own query 
 
 ## Run one statement
 
-Check the label beside **Run query** or **Execute statement**. A selection takes precedence. With one statement, the entire query runs. In a simple semicolon-separated script, the console shows the statement at the cursor and its starting line. Immediately after a semicolon, including spaces or tabs on the same line, Run keeps the preceding statement. Between statements on a blank line, select the SQL to run.
+Check the label beside **Run query** or **Execute statement**. A selection takes precedence. If the text has no semicolon or only a final semicolon, **Entire query** sends the trimmed text to the server for validation. Empty text keeps Run disabled.
 
-The console understands doubled quotes inside strings and quoted identifiers, line comments, simple block comments and balanced `CASE … END`. Select explicitly for backslash escapes, dollar quotes, hash comments, nested or unfinished comments, unclosed quotes and procedural SQL. The server still checks that each request contains a single statement.
+For scripts with an internal semicolon, the console shows the statement at the cursor and its starting line. Immediately after a semicolon, including spaces or tabs on the same line, Run keeps the preceding statement. Between statements on a blank line, select the SQL to run.
+
+When splitting a script into statements, the console understands doubled quotes inside strings and quoted identifiers, line comments, simple block comments and balanced `CASE … END`. In these scripts, select explicitly for backslash escapes, dollar quotes, hash comments, nested or unfinished comments, unclosed quotes and procedural SQL. The server still checks that each request contains a single statement.
 
 **Read / Write** commits changes. Check the warning and the preview of any partial statement before executing. Switch tabs while a request runs and the result will still appear in its original tab. Leaving the workspace does not stop the database operation.
 

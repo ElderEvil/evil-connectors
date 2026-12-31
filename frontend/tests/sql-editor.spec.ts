@@ -174,10 +174,10 @@ for (const width of [1280, 1440]) {
       "SELECT 1; /* unclosed",
       "SELECT 1; # DELETE",
       "DECLARE x int; SELECT x",
-      "DELIMITER //",
-      "CREATE TRIGGER t BEFORE INSERT",
-      "CREATE PROCEDURE p()",
-      "CREATE FUNCTION f()",
+      "DELIMITER //\nSELECT 1; SELECT 2;//",
+      "CREATE TRIGGER t BEFORE INSERT ON orders BEGIN SELECT 1; END;",
+      "CREATE PROCEDURE p() BEGIN SELECT 1; SELECT 2; END;",
+      "CREATE FUNCTION f() RETURNS INT BEGIN RETURN 1; END;",
       "SELECT END; DELETE FROM orders",
       "SELECT CASE WHEN x THEN 1; DELETE FROM orders",
       "BEGIN; UPDATE orders SET id=1; END",
@@ -239,6 +239,40 @@ test("a long line stays inside the editor on a phone", async ({ page }) => {
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBe(390)
+})
+
+test("single statements bypass script scanning and run in full", async ({
+  page,
+}) => {
+  const { editor, requests } = await workspace(
+    page,
+    1280,
+    undefined,
+    "postgres",
+  )
+  await page.getByRole("button", { name: "Read / Write" }).click()
+  const run = page.getByRole("button", { name: "Execute statement" })
+  await editor.fill("   ")
+  await expect(run).toBeDisabled()
+  for (const sql of [
+    "SELECT * FROM a WHERE c ~ '\\d+'",
+    "SELECT d #>> '{a,b}' FROM t",
+    "SELECT $$it's$$",
+    "INSERT INTO t VALUES (1) ON CONFLICT DO NOTHING",
+    "SELECT a['x'] FROM t",
+    "DELIMITER //",
+    "CREATE FUNCTION f()",
+  ]) {
+    for (const suffix of ["", ";"]) {
+      const text = sql + suffix
+      await editor.fill("  " + text + "  ")
+      await expect(
+        page.getByText("Entire query", { exact: true }),
+      ).toBeVisible()
+      await run.click()
+      await expect.poll(() => requests.at(-1)).toBe(text)
+    }
+  }
 })
 
 test("write cursor after a delimiter never targets the following DELETE", async ({

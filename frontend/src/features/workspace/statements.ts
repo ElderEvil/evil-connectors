@@ -87,16 +87,20 @@ export function runTarget({
       label: "Selection",
       text: sql.slice(Math.min(anchor, head), Math.max(anchor, head)).trim(),
     }
+  // A single trailing delimiter leaves no statement boundary to choose.
+  const trimmed = sql.trim()
+  if (!trimmed.slice(0, -1).includes(";"))
+    return { label: "Entire query", text: trimmed }
+
   const refuse = { label: "Select one statement to run", text: "" }
   const spans = scan(sql)
-  if (!spans?.length)
-    return sql.trim() ? refuse : { label: "Entire query", text: "" }
+  if (!spans?.length) return refuse
   if (
     spans.length === 1 &&
     spans[0]!.from === 0 &&
     !sql.slice(spans[0]!.end + 1).includes(";")
   )
-    return { label: "Entire query", text: sql.trim() }
+    return { label: "Entire query", text: trimmed }
   for (const { from, first, last, end } of spans) {
     const inside = head >= first && head <= last
     const beforeDelimiter =
