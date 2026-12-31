@@ -34,12 +34,28 @@ class Answer(BaseModel):
     answers: dict[str, Choice]
 
 
+def _api_key() -> str:
+    if not settings.JEV_ENABLED:
+        return ""
+    key = os.environ.get("TYPESAFE_API_KEY", "").strip()
+    path = settings.TYPESAFE_API_KEY_FILE
+    if not key and path is not None:
+        try:
+            key = path.expanduser().read_text(encoding="ascii").strip()
+        except OSError, UnicodeError, RuntimeError:
+            return ""
+    if not key.isascii() or not key.isprintable() or " " in key:
+        return ""
+    return key
+
+
 def enabled() -> bool:
-    return settings.JEV_ENABLED and bool(os.environ.get("TYPESAFE_API_KEY", "").strip())
+    return bool(_api_key())
 
 
 def assess(evidence: FailureEvidence) -> FailureAssessment:
-    if not enabled():
+    key = _api_key()
+    if not key:
         raise JevUnavailable
     body = {
         "model": MODEL,
@@ -47,7 +63,7 @@ def assess(evidence: FailureEvidence) -> FailureAssessment:
         "questions": {
             "next_check": {
                 "type": "choice",
-                "instructions": "Choose the first diagnostic check for this failed data transfer. The earlier counts summarize up to five prior attempts. Prefer review if uncertain. Never infer a specific root cause.",
+                "instructions": "Choose the first diagnostic check for this failed data transfer. The earlier counts summarize up to five prior attempts. Optional catalog flags describe current visibility and column names only. They cannot confirm past conditions, types or privileges. Prefer review if uncertain. Never infer a specific root cause.",
                 "criteria": CRITERIA,
             }
         },
@@ -55,9 +71,7 @@ def assess(evidence: FailureEvidence) -> FailureAssessment:
     try:
         response = httpx.post(
             "https://api.typesafe.ai/v1/systemone",
-            headers={
-                "Authorization": "Bearer " + os.environ["TYPESAFE_API_KEY"].strip()
-            },
+            headers={"Authorization": "Bearer " + key},
             json=body,
             timeout=8,
             follow_redirects=False,

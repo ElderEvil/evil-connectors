@@ -17,6 +17,7 @@ from tests.utils.utils import random_email
 @pytest.fixture
 def scenario(client, db, normal_user_token_headers, monkeypatch):
     monkeypatch.setattr(settings, "JEV_ENABLED", True)
+    monkeypatch.setattr(settings, "TYPESAFE_API_KEY_FILE", None)
     monkeypatch.setenv("TYPESAFE_API_KEY", "test-only-key")
     h = normal_user_token_headers
     src = client.post(C, headers=h, json=_db_payload(name=str(uuid4()))).json()["id"]
@@ -213,3 +214,27 @@ def test_jev_reserves_before_provider_call(client, scenario):
     post.side_effect = while_pending
     assert client.post(url, headers=h).status_code == 200
     post.assert_called_once()
+
+
+def test_key_file_is_optional_and_reloaded(client, scenario, tmp_path, monkeypatch):
+    post, h, _, history, runs = scenario
+    path = tmp_path / "key"
+    monkeypatch.setattr(settings, "TYPESAFE_API_KEY_FILE", path)
+    monkeypatch.delenv("TYPESAFE_API_KEY")
+    url = f"{history}/{runs[0].id}/triage"
+    for invalid in (None, "", "first\nsecond"):
+        if invalid is not None:
+            path.write_text(invalid)
+        assert client.post(url, headers=h).status_code == 503
+    post.assert_not_called()
+    post.return_value = provider()
+    for index, key in enumerate(("one", "two", "environment")):
+        if index == 2:
+            monkeypatch.setenv("TYPESAFE_API_KEY", key)
+        else:
+            path.write_text(key + "\n")
+        response = client.post(f"{history}/{runs[index].id}/triage", headers=h)
+        assert response.status_code == 200
+        assert post.call_args.kwargs["headers"] == {"Authorization": "Bearer " + key}
+    monkeypatch.setattr(settings, "JEV_ENABLED", False)
+    assert not any(r["jev_available"] for r in client.get(history, headers=h).json())

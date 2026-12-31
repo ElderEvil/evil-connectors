@@ -14,10 +14,11 @@ from app.modules.connectors.adapters.sql import insert_target, validate_read_onl
 from app.modules.connectors.repository import ConnectorRepository
 from app.modules.connectors.service import ConnectorService
 from app.modules.execution.service import ExecutionService, TransferInputError
-from app.modules.pipelines import jev
+from app.modules.pipelines import diagnostics, jev
 from app.modules.pipelines.models import Pipeline, PipelineRun
 from app.modules.pipelines.repository import PipelineRepository
 from app.modules.pipelines.schemas import (
+    DestinationCheck,
     FailureAssessment,
     FailureEvidence,
     FailurePhase,
@@ -175,11 +176,23 @@ class PipelineService:
             raise NotFound("Pipeline not found")
         return item
 
+    def diagnose(self, pid: UUID, run_id: UUID) -> DestinationCheck:
+        item = self._owned(pid)
+        run = self.repo.find_run(pid, run_id)
+        if run is None:
+            raise NotFound("Run not found")
+        if not diagnostics.eligible(item, run):
+            raise Conflict("Check the latest failed database write only")
+        source = self.connectors.read_connector(item.source_id)
+        destination = self.connectors.read_connector(item.destination_id)
+        adapter = self.connectors.adapter_for(item.destination_id, write=True)
+        return diagnostics.inspect_destination(item, source, destination, adapter)
+
     def triage(self, pid: UUID, run_id: UUID) -> FailureAssessment:
         item = self._owned(pid)
         self.connectors.read_connector(item.source_id)
         self.connectors.read_connector(item.destination_id)
-        run = self.repo.lock_run(pid, run_id)
+        run = self.repo.find_run(pid, run_id)
         if run is None:
             raise NotFound("Run not found")
         if run.status != "failed":
@@ -188,6 +201,23 @@ class PipelineService:
             return FailureAssessment.model_validate(run.assessment)
         if not jev.enabled():
             raise jev.JevUnavailable
+        visible = matched = None
+        if diagnostics.eligible(item, run):
+            check = self.diagnose(pid, run_id)
+            if check.status in ("missing", "missing_columns"):
+                raise Conflict(
+                    "Recheck the destination and resolve missing tables or columns first"
+                )
+            if check.status != "unavailable":
+                visible = check.status != "not_visible"
+            if check.status == "matched":
+                matched = True
+        # Refresh after catalog I/O so concurrent requests share one reservation.
+        run = self.repo.lock_run(pid, run_id)
+        if run is None:
+            raise NotFound("Run not found")
+        if run.assessment:
+            return FailureAssessment.model_validate(run.assessment)
         now = utcnow()
         if run.triage_requested_at and now - run.triage_requested_at < timedelta(
             minutes=1
@@ -202,6 +232,8 @@ class PipelineService:
             "writing destination": "destination",
         }
         evidence = FailureEvidence(
+            destination_visible=visible,
+            column_names_match=matched,
             phase=phases.get(run.phase, "unknown"),
             trigger=run.trigger
             if run.trigger in ("scheduled", "manual", "retry")

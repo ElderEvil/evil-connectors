@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from app.modules.connectors.routes import Connectors
 from app.modules.pipelines import jev
 from app.modules.pipelines.schemas import (
+    DestinationCheck,
     FailureAssessment,
     MetricWindow,
     PartitionLag,
@@ -112,6 +113,13 @@ def pipeline_metrics(
 @router.get("/{pid}/lag")
 def pipeline_lag(service: Pipelines, pid: UUID) -> PartitionLag:
     return service.lag(pid)
+
+
+@router.post("/{pid}/history/{run_id}/diagnostics")
+def check_pipeline_destination(
+    service: Pipelines, pid: UUID, run_id: UUID
+) -> DestinationCheck:
+    return service.diagnose(pid, run_id)
 
 
 @router.post("/{pid}/history/{run_id}/triage")

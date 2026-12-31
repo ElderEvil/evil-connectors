@@ -84,6 +84,9 @@ watch(
 )
 const editing = ref("")
 const history = ref("")
+const historyJob = computed(() =>
+  data.value?.find((job) => job.id === history.value),
+)
 const runs = useQuery({
   queryKey: computed(() => ["pipeline-history", user.value?.id, history.value]),
   enabled: computed(() => !!history.value),
@@ -519,7 +522,7 @@ function toggle(job: PipelinePublic) {
       ><DialogContent class="max-h-[85vh] max-w-3xl overflow-auto">
         <DialogTitle>Run history</DialogTitle>
         <p v-if="canvas" class="break-all text-sm text-muted-foreground">
-          {{ data?.find((job) => job.id === history)?.name }}
+          {{ historyJob?.name }}
         </p>
         <PipelineMetrics v-if="history" :pid="history" />
         <p v-if="runs.isPending.value">Loading…</p>
@@ -573,6 +576,7 @@ function toggle(job: PipelinePublic) {
                 v-if="r.status === 'failed'"
                 :run="r"
                 :pid="history"
+                :job="historyJob"
               />
               <p v-if="r.output">Output · {{ r.output }}</p>
               <p class="text-xs text-muted-foreground">Run ID · {{ r.id }}</p>

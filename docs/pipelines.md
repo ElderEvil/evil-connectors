@@ -18,13 +18,21 @@ Charts include all your completed attempts in the rolling window, grouped by sta
 
 **Check lag** requests partition bounds using your current source access. It subtracts the saved next offset from the exclusive end offset. Gaps in the log mean the difference can exceed the number of readable records. Missing or out-of-range checkpoints show a status instead of an estimate. Checking lag reads no messages and advances no offsets. The retry countdown shows when the worker can try again. If a retry stays due, check the worker heartbeat.
 
+## Check a failed database write
+
+Expand the latest failed write in **History** and choose **Check destination**. This works with Jev disabled. It checks your current source access and destination write permission, then reads the destination catalog. **Recheck** repeats that inspection. Neither action runs source SQL, tests a write or retries the transfer. Editing the pipeline or starting another run retires the check for that attempt.
+
+For SQLite, Turso and DuckDB, a missing table in the main schema can produce a **Preview SQL** draft when all projected types can be inferred from simple literals and no upsert key is needed. Review the target, types and constraints before using **Open destination** to make changes yourself. On servers with restricted catalog visibility, check the schema and grants before concluding a table is missing.
+
+Column checks compare explicit names from the saved query against current metadata. Wildcards and ambiguous projections skip this comparison. Matching names cannot establish type compatibility, constraints or database write privileges. A current observation can differ from conditions at the time of failure. Saved Jev assessments remain separate.
+
 ## Review a failed run with Jev
 
-Enable `JEV_ENABLED=true` in the backend environment and supply `TYPESAFE_API_KEY` through the API process environment or secret manager. Restart the API. Keep the key out of the repository, frontend and worker. This integration runs independently of the optional Pydantic AI assistant and uses the base install.
+Enable `JEV_ENABLED=true` in the backend environment and supply `TYPESAFE_API_KEY` through the API process environment or secret manager. Alternatively, set `TYPESAFE_API_KEY_FILE` to the path of a private file containing only the token. The API reads it on demand. A nonempty `TYPESAFE_API_KEY` takes precedence. Restart the API after changing settings. Keep the key out of the repository, frontend and worker. This integration runs independently of the optional Pydantic AI assistant and uses the base install.
 
-Open **History** from the list or canvas, expand a failed attempt and select **Assess with Jev**. Opening history never contacts TypeSafe. Only a signed-in pipeline owner with current access to both connectors can request a decision. Connector keys cannot invoke it.
+Open **History** from the list or canvas, expand a failed attempt and select **Assess with Jev**. For the latest failed database write, check the destination first. The server rechecks the catalog before a new assessment and skips TypeSafe when it finds a missing table or column. Opening history never contacts TypeSafe. Only a signed-in pipeline owner with current access to both connectors can request a decision. Connector keys cannot invoke it.
 
-The backend posts a single choice question to [TypeSafe System One](https://api.typesafe.ai/docs) using `jev-latest`. The only run data sent are the phase category, trigger category, duration range, number of earlier completed attempts (up to five), how many failed and how many failed in the same phase. Unknown categories become `unknown`. No identifiers, names, timestamps, SQL, raw errors, credentials, offsets, output or rows are sent.
+The backend posts a single choice question to [TypeSafe System One](https://api.typesafe.ai/docs) using `jev-latest`. The only run data sent are the phase category, trigger category, duration range, number of earlier completed attempts (up to five), how many failed and how many failed in the same phase. For checked destinations the request can also include boolean flags for target visibility and matching output names. Unknown categories become `unknown`. No identifiers, names, timestamps, SQL, raw errors, credentials, offsets, output or rows are sent.
 
 Jev selects an area to investigate. The app supplies the wording. Confidence below 75%, an explicit review choice or a suggestion inconsistent with the recorded phase requires human review. Confidence describes the choice of next check. It does not establish a root cause. Always inspect for partial writes before retrying.
 
