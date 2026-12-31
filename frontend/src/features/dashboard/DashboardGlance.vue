@@ -19,10 +19,11 @@ const shared = computed(
   () => props.dashboard.connections.filter((c) => c.shared).length,
 )
 const { user } = useAuth()
-const polling = { refetchInterval: 15000, gcTime: 0, retry: false }
+const polling = { refetchInterval: 15000, gcTime: 0 }
 const {
   data: health,
   isError: healthError,
+  failureCount: healthFailures,
   refetch: retryHealth,
 } = useQuery({
   ...polling,
@@ -32,6 +33,7 @@ const {
 const {
   data: metrics,
   isError: metricsError,
+  failureCount: metricsFailures,
   refetch: retryMetrics,
 } = useQuery({
   ...polling,
@@ -44,6 +46,11 @@ const {
   queryFn: async () =>
     (await PipelinesService.pipelineMetrics({ query: { window: "24h" } })).data,
 })
+const refreshFailed = computed(() => healthError.value || metricsError.value)
+function retryPipelines() {
+  if (healthError.value) void retryHealth()
+  if (metricsError.value) void retryMetrics()
+}
 const scheduled = computed(() =>
   healthError.value ? undefined : health.value?.scheduled,
 )
@@ -109,10 +116,25 @@ function count(n: number, singular: string, plural = singular + "s") {
               >Pipelines <ArrowUpRight class="size-4"
             /></RouterLink>
           </h2>
-          <span class="text-xs text-muted-foreground">Last 24 hours</span>
+          <span
+            v-if="refreshFailed && health && metrics"
+            role="status"
+            class="flex items-center gap-2 text-xs text-muted-foreground"
+          >
+            Could not refresh
+            <button
+              class="font-medium text-foreground underline underline-offset-2"
+              @click="retryPipelines"
+            >
+              Retry
+            </button>
+          </span>
+          <span v-else class="text-xs text-muted-foreground"
+            >Last 24 hours</span
+          >
         </header>
         <div
-          v-if="healthError || metricsError"
+          v-if="refreshFailed && (!health || !metrics)"
           role="alert"
           class="my-auto flex flex-wrap items-center gap-2 text-sm"
         >
@@ -130,13 +152,7 @@ function count(n: number, singular: string, plural = singular + "s") {
                 ? "status"
                 : "runs"
           }}.
-          <Button
-            variant="outline"
-            size="sm"
-            @click="
-              retryHealth();
-              retryMetrics()
-            "
+          <Button variant="outline" size="sm" @click="retryPipelines"
             >Retry</Button
           >
         </div>
@@ -148,7 +164,11 @@ function count(n: number, singular: string, plural = singular + "s") {
             <strong
               class="flex items-center gap-1.5 text-lg font-semibold tracking-tight"
             >
-              <template v-if="!health.online"
+              <template
+                v-if="refreshFailed || healthFailures || metricsFailures"
+                ><Clock class="size-4" />Last known activity</template
+              >
+              <template v-else-if="!health.online"
                 ><WifiOff class="size-5 text-red" />Worker offline</template
               >
               <template v-else-if="health.failed"

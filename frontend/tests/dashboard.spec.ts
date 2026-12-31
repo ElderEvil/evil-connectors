@@ -185,13 +185,72 @@ test.describe("dashboard summaries", () => {
     ).toBe(390)
   })
 
+  test("a failed dashboard refresh keeps recent work until retry succeeds", async ({
+    page,
+  }) => {
+    await page.goto("/")
+    const pin = page.getByRole("button", { name: "Pin Warehouse" })
+    await expect(pin).toBeVisible()
+    await page.route("**/dashboard/connections/a/pin*", (r) =>
+      r.fulfill({ json: {} }),
+    )
+    await page.route("**/api/v1/dashboard", (r) =>
+      r.fulfill({
+        json: { ...dashboard, connections: [{ ...warehouse, pinned: true }] },
+      }),
+    )
+    await page.route("**/api/v1/dashboard", (r) => r.fulfill({ status: 503 }), {
+      times: 4,
+    })
+    await pin.click()
+    await expect(page.getByText(/Could not refresh/)).toBeVisible({
+      timeout: 12000,
+    })
+    await expect(pin).toBeVisible()
+    await expect(page.getByText("10003 queries")).toBeVisible()
+    await page.getByRole("button", { name: "Retry" }).click()
+    await expect(
+      page.getByRole("button", { name: "Unpin Warehouse" }),
+    ).toBeVisible()
+    await expect(page.getByText(/Could not refresh/)).toHaveCount(0)
+  })
+
+  for (const endpoint of ["overview", "metrics"])
+    test(
+      "a failed " + endpoint + " refresh keeps the chart until recovery",
+      async ({ page }) => {
+        await page.clock.install()
+        await page.goto("/")
+        const card = page.getByRole("region", { name: "Pipeline activity" })
+        await expect(card.getByText("All runs succeeded")).toBeVisible()
+        await page.route(
+          "**/pipelines/" + endpoint + "*",
+          (r) => r.fulfill({ status: 503 }),
+          { times: 4 },
+        )
+        await page.clock.fastForward(15000)
+        await expect(card.getByText(/Could not refresh/)).toBeVisible({
+          timeout: 12000,
+        })
+        await expect(card.getByRole("img", { name: /UTC/ })).toHaveCount(24)
+        await expect(card.getByText("48 succeeded")).toBeVisible()
+        await expect(card.getByText("All runs succeeded")).toHaveCount(0)
+        if (endpoint === "overview")
+          await expect(page.getByText("1 scheduled pipeline")).toHaveCount(0)
+        await card.getByRole("button", { name: "Retry" }).click()
+        await expect(card.getByText("All runs succeeded")).toBeVisible()
+        await expect(card.getByText(/Could not refresh/)).toHaveCount(0)
+      },
+    )
+
   test("retry the dashboard before showing counts", async ({ page }) => {
     await page.route("**/api/v1/dashboard", (r) => r.fulfill({ status: 503 }), {
-      times: 1,
+      times: 4,
     })
     await page.goto("/")
     await expect(page.getByRole("alert")).toContainText(
       "Could not load the dashboard",
+      { timeout: 12000 },
     )
     await expect(
       page.getByText(/shared with you|scheduled pipeline/),
@@ -283,7 +342,7 @@ test.describe("dashboard summaries", () => {
             await pending
             await r.fulfill({ status: 503 })
           },
-          { times: 1 },
+          { times: 4 },
         )
         await page.goto("/")
         await expect(page.getByLabel("Loading pipeline activity")).toBeVisible()
@@ -294,6 +353,7 @@ test.describe("dashboard summaries", () => {
         release()
         await expect(page.getByRole("alert")).toContainText(
           "Could not load pipeline",
+          { timeout: 12000 },
         )
         await expect(page.getByText("All runs succeeded")).toHaveCount(0)
         if (endpoint === "overview")

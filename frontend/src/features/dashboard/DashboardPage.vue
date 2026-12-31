@@ -28,12 +28,11 @@ import { handleError } from "@/utils"
 
 const { user } = useAuth()
 const { showErrorToast } = useCustomToast()
-const { data, isPending, isError, refetch } = useQuery({
+const { data, isPending, isError, isFetching, refetch } = useQuery({
   queryKey: computed(() => ["dashboard", user.value?.id]),
   enabled: computed(() => !!user.value),
   queryFn: async () => (await api.readDashboard()).data,
   gcTime: 0,
-  retry: false,
 })
 const connections = computed(() => data.value?.connections ?? [])
 const names = computed(
@@ -124,11 +123,29 @@ function workspace(id: string, tab?: string, saved?: string) {
       class="h-[37rem] animate-pulse rounded-xl bg-muted sm:h-[33.25rem] lg:h-[17.25rem]"
       aria-label="Loading dashboard"
     />
-    <div v-else-if="isError" role="alert" class="rounded-xl border p-5">
+    <div
+      v-else-if="isError && !data"
+      role="alert"
+      class="rounded-xl border p-5"
+    >
       Could not load the dashboard.
       <Button variant="outline" @click="refetch()">Retry</Button>
     </div>
     <template v-else-if="data">
+      <div
+        v-if="isError"
+        role="status"
+        class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
+      >
+        Could not refresh the dashboard. Showing previous data.
+        <button
+          class="font-medium text-foreground underline underline-offset-2"
+          :disabled="isFetching"
+          @click="refetch()"
+        >
+          Retry
+        </button>
+      </div>
       <div
         v-if="!connections.length"
         class="flex flex-wrap items-center gap-4 border-y py-6"
