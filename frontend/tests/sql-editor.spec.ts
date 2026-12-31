@@ -5,13 +5,14 @@ async function workspace(
   page: Page,
   width: number,
   columns?: () => Promise<boolean>,
+  driver = "sqlite",
 ) {
   await page.setViewportSize({ width, height: 900 })
   const id = "00000000-0000-4000-8000-000000000045"
   const connection = {
     id,
     name: "Warehouse",
-    driver: "sqlite",
+    driver,
     can_write: true,
   }
   const requests: string[] = []
@@ -34,11 +35,13 @@ async function workspace(
     if (path === "/catalog/tables")
       return r.fulfill({
         json: {
-          tables: ["orders", "customers"].map((name) => ({
-            name,
-            schema_name: "main",
-            kind: "table",
-          })),
+          tables: ["orders", "customers", "Sales Team", "OrdersArchive"].map(
+            (name) => ({
+              name,
+              schema_name: "main",
+              kind: "table",
+            }),
+          ),
         },
       })
     if (path.endsWith("/columns")) {
@@ -100,12 +103,14 @@ for (const width of [1280, 1440]) {
       '.cm-tooltip-autocomplete [aria-selected="true"]',
     )
     await expect(option).toContainText("orders")
+    await page.waitForTimeout(100) // CodeMirror guards Enter for 75 ms after showing suggestions.
     await page.keyboard.press("Enter")
     await expectSql(page, "SELECT * FROM orders")
     await expect.poll(() => lookups.length).toBe(1)
     expect(lookups[0]).toContain("/orders/")
     await page.keyboard.type(" WHERE customer_c")
     await expect(option).toContainText("customer_city")
+    await page.waitForTimeout(100) // CodeMirror guards Enter for 75 ms after showing suggestions.
     await page.keyboard.press("Enter")
     await expectSql(page, "SELECT * FROM orders WHERE customer_city")
     await page.keyboard.press("Control+/")
@@ -162,8 +167,19 @@ for (const width of [1280, 1440]) {
     await button("Read / Write").click()
     for (const sql of [
       "DO $$ BEGIN DELETE FROM orders; END $$;",
-      "SELECT 'a;b'; DELETE FROM orders",
-      "/* ; */ DELETE FROM orders",
+      "SELECT 'a\\b'; DELETE FROM orders",
+      "/* nested /* ; */ */ DELETE FROM orders",
+      "SELECT 'unclosed; DELETE FROM orders",
+      'SELECT "open; DELETE FROM orders',
+      "SELECT 1; /* unclosed",
+      "SELECT 1; # DELETE",
+      "DECLARE x int; SELECT x",
+      "DELIMITER //",
+      "CREATE TRIGGER t BEFORE INSERT",
+      "CREATE PROCEDURE p()",
+      "CREATE FUNCTION f()",
+      "SELECT END; DELETE FROM orders",
+      "SELECT CASE WHEN x THEN 1; DELETE FROM orders",
       "BEGIN; UPDATE orders SET id=1; END",
     ]) {
       await editor.fill(sql)
@@ -224,3 +240,180 @@ test("a long line stays inside the editor on a phone", async ({ page }) => {
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBe(390)
 })
+
+test("write cursor after a delimiter never targets the following DELETE", async ({
+  page,
+}) => {
+  const { editor, requests } = await workspace(page, 1280)
+  await page.getByRole("button", { name: "Read / Write" }).click()
+  for (const gap of ["|\n", "   |\n", " | "]) {
+    const script = "SELECT 1;" + gap + "DELETE FROM orders;"
+    await editor.focus()
+    await editor.press("Control+a")
+    await page.keyboard.insertText(script.replace("|", ""))
+    await editor.press("Control+Home")
+    for (let i = 0; i < script.indexOf("|"); i++)
+      await editor.press("ArrowRight")
+    const count = requests.length
+    await editor.press("Control+Enter")
+    await expect.poll(() => requests.length).toBe(count + 1)
+    expect(requests[count]).toBe("SELECT 1")
+  }
+  await editor.press("Control+a")
+  await page.keyboard.insertText("SELECT 1;\n\nDELETE FROM orders;")
+  await editor.press("Control+Home")
+  await editor.press("ArrowDown")
+  await expect(
+    page.getByRole("button", { name: "Execute statement" }),
+  ).toBeDisabled()
+})
+for (const panel of ["suggestions", "find"]) {
+  test(
+    "Escape dismisses " + panel + " before the pipeline draft",
+    async ({ page }) => {
+      await page.goto("/pipelines")
+      await page.getByRole("button", { name: "New pipeline" }).click()
+      const dialog = page.getByRole("dialog")
+      const editor = dialog.getByLabel("Read-only SQL")
+      await editor.pressSequentially("SEL")
+      if (panel === "find") {
+        await editor.press("Control+f")
+        await expect(dialog.locator(".cm-search input").first()).toBeFocused()
+      } else
+        await expect(dialog.locator(".cm-tooltip-autocomplete")).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(dialog).toBeVisible()
+      await expect(editor).toHaveText("SEL")
+      await expect(
+        dialog.locator(".cm-tooltip-autocomplete,.cm-search"),
+      ).toHaveCount(0)
+      await page.keyboard.press("Escape")
+      await expect(dialog).toBeHidden()
+    },
+  )
+}
+
+test("undo, redo, sorting and filtering belong to the original tab", async ({
+  page,
+}) => {
+  const { editor } = await workspace(page, 1280)
+  await editor.pressSequentially("SELECT 41")
+  await editor.press("Control+Enter")
+  const header = page.getByRole("columnheader", { name: "answer" })
+  await header.getByRole("button").click()
+  const filter = page.getByLabel("Filter rows")
+  await filter.fill("41")
+  await page.getByRole("button", { name: "New query tab" }).click()
+  await editor.fill("SELECT 42")
+  await editor.press("Control+Enter")
+  await expect(filter).toHaveValue("")
+  await expect(header).toHaveAttribute("aria-sort", "none")
+  await page.getByRole("button", { name: /^Query 1/ }).click()
+  await expect(filter).toHaveValue("41")
+  await expect(header).toHaveAttribute("aria-sort", "ascending")
+  await editor.press("Control+z")
+  await expectSql(page, "")
+  await editor.press("Control+Shift+z")
+  await expectSql(page, "SELECT 41")
+})
+
+test("unload warns for a hidden draft and allows an expired session to redirect", async ({
+  page,
+}) => {
+  const { editor } = await workspace(page, 1280)
+  const warns = () =>
+    page.evaluate(
+      () =>
+        !window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    )
+  await editor.fill("   ")
+  expect(await warns()).toBe(false)
+  await editor.fill("SELECT 42")
+  await page.getByRole("button", { name: "New query tab" }).click()
+  expect(await warns()).toBe(true)
+  await page.route("**/connectors/*/catalog/**/columns", (r) =>
+    r.fulfill({ status: 401 }),
+  )
+  await editor.fill("SELECT * FROM orders")
+  await page.waitForURL("**/login", { timeout: 5000 })
+})
+
+test("scanner ignores quoted and commented semicolons and matches CASE endings", async ({
+  page,
+}) => {
+  const { editor, requests } = await workspace(page, 1280)
+  await page.getByRole("button", { name: "Read / Write" }).click()
+  for (const statement of [
+    "SELECT 'a;b'",
+    "SELECT 'O''Neil;2' AS \"a;\"\"b\"",
+    "/* ; */ DELETE FROM orders",
+    "SELECT 3 -- ;\nFROM orders",
+    "SELECT CASE WHEN 1 THEN CASE WHEN 2 THEN 3 END ELSE 4 END",
+  ]) {
+    await editor.focus()
+    await editor.press("Control+a")
+    await page.keyboard.insertText(statement + ";\nDELETE FROM orders;")
+    await editor.press("Control+Home")
+    await editor.press("End")
+    const count = requests.length
+    await editor.press("Control+Enter")
+    await expect.poll(() => requests.length).toBe(count + 1)
+    expect(requests[count]).toBe(statement)
+  }
+})
+for (const [driver, quote] of [
+  ["postgres", '"'],
+  ["mysql", "`"],
+] as const) {
+  test(
+    driver + " completes scoped tables and aliases with one pair of quotes",
+    async ({ page }) => {
+      const { editor, lookups } = await workspace(page, 1280, undefined, driver)
+      await expect(
+        page.getByRole("button", { name: "Sales Team", exact: true }),
+      ).toBeVisible()
+      const list = page.locator(".cm-tooltip-autocomplete")
+      const complete = async (prefix: string, expected: string) => {
+        await editor.focus()
+        await editor.press("Control+a")
+        await page.keyboard.insertText(prefix)
+        await editor.press("Control+Space")
+        await expect(list.locator('[aria-selected="true"]')).toContainText(
+          expected,
+        )
+        await page.waitForTimeout(100)
+        await editor.press("Enter")
+      }
+      await complete("SELECT * FROM main.Sal", "Sales Team")
+      await expectSql(
+        page,
+        "SELECT * FROM main." + quote + "Sales Team" + quote,
+      )
+      await complete("SELECT * FROM " + quote + "Sal", "Sales Team")
+      await expectSql(page, "SELECT * FROM " + quote + "Sales Team" + quote)
+      if (driver === "postgres") {
+        await complete("SELECT * FROM OrdersAr", "OrdersArchive")
+        await expectSql(page, 'SELECT * FROM "OrdersArchive"')
+      }
+      await editor.fill("SELECT * FROM orders AS o WHERE o.")
+      await expect
+        .poll(() => lookups.some((p) => p.includes("/orders/")))
+        .toBe(true)
+      await editor.press("End")
+      await editor.press("Control+Space")
+      await expect(list.getByRole("option")).toHaveCount(1)
+      await expect(list).toContainText("customer_city")
+      await editor.press("Escape")
+      await complete(
+        "SELECT * FROM orders WHERE orders.customer_c",
+        "customer_city",
+      )
+      await expectSql(page, "SELECT * FROM orders WHERE orders.customer_city")
+      await editor.fill("SELECT * FROM main.")
+      await editor.press("End")
+      await editor.press("Control+Space")
+      await expect(list.getByRole("option")).toHaveCount(4)
+      await expect(list).not.toContainText("customer_city")
+    },
+  )
+}

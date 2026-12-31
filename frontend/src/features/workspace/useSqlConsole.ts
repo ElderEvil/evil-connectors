@@ -1,3 +1,4 @@
+import { runTarget } from "./statements"
 import { computed, inject, markRaw, ref, watch, type Ref } from "vue"
 import {
   type ConnectorPublic,
@@ -8,7 +9,7 @@ import { useProgress } from "@/features/execution/useProgress"
 import useCustomToast from "@/composables/useCustomToast"
 import { extractErrorMessage, handleError } from "@/utils"
 import { drivers } from "@/features/connections/drivers.gen"
-import { createTabs, sqlSessions, runTarget } from "./sqlTabs"
+import { createTabs, sqlSessions } from "./sqlTabs"
 
 export function useSqlConsole(
   connectorId: string,
@@ -71,6 +72,8 @@ export function useSqlConsole(
     if (tab.running || !sql) return
     tab.running = true
     tab.error = ""
+    tab.filter = ""
+    tab.sort = undefined
     tab.result = null
     tab.statement = null
     try {

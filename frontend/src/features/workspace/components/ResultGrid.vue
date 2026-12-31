@@ -30,8 +30,8 @@ const props = withDefaults(
   }>(),
   { emptyMessage: "No rows." },
 )
-const filter = ref("")
-const sort = ref<{ column: number; direction: 1 | -1 }>()
+const filter = defineModel<string>("filter", { default: "" })
+const sort = defineModel<{ column: number; direction: 1 | -1 }>("sort")
 const selected = ref<{ row: number; column: number }>()
 const inspecting = ref(false)
 const scroller = ref<HTMLDivElement>()
@@ -109,11 +109,13 @@ function fit(column: number, initial = false) {
 }
 watch(
   () => [props.columns, props.rows],
-  () => {
+  (_, previous) => {
     widths.value = []
     props.columns.forEach((_, i) => fit(i, true))
-    filter.value = ""
-    sort.value = undefined
+    if (previous) {
+      filter.value = ""
+      sort.value = undefined
+    }
     if (scroller.value) scroller.value.scrollLeft = 0
   },
   { immediate: true },

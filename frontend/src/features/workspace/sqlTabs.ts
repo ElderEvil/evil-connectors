@@ -1,4 +1,4 @@
-import { reactive, type InjectionKey } from "vue"
+import { markRaw, reactive, type InjectionKey } from "vue"
 import type { QueryResult, StatementResult } from "@/client"
 
 function queryTab(id: number, input = "", name?: string) {
@@ -9,6 +9,9 @@ function queryTab(id: number, input = "", name?: string) {
     name: name || `Query ${id}`,
     sql,
     saved: name ? sql : "",
+    undo: markRaw<{ state?: unknown }>({}),
+    filter: "",
+    sort: undefined as { column: number; direction: 1 | -1 } | undefined,
     selection: { anchor: 0, head: 0 },
     writeMode: false,
     running: false,
@@ -49,34 +52,8 @@ export function isRunning(sessions: SqlSessions) {
   )
 }
 
-// Only split an uncomplicated script. The server still validates every request.
-export function runTarget({
-  sql,
-  selection: { anchor, head },
-}: ReturnType<typeof queryTab>) {
-  const selection = anchor !== head
-  if (selection)
-    return {
-      label: "Selection",
-      text: sql.slice(Math.min(head, anchor), Math.max(head, anchor)).trim(),
-    }
-  if (!sql.trim().replace(/;$/, "").includes(";"))
-    return { label: "Entire query", text: sql.trim() }
-  if (
-    /['"`$#\\[\]]|--|\/\*|\*\/|\b(begin|declare|do|end|delimiter|trigger|procedure|function|loop|atomic|compound)\b/i.test(
-      sql,
-    )
+export function hasDrafts(sessions: SqlSessions) {
+  return [...sessions.values()].some(({ book }) =>
+    book.tabs.some((tab) => tab.sql.trim() && tab.sql !== tab.saved),
   )
-    return { label: "Select one statement to run", text: "" }
-  // After a final delimiter the cursor still belongs to the last statement.
-  const cursor =
-    head && sql[head - 1] === ";" && !sql.slice(head).trim() ? head - 1 : head
-  const start = sql.slice(0, cursor).lastIndexOf(";") + 1
-  const end = sql.indexOf(";", cursor)
-  const text = sql.slice(start, end < 0 ? undefined : end).trim()
-  if (!text) return { label: "Select one statement to run", text: "" }
-  const line = sql
-    .slice(0, start + sql.slice(start).search(/\S/))
-    .split("\n").length
-  return { label: `Statement at line ${line}`, text }
 }

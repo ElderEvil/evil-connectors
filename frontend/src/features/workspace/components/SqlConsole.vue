@@ -183,6 +183,7 @@ function rename() {
           :key="current.id"
           v-model="current.sql"
           v-model:selection="current.selection"
+          :undo="current.undo"
           label="SQL editor"
           :driver="connector.driver"
           :connection="connector.id"
@@ -234,6 +235,8 @@ function rename() {
       </Alert>
 
       <ResultGrid
+        v-model:filter="current.filter"
+        v-model:sort="current.sort"
         :key="current.id"
         v-if="queryResult"
         :columns="queryResult.columns"
@@ -266,6 +269,8 @@ function rename() {
           <span>{{ statementResult.duration_ms }} ms</span>
         </div>
         <ResultGrid
+          v-model:filter="current.filter"
+          v-model:sort="current.sort"
           v-if="statementResult.columns && statementResult.columns.length"
           :columns="statementResult.columns"
           :rows="statementResult.rows ?? []"

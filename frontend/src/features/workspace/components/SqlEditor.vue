@@ -5,6 +5,7 @@ import { EditorView, keymap, lineNumbers, placeholder } from "@codemirror/view"
 import { bracketMatching, syntaxHighlighting } from "@codemirror/language"
 import {
   history,
+  historyField,
   historyKeymap,
   standardKeymap,
   toggleComment,
@@ -13,10 +14,9 @@ import {
   autocompletion,
   completionKeymap,
   closeCompletion,
-  type CompletionContext,
 } from "@codemirror/autocomplete"
-import { searchKeymap } from "@codemirror/search"
-import { sql } from "@codemirror/lang-sql"
+import { openSearchPanel, searchKeymap } from "@codemirror/search"
+
 import { dialectFor } from "../dialects"
 import { classHighlighter } from "@lezer/highlight"
 import type { useCatalog } from "../queries"
@@ -29,6 +29,7 @@ const props = defineProps<{
   connection?: string
   catalog?: ReturnType<typeof useCatalog>
   selection?: { anchor: number; head: number }
+  undo?: { state?: unknown }
   disabled?: boolean
   hint?: string
 }>()
@@ -46,25 +47,7 @@ function settings() {
   return [
     EditorState.readOnly.of(!!props.disabled),
     EditorView.editable.of(!props.disabled),
-    sql({ dialect, upperCaseKeywords: true }),
-    dialect.language.data.of({
-      autocomplete: (context: CompletionContext) => {
-        const word = context.matchBefore(/[\p{L}\d_$]*/u)
-        if (
-          !word ||
-          (!context.explicit &&
-            !word.text &&
-            context.state.sliceDoc(Math.max(0, word.from - 1), word.from) !==
-              ".")
-        )
-          return null
-        return {
-          from: word.from,
-          options: suggestions.value,
-          validFor: /^[\p{L}\d_$]*$/u,
-        }
-      },
-    }),
+    dialect.extension,
   ]
 }
 onMounted(() => {
@@ -76,10 +59,11 @@ onMounted(() => {
       config.of(settings()),
       lineNumbers(),
       history(),
+      props.undo?.state ? historyField.init(() => props.undo!.state) : [],
       bracketMatching(),
       syntaxHighlighting(classHighlighter),
       placeholder(props.hint ?? "Enter SQL"),
-      autocompletion({ defaultKeymap: false, interactionDelay: 0 }),
+      autocompletion({ defaultKeymap: false, override: suggestions }),
       EditorView.contentAttributes.of({
         "aria-label": props.label,
         spellcheck: "false",
@@ -104,6 +88,13 @@ onMounted(() => {
           },
         })),
         { key: "Mod-/", run: toggleComment },
+        {
+          key: "Mod-f",
+          run: (editor) => {
+            closeCompletion(editor)
+            return openSearchPanel(editor)
+          },
+        },
         ...completionKeymap,
         ...searchKeymap,
         ...historyKeymap,
@@ -133,11 +124,16 @@ watch(
       })
   },
 )
-onBeforeUnmount(() => view?.destroy())
+onBeforeUnmount(() => {
+  // Save the immutable history field alone. The view holds DOM and callbacks.
+  if (props.undo && view) props.undo.state = view.state.field(historyField)
+  view?.destroy()
+})
 </script>
 <template>
   <div
     ref="host"
+    @keydown.esc="$event.defaultPrevented && $event.stopPropagation()"
     class="sql-input isolate min-w-0 resize-y overflow-hidden rounded-md border bg-background text-sm font-normal focus-within:ring-2 focus-within:ring-ring"
     :class="selection ? 'h-44 min-h-24' : 'h-28 min-h-20'"
   ></div>
