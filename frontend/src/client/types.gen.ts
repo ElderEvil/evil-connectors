@@ -875,6 +875,48 @@ export type IssuedKey = {
 };
 
 /**
+ * IssuedToken
+ */
+export type IssuedToken = {
+    /**
+     * Catalog
+     */
+    catalog?: boolean;
+    /**
+     * Query
+     */
+    query?: boolean;
+    /**
+     * Pipelines
+     */
+    pipelines?: boolean;
+    /**
+     * Assess
+     */
+    assess?: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Connector Ids
+     */
+    connector_ids: Array<string>;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Token
+     */
+    token: string;
+};
+
+/**
  * JoinRequest
  */
 export type JoinRequest = {
@@ -1765,6 +1807,78 @@ export type Token = {
      * Token Type
      */
     token_type?: string;
+};
+
+/**
+ * TokenCreate
+ */
+export type TokenCreate = {
+    /**
+     * Catalog
+     */
+    catalog?: boolean;
+    /**
+     * Query
+     */
+    query?: boolean;
+    /**
+     * Pipelines
+     */
+    pipelines?: boolean;
+    /**
+     * Assess
+     */
+    assess?: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Days
+     */
+    days?: number;
+    /**
+     * Connector Ids
+     */
+    connector_ids: Array<string>;
+};
+
+/**
+ * TokenPublic
+ */
+export type TokenPublic = {
+    /**
+     * Catalog
+     */
+    catalog?: boolean;
+    /**
+     * Query
+     */
+    query?: boolean;
+    /**
+     * Pipelines
+     */
+    pipelines?: boolean;
+    /**
+     * Assess
+     */
+    assess?: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Connector Ids
+     */
+    connector_ids: Array<string>;
+    /**
+     * Expires At
+     */
+    expires_at: string;
 };
 
 /**
@@ -4437,6 +4551,79 @@ export type storageRenameObjectResponses = {
 };
 
 export type storageRenameObjectResponse = storageRenameObjectResponses[keyof storageRenameObjectResponses];
+
+export type tokensListTokensData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/tokens/';
+};
+
+export type tokensListTokensResponses = {
+    /**
+     * Response Tokens-List Tokens
+     *
+     * Successful Response
+     */
+    200: Array<TokenPublic>;
+};
+
+export type tokensListTokensResponse = tokensListTokensResponses[keyof tokensListTokensResponses];
+
+export type tokensCreateTokenData = {
+    body: TokenCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/tokens/';
+};
+
+export type tokensCreateTokenErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type tokensCreateTokenError = tokensCreateTokenErrors[keyof tokensCreateTokenErrors];
+
+export type tokensCreateTokenResponses = {
+    /**
+     * Successful Response
+     */
+    201: IssuedToken;
+};
+
+export type tokensCreateTokenResponse = tokensCreateTokenResponses[keyof tokensCreateTokenResponses];
+
+export type tokensRevokeTokenData = {
+    body?: never;
+    path: {
+        /**
+         * Token Id
+         */
+        token_id: string;
+    };
+    query?: never;
+    url: '/api/v1/tokens/{token_id}';
+};
+
+export type tokensRevokeTokenErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type tokensRevokeTokenError = tokensRevokeTokenErrors[keyof tokensRevokeTokenErrors];
+
+export type tokensRevokeTokenResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type tokensRevokeTokenResponse = tokensRevokeTokenResponses[keyof tokensRevokeTokenResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;

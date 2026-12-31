@@ -15,6 +15,7 @@ from app.modules.dashboard import models as dashboard_models  # noqa: F401
 from app.modules.execution import models as execution_models  # noqa: F401
 from app.modules.permissions import models as permission_models  # noqa: F401
 from app.modules.pipelines import models as pipeline_models  # noqa: F401
+from app.modules.tokens import models as token_models  # noqa: F401
 
 
 # Shared properties

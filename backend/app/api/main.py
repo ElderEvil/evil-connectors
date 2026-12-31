@@ -14,6 +14,7 @@ from app.modules.keyvalue import routes as keyvalue
 from app.modules.permissions import routes as permissions
 from app.modules.pipelines import routes as pipelines
 from app.modules.storage import routes as storage
+from app.modules.tokens import routes as tokens
 
 api_router = APIRouter()
 api_router.include_router(login.router)
@@ -32,6 +33,7 @@ api_router.include_router(live.router)
 api_router.include_router(permissions.router)
 api_router.include_router(pipelines.router)
 api_router.include_router(storage.router)
+api_router.include_router(tokens.router)
 
 
 if settings.FASTAPI_ENV == "development":

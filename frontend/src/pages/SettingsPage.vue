@@ -6,6 +6,7 @@ import Tabs from "@/components/ui/Tabs.vue"
 import TabsContent from "@/components/ui/TabsContent.vue"
 import TabsList from "@/components/ui/TabsList.vue"
 import TabsTrigger from "@/components/ui/TabsTrigger.vue"
+import PersonalTokens from "@/features/permissions/PersonalTokens.vue"
 import { useAuth } from "@/stores/auth"
 
 const { user } = useAuth()
@@ -21,9 +22,10 @@ const { user } = useAuth()
     </div>
 
     <Tabs v-if="user" default-value="my-profile">
-      <TabsList>
+      <TabsList class="h-auto max-w-full flex-wrap justify-start">
         <TabsTrigger value="my-profile">My profile</TabsTrigger>
         <TabsTrigger value="password">Password</TabsTrigger>
+        <TabsTrigger value="tokens">MCP tokens</TabsTrigger>
         <TabsTrigger value="danger-zone">Danger zone</TabsTrigger>
       </TabsList>
       <TabsContent value="my-profile">
@@ -32,6 +34,9 @@ const { user } = useAuth()
       <TabsContent value="password">
         <ChangePassword />
       </TabsContent>
+      <TabsContent value="tokens"
+        ><PersonalTokens :user-id="user.id"
+      /></TabsContent>
       <TabsContent value="danger-zone">
         <DeleteAccount />
       </TabsContent>
