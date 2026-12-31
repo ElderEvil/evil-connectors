@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DashboardGlance from "./DashboardGlance.vue"
 import { drivers } from "@/features/connections/drivers.gen"
 import { computed, ref } from "vue"
 import { useQuery } from "@tanstack/vue-query"
@@ -32,19 +33,13 @@ const { data, isPending, isError, refetch } = useQuery({
   enabled: computed(() => !!user.value),
   queryFn: async () => (await api.readDashboard()).data,
   gcTime: 0,
+  retry: false,
 })
 const connections = computed(() => data.value?.connections ?? [])
 const names = computed(
   () => new Map(connections.value.map((c) => [c.id, c.name])),
 )
 const pins = computed(() => connections.value.filter((c) => c.pinned))
-const week = computed(() => {
-  const days = data.value?.activity ?? []
-  return {
-    succeeded: days.reduce((n, d) => n + (d.succeeded ?? 0), 0),
-    failed: days.reduce((n, d) => n + (d.failed ?? 0), 0),
-  }
-})
 const create = ref(false)
 const chooser = ref(false)
 const mode = ref<"sql" | "pin">("sql")
@@ -119,10 +114,14 @@ function workspace(id: string, tab?: string, saved?: string) {
         <span class="truncate">Resume {{ connections[0]!.name }}</span
         ><ArrowUpRight class="size-4 shrink-0"
       /></RouterLink>
+      <span
+        v-else-if="isPending"
+        class="h-9 w-56 animate-pulse rounded-md bg-muted"
+      />
     </header>
     <div
       v-if="isPending"
-      class="h-32 animate-pulse rounded-xl bg-muted"
+      class="h-[37rem] animate-pulse rounded-xl bg-muted sm:h-[33.25rem] lg:h-[17.25rem]"
       aria-label="Loading dashboard"
     />
     <div v-else-if="isError" role="alert" class="rounded-xl border p-5">
@@ -146,8 +145,9 @@ function workspace(id: string, tab?: string, saved?: string) {
       <p v-if="!connections.length" class="text-sm text-muted-foreground">
         No queries this week
       </p>
+      <DashboardGlance v-else :dashboard="data" />
       <div
-        v-else
+        v-if="connections.length"
         class="grid min-w-0 gap-x-8 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,32%)]"
       >
         <section class="min-w-0 border-t py-4">
@@ -223,17 +223,7 @@ function workspace(id: string, tab?: string, saved?: string) {
             v-if="!data.runs.length"
             class="pt-3 text-sm text-muted-foreground"
           >
-            No queries this week. Run a query to see its status here.
-          </p>
-          <p
-            v-if="data.runs.length"
-            class="mt-1 flex gap-2 text-xs text-muted-foreground"
-          >
-            <template v-if="week.succeeded || week.failed"
-              >Last 7 days · <span>{{ week.succeeded }} succeeded</span
-              ><span>{{ week.failed }} failed</span></template
-            >
-            <template v-else>No queries this week</template>
+            Run a query to see its status here.
           </p>
           <div
             v-for="run in data.runs.slice(0, expanded ? 50 : 5)"

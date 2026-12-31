@@ -21,6 +21,12 @@ test("pin a connection, save a query and review private history", async ({
     page.getByRole("button", { name, exact: true })
   const dialog = page.getByRole("dialog")
   await logInUser(page, email, password)
+  await expect(
+    page.getByRole("heading", { name: "Connect your first data source" }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("region", { name: "Pipeline activity" }),
+  ).toHaveCount(0)
   await expect(page.getByText("No queries this week")).toBeVisible()
   await expect(page.getByRole("link", { name: "Items" })).toHaveCount(0)
   try {
@@ -45,6 +51,7 @@ test("pin a connection, save a query and review private history", async ({
     await page.goto("/")
     await expect(page.getByText(sql, { exact: true })).toBeVisible()
     await expect(page.getByText("1 succeeded")).toBeVisible()
+    await expect(page.getByText("1 query", { exact: true })).toBeVisible()
     await page.getByRole("link", { name: /My answer/ }).click()
     await expectSql(page, sql)
     await expect(page.getByRole("cell", { name: "42" })).toHaveCount(0)
@@ -84,4 +91,218 @@ test("pin a connection, save a query and review private history", async ({
 test("the retired Items route shows the not-found page", async ({ page }) => {
   await page.goto("/items")
   await expect(page.getByTestId("not-found")).toBeVisible()
+})
+
+test.describe("dashboard summaries", () => {
+  test.use({ storageState: "playwright/.auth/user.json" })
+
+  const warehouse = {
+    id: "a",
+    name: "Warehouse",
+    driver: "postgres",
+    shared: true,
+  }
+  const dashboard = {
+    connections: [
+      warehouse,
+      { ...warehouse, id: "b", name: "Archive", shared: false },
+    ],
+    activity: [1, 10000, 0, 0, 0, 0, 0].map((succeeded, i) => ({
+      day: "2026-11-0" + (i + 1),
+      succeeded,
+      failed: i === 1 ? 2 : 0,
+    })),
+    runs: [],
+    saved: [{ id: "x", connector_id: "a", name: "Orders" }],
+  }
+  const overview = { online: true, running: 0, scheduled: 1, failed: 0 }
+  const metrics = {
+    interval_minutes: 60,
+    buckets: Array.from({ length: 24 }, (_, i) => ({
+      started_at: new Date(Date.UTC(2026, 10, 7, i)).toISOString(),
+      succeeded: 2,
+      failed: 0,
+    })),
+  }
+
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/v1/dashboard", (r) =>
+      r.fulfill({ json: dashboard }),
+    )
+    await page.route("**/pipelines/overview", (r) =>
+      r.fulfill({ json: overview }),
+    )
+    await page.route("**/pipelines/metrics?window=24h", (r) =>
+      r.fulfill({ json: metrics }),
+    )
+  })
+
+  test("summary links, busy and quiet UTC days, and keyboard inspection", async ({
+    page,
+  }) => {
+    await page.goto("/")
+    for (const [name, path] of [
+      ["2 connections (1 shared with you)", "/connections"],
+      ["1 saved query", "/queries"],
+      ["1 scheduled pipeline", "/pipelines"],
+    ] as const)
+      await expect(
+        page.getByRole("link", { name, exact: true }),
+      ).toHaveAttribute("href", path)
+    await expect(page.getByText("10003 queries")).toBeVisible()
+    const queries = page.getByRole("region", { name: "Query activity" })
+    const days = queries.getByRole("img")
+    await expect(days).toHaveCount(7)
+    const detail = "2026-11-02 UTC · 10000 succeeded · 2 failed"
+    await days.first().hover()
+    await expect(
+      queries.getByText("2026-11-01 UTC · 1 succeeded · 0 failed"),
+    ).toBeVisible()
+    await days.first().focus()
+    await page.keyboard.press("ArrowRight")
+    await expect(days.nth(1)).toBeFocused()
+    await expect(days.nth(1)).toHaveAccessibleName(detail)
+    await expect(queries.getByText(detail)).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(queries.getByText(detail)).toBeHidden()
+    await expect(queries.getByText("2 failed", { exact: true })).toBeVisible()
+    const pipelines = page.getByRole("region", { name: "Pipeline activity" })
+    await expect(pipelines.getByText("All runs succeeded")).toBeVisible()
+    const hours = pipelines.getByRole("img", { name: /UTC/ })
+    await expect(hours).toHaveCount(24)
+    await hours.first().focus()
+    await expect(
+      pipelines.getByText(
+        "2026-11-07 00:00–01:00 UTC · 2 succeeded · 0 failed",
+      ),
+    ).toBeVisible()
+    await expect(
+      pipelines.getByRole("link", { name: "Pipelines" }),
+    ).toHaveAttribute("href", "/pipelines")
+    await page.setViewportSize({ width: 390, height: 844 })
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(390)
+  })
+
+  test("retry the dashboard before showing counts", async ({ page }) => {
+    await page.route("**/api/v1/dashboard", (r) => r.fulfill({ status: 503 }), {
+      times: 1,
+    })
+    await page.goto("/")
+    await expect(page.getByRole("alert")).toContainText(
+      "Could not load the dashboard",
+    )
+    await expect(
+      page.getByText(/shared with you|scheduled pipeline/),
+    ).toHaveCount(0)
+    await page.getByRole("button", { name: "Retry" }).click()
+    await expect(page.getByText("1 scheduled pipeline")).toBeVisible()
+  })
+
+  test("no queries or pipelines, no invented counts", async ({ page }) => {
+    await page.route("**/api/v1/dashboard", (r) =>
+      r.fulfill({
+        json: {
+          connections: [{ ...warehouse, shared: false }],
+          activity: dashboard.activity.map(({ day }) => ({
+            day,
+            succeeded: 0,
+            failed: 0,
+          })),
+          runs: [],
+          saved: [],
+        },
+      }),
+    )
+    await page.route("**/pipelines/overview", (r) =>
+      r.fulfill({ json: { ...overview, scheduled: 0 } }),
+    )
+    await page.route("**/pipelines/metrics*", (r) =>
+      r.fulfill({
+        json: { buckets: metrics.buckets.map((b) => ({ ...b, succeeded: 0 })) },
+      }),
+    )
+    await page.goto("/")
+    await expect(
+      page.getByRole("link", { name: "1 connection", exact: true }),
+    ).toBeVisible()
+    await expect(page.getByText("No queries this week")).toBeVisible()
+    await expect(page.getByText("No completed runs")).toBeVisible()
+    await expect(
+      page.getByText(/scheduled pipeline|saved queries|shared with you/),
+    ).toHaveCount(0)
+    await expect(page.getByRole("img", { name: /UTC/ })).toHaveCount(0)
+    await expect(
+      page.getByRole("link", { name: "View pipelines" }),
+    ).toHaveAttribute("href", "/pipelines")
+  })
+
+  for (const [status, health] of [
+    ["Worker offline", { online: false, failed: 2 }],
+    ["2 pipelines failed", { failed: 2 }],
+    ["1 running", { running: 1 }],
+    ["Earlier runs failed", {}],
+  ] as const)
+    test(
+      status + " is separate from the failed run count",
+      async ({ page }) => {
+        await page.route("**/pipelines/overview", (r) =>
+          r.fulfill({ json: { ...overview, ...health, scheduled: 3 } }),
+        )
+        await page.route("**/pipelines/metrics*", (r) =>
+          r.fulfill({
+            json: {
+              ...metrics,
+              buckets: metrics.buckets.map((b, i) => ({
+                ...b,
+                failed: i === 0 ? 5 : 0,
+              })),
+            },
+          }),
+        )
+        await page.goto("/")
+        await expect(page.getByText(status, { exact: true })).toBeVisible()
+        await expect(page.getByText("5 failed", { exact: true })).toBeVisible()
+        await expect(page.getByText("3 scheduled pipelines")).toBeVisible()
+        await expect(page.getByText("All runs succeeded")).toHaveCount(0)
+      },
+    )
+
+  for (const endpoint of ["overview", "metrics"])
+    test(
+      endpoint + " loading, failure and retry keep recent work in place",
+      async ({ page }) => {
+        let release!: () => void
+        const pending = new Promise<void>((resolve) => {
+          release = resolve
+        })
+        await page.route(
+          "**/pipelines/" + endpoint + "*",
+          async (r) => {
+            await pending
+            await r.fulfill({ status: 503 })
+          },
+          { times: 1 },
+        )
+        await page.goto("/")
+        await expect(page.getByLabel("Loading pipeline activity")).toBeVisible()
+        const recent = page.getByRole("heading", { name: "Recent connections" })
+        const top = await recent.evaluate(
+          (el) => el.getBoundingClientRect().top,
+        )
+        release()
+        await expect(page.getByRole("alert")).toContainText(
+          "Could not load pipeline",
+        )
+        await expect(page.getByText("All runs succeeded")).toHaveCount(0)
+        if (endpoint === "overview")
+          await expect(page.getByText("1 scheduled pipeline")).toHaveCount(0)
+        await page.getByRole("button", { name: "Retry" }).click()
+        await expect(page.getByText("All runs succeeded")).toBeVisible()
+        expect(
+          await recent.evaluate((el) => el.getBoundingClientRect().top),
+        ).toBe(top)
+      },
+    )
 })
