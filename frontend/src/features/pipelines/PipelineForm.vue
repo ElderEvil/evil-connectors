@@ -14,6 +14,7 @@ import {
   type Link,
 } from "./pipelineLinks"
 import { drivers } from "@/features/connections/drivers.gen"
+import KumaAlerts from "./KumaAlerts.vue"
 import StreamOptions from "./StreamOptions.vue"
 import TransferOptions from "./TransferOptions.vue"
 import Button from "@/components/ui/Button.vue"
@@ -26,6 +27,7 @@ import useCustomToast from "@/composables/useCustomToast"
 import { handleError } from "@/utils"
 
 const props = defineProps<{
+  kumaAvailable: boolean
   connections: ConnectorPublic[]
   job?: PipelinePublic
   link?: Link
@@ -34,6 +36,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ close: []; saved: [job: PipelinePublic] }>()
 const { showErrorToast } = useCustomToast()
+const kumaUrl = ref<string | null>()
 const busy = ref(false)
 const form = ref<HTMLFormElement>()
 const opener = document.activeElement
@@ -115,7 +118,10 @@ async function create() {
   if (busy.value || problem.value) return
   busy.value = true
   try {
-    const body = payload.value
+    const body = {
+      ...payload.value,
+      kuma_url: props.kumaAvailable ? kumaUrl.value : undefined,
+    }
     const response = editing.value
       ? await api.updatePipeline({ path: { pid: editing.value.id }, body })
       : await api.createPipeline({ body })
@@ -237,6 +243,14 @@ async function create() {
           New and edited schedules start paused.
         </p>
 
+        <KumaAlerts
+          v-if="kumaAvailable"
+          v-model="kumaUrl"
+          :saved="!!(editing && editing.kuma_enabled)"
+          :pid="editing ? editing.id : undefined"
+          :name="draft.name"
+          :seconds="kafka ? 15 : draft.minutes * 60"
+        />
         <p v-if="problem" role="alert" class="text-red">{{ problem }}</p>
         <p
           v-if="warning"

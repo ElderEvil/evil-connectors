@@ -5,7 +5,7 @@ from uuid import UUID
 from sqlalchemy import func
 from sqlalchemy import select as sa_select
 from sqlalchemy.dialects.postgresql import insert
-from sqlmodel import Session, col, select
+from sqlmodel import Session, col, select, update
 
 from app.models import User
 from app.modules.pipelines.models import Pipeline, PipelineRun, WorkerHeartbeat
@@ -14,6 +14,13 @@ from app.modules.pipelines.models import Pipeline, PipelineRun, WorkerHeartbeat
 @dataclass
 class PipelineRepository:
     session: Session
+
+    def record_delivery(self, pid: UUID, attempt: UUID, failed: bool) -> None:
+        self.session.exec(
+            update(Pipeline)
+            .where(col(Pipeline.id) == pid, col(Pipeline.kuma_attempt) == attempt)
+            .values(kuma_delivery_failed=failed)
+        )
 
     def list_for(self, uid: UUID):
         return self.session.exec(

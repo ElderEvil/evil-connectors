@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 
 from app.modules.events.schemas import Partition
 from app.modules.storage.schemas import Bucket
@@ -28,12 +28,25 @@ class Definition(BaseModel):
 
 
 class PipelineCreate(Definition):
+    kuma_url: SecretStr | None = None
     sql: str | None = Field(
         default=None, min_length=1, max_length=100000, pattern=r"\S"
     )
 
 
+class KumaTest(BaseModel):
+    pipeline_id: UUID | None = None
+    name: str | None = Field(default=None, max_length=80)
+    kuma_url: SecretStr | None = None
+
+
+class KumaResult(BaseModel):
+    accepted: bool
+
+
 class PipelinePublic(Definition):
+    kuma_enabled: bool = False
+    kuma_failed: bool = False
     retry_count: int = 0
     next_offset: str | None = None
     watermark: str | None = None
@@ -104,6 +117,7 @@ class RunPublic(BaseModel):
 
 
 class PipelineOverview(BaseModel):
+    kuma_available: bool = False
     online: bool
     heartbeat: datetime | None
     running: int

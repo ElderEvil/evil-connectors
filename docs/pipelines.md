@@ -126,6 +126,18 @@ From the repository root, choose one of the following commands.
 
 Keep the worker running while schedules are active. For SQL pipelines, choose **Enable schedule**. The first run is due after one interval. Times are stored in UTC and displayed in the browser’s local time. The worker polls every 15 seconds. After downtime, a due job runs once. Its next interval starts after completion. **Run now** also restarts the interval on an active schedule.
 
+## Alert with Uptime Kuma
+
+Set `UPTIME_KUMA_URL` on **both the API and worker** to the internal base address of the Hetzner Kuma instance. In a restricted cluster allow outbound traffic from both workloads to that address. Leave it unset to hide alerts and disable sending. Keep Push paths out of proxy access logs.
+
+1. Create one active **Push** monitor per pipeline in Kuma 2.x. Choose a notification channel, set **Retries** to **0**, leave **Upside Down Mode** off and set **Heartbeat Interval** in seconds. Copy the suggestion from the pipeline form. It adds 120 seconds to the schedule, or 60 seconds to a 15-second stream poll. Increase the margin for slow runs.
+2. Enable **Alert with Uptime Kuma** and paste the monitor’s Push URL. Only the 32-character alphanumeric token is retained, encrypted. The pasted host and query are ignored. **Send test** marks the monitor up, even before saving (three attempts per account per minute per API process). Save and enable the schedule or start the stream.
+3. Edit to replace the link or uncheck to remove it. Edits pause scheduling. Pause the Kuma monitor during planned downtime or after removal. Manual-only pipelines will trigger downtime alerts whenever idle beyond the interval.
+
+Every completed run sends only its outcome and pipeline name. Choose a name safe to forward to chat. Success and idle stream polls send `up`, failures and recovered interruptions send `down`. Manual runs and retries count because they also reset an active schedule. **Last alert failed** means delivery failed, independently of the transfer result. Check the monitor and link, then send a test.
+
+Delivery starts after commit with a two-second deadline, no redirects and no retries. A process exit between commit and delivery can lose a push. [Kuma’s interval check](https://github.com/louislam/uptime-kuma/blob/2.5.14/server/model/monitor.js#L746-L780) detects missed heartbeats. Use an independent monitor for a whole-host outage.
+
 ## Recover from interruptions
 
 For SQL transfers, a worker reserves each pipeline before reading the source. Other workers skip a reserved pipeline. A transfer failure pauses the schedule. If the process stops mid-run, the pipeline stays marked as running for up to one hour. The worker or the Pipelines page then marks that attempt as failed and leaves the schedule paused. Inspect the destination before choosing **Retry**, then enable the schedule again. The app never repeats an interrupted SQL transfer by itself.

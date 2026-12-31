@@ -1063,6 +1063,34 @@ export type KeyRequest = {
 };
 
 /**
+ * KumaResult
+ */
+export type KumaResult = {
+    /**
+     * Accepted
+     */
+    accepted: boolean;
+};
+
+/**
+ * KumaTest
+ */
+export type KumaTest = {
+    /**
+     * Pipeline Id
+     */
+    pipeline_id?: string | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Kuma Url
+     */
+    kuma_url?: null;
+};
+
+/**
  * Lag
  */
 export type Lag = {
@@ -1278,6 +1306,10 @@ export type PipelineCreate = {
      */
     interval_minutes?: number | null;
     /**
+     * Kuma Url
+     */
+    kuma_url?: null;
+    /**
      * Sql
      */
     sql?: string | null;
@@ -1301,6 +1333,10 @@ export type PipelineMetrics = {
  * PipelineOverview
  */
 export type PipelineOverview = {
+    /**
+     * Kuma Available
+     */
+    kuma_available?: boolean;
     /**
      * Online
      */
@@ -1360,6 +1396,14 @@ export type PipelinePublic = {
      * Interval Minutes
      */
     interval_minutes?: number | null;
+    /**
+     * Kuma Enabled
+     */
+    kuma_enabled?: boolean;
+    /**
+     * Kuma Failed
+     */
+    kuma_failed?: boolean;
     /**
      * Retry Count
      */
@@ -2063,6 +2107,71 @@ export type ValidationError = {
     ctx?: {
         [key: string]: unknown;
     };
+};
+
+/**
+ * KumaTest
+ */
+export type KumaTestWritable = {
+    /**
+     * Pipeline Id
+     */
+    pipeline_id?: string | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Kuma Url
+     */
+    kuma_url?: string | null;
+};
+
+/**
+ * PipelineCreate
+ */
+export type PipelineCreateWritable = {
+    stream?: StreamSource | null;
+    /**
+     * Watermark Column
+     */
+    watermark_column?: string | null;
+    /**
+     * Upsert Key
+     */
+    upsert_key?: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Source Id
+     */
+    source_id: string;
+    /**
+     * Destination Id
+     */
+    destination_id: string;
+    /**
+     * Target
+     */
+    target: string;
+    /**
+     * Bucket
+     */
+    bucket?: string | null;
+    /**
+     * Interval Minutes
+     */
+    interval_minutes?: number | null;
+    /**
+     * Kuma Url
+     */
+    kuma_url?: string | null;
+    /**
+     * Sql
+     */
+    sql?: string | null;
 };
 
 export type loginLoginAccessTokenData = {
@@ -3820,7 +3929,7 @@ export type pipelinesListPipelinesResponses = {
 export type pipelinesListPipelinesResponse = pipelinesListPipelinesResponses[keyof pipelinesListPipelinesResponses];
 
 export type pipelinesCreatePipelineData = {
-    body: PipelineCreate;
+    body: PipelineCreateWritable;
     path?: never;
     query?: never;
     url: '/api/v1/pipelines/';
@@ -3843,6 +3952,31 @@ export type pipelinesCreatePipelineResponses = {
 };
 
 export type pipelinesCreatePipelineResponse = pipelinesCreatePipelineResponses[keyof pipelinesCreatePipelineResponses];
+
+export type pipelinesTestKumaData = {
+    body: KumaTestWritable;
+    path?: never;
+    query?: never;
+    url: '/api/v1/pipelines/kuma-test';
+};
+
+export type pipelinesTestKumaErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type pipelinesTestKumaError = pipelinesTestKumaErrors[keyof pipelinesTestKumaErrors];
+
+export type pipelinesTestKumaResponses = {
+    /**
+     * Successful Response
+     */
+    200: KumaResult;
+};
+
+export type pipelinesTestKumaResponse = pipelinesTestKumaResponses[keyof pipelinesTestKumaResponses];
 
 export type pipelinesRunPipelineData = {
     body?: never;
@@ -3940,7 +4074,7 @@ export type pipelinesDeletePipelineResponses = {
 export type pipelinesDeletePipelineResponse = pipelinesDeletePipelineResponses[keyof pipelinesDeletePipelineResponses];
 
 export type pipelinesUpdatePipelineData = {
-    body: PipelineCreate;
+    body: PipelineCreateWritable;
     path: {
         /**
          * Pid

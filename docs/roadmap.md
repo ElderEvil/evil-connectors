@@ -2,6 +2,8 @@
 
 Slice 21 introduced a read-only canvas. Slice 22 added [optional failure triage](pipelines.md#review-a-failed-run-with-jev). Slice 23 added a [hosted MCP endpoint](mcp.md). Slice 23.5 adds scoped personal tokens. Slice 24.1 adds the [editable canvas](pipelines.md#build-a-pipeline-on-the-canvas). Later slices remain proposals.
 
+[Uptime Kuma pipeline alerts](pipelines.md#alert-with-uptime-kuma) are built. Owners can monitor failed runs and missed schedules with a Push monitor.
+
 ## Product priorities
 
 Follow the [design rules](design.md) and work in this order.

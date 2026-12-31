@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     AI_ENABLED: bool = False
     PROWLER_CONNECTION_ID: UUID | None = None
     PROWLER_CONFIGMAP_URL: str | None = None
+    UPTIME_KUMA_URL: HttpUrl | None = None
     JEV_ENABLED: bool = False
     TYPESAFE_API_KEY_FILE: Path | None = None
     AI_MODEL: str = "openai:gpt-6.1-sol"
