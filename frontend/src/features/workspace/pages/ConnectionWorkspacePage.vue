@@ -21,7 +21,13 @@ import {
   Trash2,
 } from "lucide-vue-next"
 import { computed, ref, watch } from "vue"
-import { RouterLink, useRoute, useRouter } from "vue-router"
+import {
+  onBeforeRouteLeave,
+  onBeforeRouteUpdate,
+  RouterLink,
+  useRoute,
+  useRouter,
+} from "vue-router"
 
 import { ConnectorsService, DashboardService } from "@/client"
 import DeleteConnectionDialog from "@/features/connections/components/DeleteConnectionDialog.vue"
@@ -83,21 +89,10 @@ const { data: directory } = useQuery({
   gcTime: 0,
 })
 function switchConnection(event: Event) {
-  const id = (event.target as HTMLSelectElement).value
+  const selector = event.target as HTMLSelectElement
+  const id = selector.value
+  selector.value = connectorId
   void router.push({ name: "connection", params: { id } })
-}
-const { schema, table } = route.query
-if (typeof schema === "string" && typeof table === "string") {
-  watch(
-    tables,
-    (list) => {
-      const match = list.find(
-        (t) => t.name === table && t.schema_name === schema,
-      )
-      if (match && selectedSchema.value === schema) selectTable(match)
-    },
-    { immediate: tables.value.length > 0, once: true },
-  )
 }
 const consoleState = useSqlConsole(
   connectorId,
@@ -107,30 +102,74 @@ const consoleState = useSqlConsole(
 )
 const { reviewDraft } = consoleState
 const path = { connector_id: connectorId }
-const savedId = route.query.saved
-if (route.query.tab === "sql" || typeof savedId === "string")
-  activeTab.value = "sql"
+function confirmLeave() {
+  return (
+    !consoleState.queryRunning.value ||
+    window.confirm(
+      "SQL is still running. Leaving may hide its result without stopping the statement. Leave anyway?",
+    )
+  )
+}
+onBeforeRouteLeave((to) => to.name === "login" || confirmLeave())
+onBeforeRouteUpdate((to) => {
+  if (to.params.id !== connectorId) return confirmLeave()
+  if (to.query.saved && consoleState.queryRunning.value) {
+    showErrorToast(
+      "Wait for the running SQL to finish before opening a saved query.",
+    )
+    return false
+  }
+})
+
 watch(
   connector,
-  async (value) => {
-    if (!value) return
-    if (route.query.tab === "assistant" && value.assistant_enabled)
-      activeTab.value = "assistant"
+  () => {
     void DashboardService.visitConnection({ path }).catch(() =>
       showErrorToast("Could not update recent connections"),
     )
-    if (typeof savedId === "string" && spec.value.query) {
+  },
+  { once: true, immediate: !!connector.value },
+)
+
+watch(
+  [router.currentRoute, () => !!connector.value],
+  async ([destination, ready], _, onCleanup) => {
+    if (!ready || destination.params.id !== connectorId) return
+    const { schema, table, tab, saved } = destination.query
+    if (
+      typeof schema === "string" &&
+      typeof table === "string" &&
+      spec.value.catalog
+    ) {
+      selectedSchema.value = schema
+      activeTab.value = "data"
+      catalog.tableSearch.value = ""
+      // The old schema may still be visible until the table query switches.
+      const match = () =>
+        tables.value.find((t) => t.name === table && t.schema_name === schema)
+      const stop = watch(
+        match,
+        (found) => {
+          if (found && selectedSchema.value === schema) selectTable(found)
+        },
+        { once: true, immediate: !!match(), flush: "post" },
+      )
+      onCleanup(stop)
+    } else if (tab === "assistant" && connector.value?.assistant_enabled) {
+      activeTab.value = "assistant"
+    } else if (typeof saved === "string" && spec.value.query) {
       try {
         const response = await DashboardService.loadQuery({
-          path: { ...path, query_id: savedId },
+          path: { ...path, query_id: saved },
         })
-        reviewDraft(response.data.sql)
+        if (router.currentRoute.value === destination)
+          reviewDraft(response.data.sql)
       } catch (err) {
         handleError(showErrorToast, err)
       }
-    }
+    } else if (tab === "sql") activeTab.value = "sql"
   },
-  { once: true, immediate: !!connector.value },
+  { immediate: true },
 )
 
 async function testConnection() {

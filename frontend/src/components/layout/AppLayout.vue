@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Menu, Search } from "lucide-vue-next"
-import { onMounted, onBeforeUnmount, ref, watch } from "vue"
+import { onMounted, onBeforeUnmount, provide, ref, watch } from "vue"
 import { RouterView, useRouter } from "vue-router"
 
 import WorkspaceSearch from "@/features/navigation/WorkspaceSearch.vue"
@@ -14,12 +14,11 @@ const mobileOpen = ref(false)
 const router = useRouter()
 const searching = ref(false)
 const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K"
-// Workspace state (including SQL drafts) belongs to one destination.
-const workspace = ref(0)
-watch(router.currentRoute, (route) => {
+// This layout is destroyed on sign-out. Never persist SQL in browser storage.
+provide("sqlDrafts", new Map<string, string>())
+watch(router.currentRoute, () => {
   mobileOpen.value = false
   searching.value = false
-  if (route.name === "connection") workspace.value++
 })
 function keydown(event: KeyboardEvent) {
   if (event.key === "Escape") mobileOpen.value = false
@@ -86,7 +85,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", keydown))
       </header>
       <main class="min-w-0 flex-1 p-4 md:p-6">
         <div :class="{ 'max-w-4xl': $route.meta.width === 'text' }">
-          <RouterView :key="workspace" />
+          <RouterView :key="$route.params.id as string" />
         </div>
       </main>
       <Footer />

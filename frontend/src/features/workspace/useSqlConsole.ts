@@ -1,4 +1,4 @@
-import { ref, watch, type Ref } from "vue"
+import { inject, ref, watch, type Ref } from "vue"
 import {
   type ConnectorPublic,
   ConnectorsService,
@@ -18,7 +18,15 @@ export function useSqlConsole(
   invalidateCatalog: () => void,
 ) {
   const { showSuccessToast, showErrorToast } = useCustomToast()
-  const sql = ref("")
+  const drafts = inject<Map<string, string>>("sqlDrafts")!
+  const sql = ref(drafts.get(connectorId) ?? "")
+  watch(
+    sql,
+    (value) => {
+      drafts.set(connectorId, value)
+    },
+    { flush: "sync" },
+  )
   const writeMode = ref(false)
   const queryResult = ref<QueryResult | null>(null)
   const statementResult = ref<StatementResult | null>(null)

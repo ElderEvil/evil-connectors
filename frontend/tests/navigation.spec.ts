@@ -98,42 +98,67 @@ for (const width of [1280, 1440, 390]) {
 
 test.describe("workspace search", () => {
   test.use({ storageState: { cookies: [], origins: [] } })
-  test("open a specific table or draft despite an offline source and isolate accounts", async ({
-    page,
-  }) => {
-    const email = randomEmail(),
-      password = randomPassword()
-    const owner = await createUser({ email, password })
-    await logInUser(page, email, password)
-    const auth = async () => ({
-      Authorization:
-        "Bearer " +
-        (await page.evaluate(() => localStorage.getItem("access_token"))),
-    })
-    const headers = await auth()
-    const api = process.env.VITE_API_URL + "/api/v1/"
-    const names = ["North", "South", "Offline"]
-    const ids: string[] = []
-    try {
-      for (const name of names) {
-        const response = await page.request.post(api + "connectors/", {
-          headers,
-          data: { name, driver: "sqlite", path: name + ".sqlite" },
-        })
-        expect(response.ok()).toBeTruthy()
-        const { id } = await response.json()
-        ids.push(id)
-        const ddl = await page.request.post(
-          api + "connectors/" + id + "/execute",
-          { headers, data: { sql: "CREATE TABLE orders (" + name + " INT)" } },
+  const workspace = test.extend<{
+    sources: {
+      ids: string[]
+      auth: () => Promise<{ Authorization: string }>
+      api: string
+      email: string
+      password: string
+    }
+  }>({
+    sources: async ({ page }, use) => {
+      const email = randomEmail(),
+        password = randomPassword()
+      const owner = await createUser({ email, password })
+      await logInUser(page, email, password)
+      const auth = async () => ({
+        Authorization:
+          "Bearer " +
+          (await page.evaluate(() => localStorage.getItem("access_token"))),
+      })
+      const headers = await auth()
+      const api = process.env.VITE_API_URL + "/api/v1/"
+      const names = ["North", "South", "Offline"]
+      const ids: string[] = []
+      try {
+        for (const name of names) {
+          const response = await page.request.post(api + "connectors/", {
+            headers,
+            data: { name, driver: "sqlite", path: name + ".sqlite" },
+          })
+          expect(response.ok()).toBeTruthy()
+          const { id } = await response.json()
+          ids.push(id)
+          const ddl = await page.request.post(
+            api + "connectors/" + id + "/execute",
+            {
+              headers,
+              data: { sql: "CREATE TABLE orders (" + name + " INT)" },
+            },
+          )
+          expect(ddl.ok()).toBeTruthy()
+        }
+        const saved = await page.request.post(
+          api + "dashboard/connections/" + ids[0] + "/queries",
+          { headers, data: { name: "Quarterly", sql: "SELECT 42" } },
         )
-        expect(ddl.ok()).toBeTruthy()
+        expect(saved.ok()).toBeTruthy()
+        await use({ ids, auth, api, email, password })
+      } finally {
+        for (const name of names)
+          rmSync(
+            join("../backend/connector-data", owner.id, name + ".sqlite"),
+            {
+              force: true,
+            },
+          )
       }
-      const saved = await page.request.post(
-        api + "dashboard/connections/" + ids[0] + "/queries",
-        { headers, data: { name: "Quarterly", sql: "SELECT 42" } },
-      )
-      expect(saved.ok()).toBeTruthy()
+    },
+  })
+  workspace(
+    "open a specific table or draft despite an offline source and isolate accounts",
+    async ({ page, sources: { ids, auth, api, password } }) => {
       let release!: () => void
       const offline = new Promise<void>((resolve) => {
         release = resolve
@@ -178,6 +203,7 @@ test.describe("workspace search", () => {
         await page.setViewportSize({ width, height: 850 })
         await fits(page)
         if (width > 390) {
+          await checkHeading(page)
           await tabTo(
             page,
             page.getByRole("tab", { name: "Data", exact: true }),
@@ -216,11 +242,93 @@ test.describe("workspace search", () => {
         { headers: await auth() },
       )
       expect(denied.status()).toBe(403)
-    } finally {
-      for (const name of names)
-        rmSync(join("../backend/connector-data", owner.id, name + ".sqlite"), {
-          force: true,
-        })
-    }
-  })
+    },
+  )
+  workspace(
+    "table lookup preserves SQL, write mode and result",
+    async ({ page, sources: { ids } }) => {
+      await page.goto("/connections/" + ids[0] + "?tab=sql")
+      const editor = page.locator("#sql-editor")
+      await page.getByRole("button", { name: "Read / Write" }).click()
+      await editor.fill("SELECT 381 AS sample")
+      await page.getByRole("button", { name: "Execute statement" }).click()
+      await expect(page.getByRole("cell", { name: "381" })).toBeVisible()
+      await page.keyboard.press("Control+k")
+      const search = page.getByRole("combobox", { name: "Search workspace" })
+      await search.fill("North orders")
+      await expect(page.getByRole("listbox").getByRole("option")).toHaveCount(1)
+      await search.press("Enter")
+      await expect(
+        page.getByRole("columnheader", { name: "North" }),
+      ).toBeVisible()
+      await page.getByRole("tab", { name: "SQL console" }).click()
+      await expect(editor).toHaveValue("SELECT 381 AS sample")
+      await expect(
+        page.getByRole("button", { name: "Execute statement" }),
+      ).toBeVisible()
+      await expect(page.getByRole("cell", { name: "381" })).toBeVisible()
+    },
+  )
+  workspace(
+    "switching connections keeps private drafts separate",
+    async ({ page, sources: { ids, email, password } }) => {
+      await page.goto("/connections/" + ids[0] + "?tab=sql")
+      const editor = page.locator("#sql-editor")
+      await editor.fill("SELECT 783")
+      const switcher = page.getByLabel("Switch connection")
+      const sql = page.getByRole("tab", { name: "SQL console" })
+      await switcher.selectOption(ids[1]!)
+      await expect(page.getByRole("heading", { name: "South" })).toBeVisible()
+      await sql.click()
+      await expect(editor).toHaveValue("")
+      await switcher.selectOption(ids[0]!)
+      await expect(page.getByRole("heading", { name: "North" })).toBeVisible()
+      await sql.click()
+      await expect(editor).toHaveValue("SELECT 783")
+      await page.keyboard.press("Control+k")
+      const input = page.getByRole("combobox", { name: "Search workspace" })
+      await input.fill("Quarterly")
+      await expect(page.getByRole("listbox").getByRole("option")).toHaveCount(1)
+      const confirmation = page.waitForEvent("dialog")
+      page.once("dialog", (dialog) => dialog.dismiss())
+      await input.press("Enter")
+      expect((await confirmation).message()).toContain(
+        "Replace the current SQL",
+      )
+      await expect(editor).toHaveValue("SELECT 783")
+      await page.getByTestId("user-menu").click()
+      await page.getByRole("menuitem", { name: "Log out" }).click()
+      await page.waitForURL("/login")
+      await logInUser(page, email, password)
+      await page.getByRole("link", { name: "Resume North" }).click()
+      await sql.click()
+      await expect(editor).toHaveValue("")
+    },
+  )
+  workspace(
+    "cancel switching away while SQL is running",
+    async ({ page, sources: { ids } }) => {
+      await page.goto("/connections/" + ids[0] + "?tab=sql")
+      await page.locator("#sql-editor").fill("SELECT 792")
+      let release!: () => void
+      const hold = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      await page.route("**/connectors/" + ids[0] + "/query", async (route) => {
+        await hold
+        await route.continue()
+      })
+      const request = page.waitForRequest("**/connectors/" + ids[0] + "/query")
+      await page.getByRole("button", { name: "Run query" }).click()
+      await request
+      const confirmation = page.waitForEvent("dialog")
+      page.once("dialog", (dialog) => dialog.dismiss())
+      const switcher = page.getByLabel("Switch connection")
+      await switcher.selectOption(ids[1]!)
+      release()
+      expect((await confirmation).message()).toContain("SQL is still running")
+      await expect(switcher).toHaveValue(ids[0]!)
+      await expect(page.getByRole("cell", { name: "792" })).toBeVisible()
+    },
+  )
 })
