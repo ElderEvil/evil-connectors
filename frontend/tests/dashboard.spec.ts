@@ -189,7 +189,8 @@ test.describe("dashboard summaries", () => {
     page,
   }) => {
     const snippet =
-      "SELECT region, count(*) FROM orders WHERE placed_at > current_date - interval '7 days' GROUP BY region ORDER BY count(*) DESC LIMIT 100"
+      // Stored snippets stop at 160 characters. Use a long one so it overflows in narrow fallback fonts.
+      "SELECT region, count(*) AS total_orders FROM orders WHERE placed_at > current_date - interval '7 days' AND ok GROUP BY region ORDER BY count(*) DESC LIMIT 100"
     const runs = Array.from({ length: 13 }, (_, i) => ({
       id: String(i),
       connector_id: "a",
