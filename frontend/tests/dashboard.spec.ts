@@ -185,6 +185,102 @@ test.describe("dashboard summaries", () => {
     ).toBe(390)
   })
 
+  test("recent queries use the full width and expose truncated SQL", async ({
+    page,
+  }) => {
+    const snippet =
+      "SELECT region, count(*) FROM orders WHERE placed_at > current_date - interval '7 days' GROUP BY region ORDER BY count(*) DESC LIMIT 100"
+    const runs = Array.from({ length: 13 }, (_, i) => ({
+      id: String(i),
+      connector_id: "a",
+      snippet: i === 1 ? null : i === 0 ? snippet : "SELECT " + i,
+      write: i === 2,
+      success: i !== 2,
+      rows: i === 2 ? null : 8,
+      duration_ms: 14.25,
+      ran_at: "2026-11-07T12:30:00Z",
+    }))
+    await page.route("**/api/v1/dashboard", (r) =>
+      r.fulfill({ json: { ...dashboard, saved: [], runs } }),
+    )
+    await page.goto("/")
+    const table = page.getByRole("table", { name: "Recent queries" })
+    const rows = table.locator("tbody tr")
+    await expect(rows).toHaveCount(10)
+    await expect(table.getByRole("columnheader")).toHaveText([
+      "Status",
+      "SQL",
+      "Connection",
+      "Mode",
+      "Time",
+      "Duration",
+      "Rows",
+    ])
+    await expect(rows.nth(1).getByText("API key execution")).toBeVisible()
+    await expect(
+      rows.nth(2).getByRole("cell", { name: "Failed" }),
+    ).toBeVisible()
+    await expect(rows.nth(2).getByText("Read / Write")).toBeVisible()
+    await expect(
+      page.getByText("Star a connection or save a query."),
+    ).toBeVisible()
+    const code = table.getByText(snippet, { exact: true })
+    for (const width of [1280, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 1080 })
+      const [left, right] = await Promise.all(
+        ["Query activity", "Pipeline activity"].map((name) =>
+          page.getByRole("region", { name }).boundingBox(),
+        ),
+      )
+      const [connections, favorites] = await Promise.all(
+        ["Recent connections", "Favorites"].map((name) =>
+          page.getByRole("heading", { name, exact: true }).boundingBox(),
+        ),
+      )
+      expect(connections!.y).toBe(favorites!.y)
+      expect(connections!.x).toBe(left!.x)
+      expect(favorites!.x).toBe(right!.x)
+      const box = (await table.boundingBox())!
+      expect(box.x).toBe(left!.x)
+      expect(box.x + box.width).toBe(right!.x + right!.width)
+      expect(
+        await rows
+          .first()
+          .evaluate(
+            (row) =>
+              new Set(
+                Array.from(
+                  row.querySelectorAll("td"),
+                  (cell) => cell.offsetTop,
+                ),
+              ).size,
+          ),
+      ).toBe(1)
+      expect(await code.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
+        true,
+      )
+    }
+    await code.hover()
+    await expect(code).toHaveCSS("white-space", "pre-wrap")
+    await page.mouse.move(0, 0)
+    await page.getByRole("button", { name: "Clear history" }).focus()
+    await page.keyboard.press("Tab")
+    await expect(code).toBeFocused()
+    await expect(code).toHaveCSS("white-space", "pre-wrap")
+    await page.keyboard.press("Escape")
+    await expect(code).toHaveCSS("white-space", "nowrap")
+    await page.getByRole("button", { name: "Show latest 13" }).click()
+    await expect(rows).toHaveCount(13)
+    await page.getByRole("button", { name: "Show less" }).click()
+    await expect(rows).toHaveCount(10)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(rows.first()).toHaveCSS("display", "grid")
+    await expect(rows.nth(2).getByText("Failed").last()).toBeVisible()
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(390)
+  })
+
   test("a failed dashboard refresh keeps recent work until retry succeeds", async ({
     page,
   }) => {
