@@ -108,7 +108,7 @@ function workspace(id: string, tab?: string, saved?: string) {
 }
 </script>
 <template>
-  <div class="flex flex-col gap-5">
+  <div class="flex flex-col gap-6">
     <header class="flex flex-wrap items-center justify-between gap-3">
       <h1 class="text-2xl font-bold tracking-tight">Dashboard</h1>
       <RouterLink
@@ -132,7 +132,7 @@ function workspace(id: string, tab?: string, saved?: string) {
     <template v-else-if="data">
       <div
         v-if="!connections.length"
-        class="flex flex-wrap items-center gap-4 rounded-xl border bg-card p-6"
+        class="flex flex-wrap items-center gap-4 border-y py-6"
       >
         <Database class="size-7 text-muted-foreground" />
         <div>
@@ -141,15 +141,16 @@ function workspace(id: string, tab?: string, saved?: string) {
             Add a connection to browse tables and run queries.
           </p>
         </div>
-        <Button class="sm:ml-auto" @click="create = true"
-          ><Plus />New connection</Button
-        >
+        <Button @click="create = true"><Plus />New connection</Button>
       </div>
       <p v-if="!connections.length" class="text-sm text-muted-foreground">
         No queries this week
       </p>
-      <div v-else class="flex min-w-0 flex-col divide-y border-y">
-        <section class="min-w-0 py-4">
+      <div
+        v-else
+        class="grid min-w-0 gap-x-8 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,32%)]"
+      >
+        <section class="min-w-0 border-t py-4">
           <header
             class="mb-3 flex flex-wrap items-center justify-between gap-2"
           >
@@ -207,7 +208,7 @@ function workspace(id: string, tab?: string, saved?: string) {
             /></Button>
           </div>
         </section>
-        <section class="min-w-0 py-4">
+        <section class="min-w-0 border-t py-4">
           <header class="flex items-center justify-between gap-2">
             <h2 class="font-semibold">Recent queries</h2>
             <button
@@ -285,9 +286,13 @@ function workspace(id: string, tab?: string, saved?: string) {
             {{ expanded ? "Show less" : "Show latest " + data.runs.length }}
           </button>
         </section>
-        <section class="min-w-0 py-4">
-          <header class="mb-3 flex items-center justify-between">
-            <h2 class="font-semibold">Favorites</h2>
+        <section
+          class="min-w-0 border-t py-4 xl:col-start-2 xl:row-start-1 xl:row-span-2"
+        >
+          <header
+            class="mb-3 flex flex-wrap items-center justify-between gap-2"
+          >
+            <h2 class="mr-auto font-semibold">Favorites</h2>
             <RouterLink
               to="/queries"
               class="text-xs text-foreground hover:underline"

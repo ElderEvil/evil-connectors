@@ -231,11 +231,11 @@ function toggle(job: PipelinePublic) {
 }
 </script>
 <template>
-  <section class="mx-auto max-w-5xl space-y-5">
+  <section class="space-y-6">
     <header class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl font-semibold">Pipelines</h1>
-        <p class="mt-1 text-sm text-muted-foreground">
+        <p class="mt-1 max-w-prose text-sm text-muted-foreground">
           Transfer query results or stream Kafka events into a table.
         </p>
       </div>

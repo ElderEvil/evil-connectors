@@ -15,6 +15,20 @@ async function fits(page: Page) {
     .toBeLessThanOrEqual(0)
 }
 
+async function checkHeading(page: Page) {
+  const main = page.getByRole("main")
+  const heading = main.getByRole("heading", { level: 1 })
+  await expect(heading).toBeVisible()
+  const left = await heading.evaluate((el) => el.getBoundingClientRect().left)
+  const edge = await main.evaluate(
+    (el) =>
+      el.getBoundingClientRect().left +
+      parseFloat(getComputedStyle(el).paddingLeft),
+  )
+  expect(left, page.url()).toBe(edge)
+  return left
+}
+
 async function tabTo(page: Page, target: Locator) {
   await expect(target).toBeVisible()
   for (let i = 0; i < 35; i++) {
@@ -51,12 +65,19 @@ for (const width of [1280, 1440, 390]) {
       ["/joins", main.getByRole("combobox").first()],
       ["/pipelines", button("New pipeline")],
       ["/settings", main.getByRole("tab", { name: "My profile" })],
+      ["/styleguide", button("Primary")],
       ["/admin", button("Add User")],
     ]
+    let headingLeft: number | undefined
     for (const [url, action] of routes) {
       await page.goto(url)
       await expect(action).toBeVisible()
-      if (width > 390) await tabTo(page, action)
+      if (width > 390) {
+        const left = await checkHeading(page)
+        headingLeft ??= left
+        expect(left, url).toBe(headingLeft)
+        await tabTo(page, action)
+      }
       await fits(page)
     }
     if (width === 390) {

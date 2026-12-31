@@ -77,13 +77,13 @@ const router = createRouter({
           path: "settings",
           name: "settings",
           component: () => import("@/pages/SettingsPage.vue"),
-          meta: { title: "Settings - Evil Connectors" },
+          meta: { width: "text", title: "Settings - Evil Connectors" },
         },
         {
           path: "styleguide",
           name: "styleguide",
           component: () => import("@/pages/StyleguidePage.vue"),
-          meta: { title: "Styleguide - Evil Connectors" },
+          meta: { width: "text", title: "Styleguide - Evil Connectors" },
         },
         {
           path: "admin",

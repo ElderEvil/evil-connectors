@@ -85,15 +85,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", keydown))
         </div>
       </header>
       <main class="min-w-0 flex-1 p-4 md:p-6">
-        <div
-          :class="{
-            'mx-auto max-w-4xl': [
-              'settings',
-              'styleguide',
-              'dashboard',
-            ].includes(String($route.name)),
-          }"
-        >
+        <div :class="{ 'max-w-4xl': $route.meta.width === 'text' }">
           <RouterView :key="workspace" />
         </div>
       </main>
