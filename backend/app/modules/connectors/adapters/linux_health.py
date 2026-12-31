@@ -1,5 +1,6 @@
 """Pull one fresh, bounded Linux metrics snapshot from an authenticated HTTPS source."""
 
+import asyncio
 import time
 from dataclasses import dataclass
 
@@ -11,11 +12,46 @@ from app.modules.connectors.schemas import ConnectionTestResult
 
 MAX_BYTES = 8192
 MAX_AGE = 120
+FETCH_TIMEOUT = 8.0
 
 
 class InvalidSnapshot(AdapterError):
     def __init__(self) -> None:
         super().__init__("Invalid Linux health snapshot.")
+
+
+async def _fetch(endpoint: str, password: str) -> bytearray:
+    # A per-read timeout alone restarts whenever the source sends another byte.
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + FETCH_TIMEOUT
+    async with (
+        asyncio.timeout_at(deadline),
+        httpx.AsyncClient(
+            timeout=FETCH_TIMEOUT, trust_env=False, follow_redirects=False
+        ) as client,
+        client.stream(
+            "GET",
+            endpoint,
+            headers={
+                "Authorization": f"Bearer {password}",
+                "Accept": "application/json",
+                "Accept-Encoding": "identity",
+                "Cache-Control": "no-cache, no-store",
+            },
+        ) as response,
+    ):
+        if response.status_code != 200:
+            raise AdapterError("Linux health source unavailable.")
+        if response.headers.get("content-encoding", "identity").lower() != "identity":
+            raise InvalidSnapshot
+        body = bytearray()
+        async for chunk in response.aiter_bytes():
+            if loop.time() >= deadline:
+                raise TimeoutError
+            if len(body) + len(chunk) > MAX_BYTES:
+                raise InvalidSnapshot
+            body.extend(chunk)
+        return body
 
 
 @dataclass
@@ -26,31 +62,7 @@ class LinuxHealthAdapter:
         if not self.config.endpoint or not self.config.password:
             raise AdapterError("Configure a Linux health source and token.")
         try:
-            with httpx.stream(
-                "GET",
-                self.config.endpoint,
-                headers={
-                    "Authorization": f"Bearer {self.config.password}",
-                    "Accept": "application/json",
-                    "Accept-Encoding": "identity",
-                    "Cache-Control": "no-cache, no-store",
-                },
-                timeout=8,
-                trust_env=False,
-                follow_redirects=False,
-            ) as response:
-                if response.status_code != 200:
-                    raise AdapterError("Linux health source unavailable.")
-                if (
-                    response.headers.get("content-encoding", "identity").lower()
-                    != "identity"
-                ):
-                    raise InvalidSnapshot
-                body = bytearray()
-                for chunk in response.iter_bytes():
-                    if len(body) + len(chunk) > MAX_BYTES:
-                        raise InvalidSnapshot
-                    body.extend(chunk)
+            body = asyncio.run(_fetch(self.config.endpoint, self.config.password))
             snapshot = HealthSnapshot.model_validate_json(body)
         except httpx.HTTPError, httpx.InvalidURL, OSError:
             raise AdapterError("Linux health source unavailable.") from None

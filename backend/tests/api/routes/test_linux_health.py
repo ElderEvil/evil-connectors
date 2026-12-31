@@ -1,3 +1,4 @@
+import asyncio
 import time
 from unittest.mock import patch
 from uuid import UUID, uuid4
@@ -41,7 +42,7 @@ def health_source(client, normal_user_token_headers):
     assert created.is_success and SECRET not in created.text
     base = ROOT + created.json()["id"]
     auth, kid = issue(client, base, h)
-    with patch("httpx.HTTPTransport.handle_request") as source:
+    with patch("httpx.AsyncHTTPTransport.handle_async_request") as source:
         yield base, auth, kid, source
     client.delete(base, headers=h)
 
@@ -161,3 +162,32 @@ def test_no_cached_or_redirected_health(client, health_source):
     source.side_effect = httpx.ReadTimeout(SECRET)
     result = client.get(url, headers=auth)
     assert result.status_code == 503 and SECRET not in result.text
+
+
+def test_total_deadline_cancels_slow_stream(client, health_source, monkeypatch):
+    base, auth, _, source = health_source
+    monkeypatch.setattr(
+        "app.modules.connectors.adapters.linux_health.FETCH_TIMEOUT", 0.3
+    )
+    chunks = []
+
+    class Trickle(httpx.AsyncByteStream):
+        closed = False
+
+        async def __aiter__(self):
+            for _ in range(30):
+                chunks.append(1)
+                yield b" "
+                await asyncio.sleep(0.04)
+            yield httpx.Response(200, json=sample()).content
+
+        async def aclose(self):
+            self.closed = True
+
+    stream = Trickle()
+    source.return_value = httpx.Response(200, stream=stream)
+    result = client.get(base + "/linux-health", headers=auth)
+    assert result.status_code == 503
+    assert result.headers["cache-control"] == "no-store"
+    assert 1 < len(chunks) < 30
+    assert stream.closed

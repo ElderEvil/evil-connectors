@@ -53,4 +53,4 @@ curl --fail-with-body "$EC_ORIGIN/api/v1/connectors/$CONNECTION_ID/linux-health"
 
 A successful response has `Cache-Control: no-store`. It contains the seven measurement fields, `version` set to `linux_health/1` and the authorized `connection_id`. The collector timestamp is used only for freshness checks. No host address or source credential is returned.
 
-Revoked and expired keys receive HTTP 401. Valid credentials with the wrong scope receive 403. Malformed or oversized snapshots (over 8 KiB) return 502. Redirects, timeouts and unavailable or stale sources return 503. Each request checks access again and fetches a new snapshot. There is no fallback to old data.
+Revoked and expired keys receive HTTP 401. Valid credentials with the wrong scope receive 403. Malformed or oversized snapshots (over 8 KiB) return 502. Redirects, timeouts and unavailable or stale sources return 503. Each HTTPS fetch has a single eight-second deadline covering connection setup, response headers and the entire body. Receiving another chunk does not extend it. Each request checks access again and fetches a new snapshot. There is no fallback to old data.
