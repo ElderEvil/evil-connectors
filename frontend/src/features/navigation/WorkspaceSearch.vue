@@ -216,7 +216,7 @@ function open(item = results.value[Math.max(0, index.value)]) {
   >
     <div>
       <div
-        class="flex items-center gap-3 border-b px-4 py-3 focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring"
+        class="flex items-center gap-3 border-b px-4 py-3 has-[input:focus-visible]:border-ring"
       >
         <Search class="size-4 shrink-0 text-muted-foreground" />
         <input
