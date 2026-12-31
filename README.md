@@ -130,7 +130,7 @@ The full backend suite **deletes users, items and connections** from the configu
 
 The optional Pydantic AI assistant is off by default. Its current tools read the signed-in user's profile and items. To enable it, run `AI_ENABLED=true uv run --extra ai fastapi dev` from `backend/` with your provider credentials set in the environment. Keep API keys out of the tracked `.env` file.
 
-[Development guide](./development.md) · [Architecture](./docs/architecture.md) · [Docker Compose deployment](./deployment-docker-compose.md) · [Contributing](./CONTRIBUTING.md)
+[Development guide](./development.md) · [Architecture](./docs/architecture.md) · [Docker Compose deployment](./deployment-docker-compose.md) · [Hetzner k3s](./docs/prowler.md) · [Contributing](./CONTRIBUTING.md)
 
 ## License
 

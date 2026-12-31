@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query"
+import { isAxiosError } from "axios"
 import { computed } from "vue"
 import { useRouter } from "vue-router"
 
@@ -54,7 +55,13 @@ export function useAuth() {
       queryClient.removeQueries({ queryKey: ["currentUser"] })
       void router.push("/")
     },
-    onError: (err) => handleError(showErrorToast, err),
+    onError: (err) => {
+      if (isAxiosError(err) && err.response?.status === 429) {
+        showErrorToast("Too many sign-in attempts. Try again in a minute.")
+        return
+      }
+      handleError(showErrorToast, err)
+    },
   })
 
   const logout = () => {

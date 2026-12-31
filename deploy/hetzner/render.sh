@@ -7,9 +7,12 @@ cd "$(dirname "$0")"
 for ip in "${KUBE_API_IP:?}" "${KUBE_SERVICE_IP:?}"; do
     python3 -c 'import ipaddress,sys; ipaddress.IPv4Address(sys.argv[1])' "$ip"
 done
-for manifest in access.yaml database.yaml tls.yaml report.yaml; do
+digest=${CONNECTORS_IMAGE##*@sha256:}
+for manifest in access.yaml database.yaml app.yaml workloads.yaml ingress.yaml; do
+    [[ -z ${1:-} || "$1" == "$manifest" ]] || continue
     echo '---'
     sed -e "s/CONNECTION_UUID/$CONNECTION_UUID/g" \
+        -e "s/RELEASE_ID/${digest:0:12}/g" \
         -e "s|CONNECTORS_IMAGE|$CONNECTORS_IMAGE|g" \
         -e "s/KUBE_API_IP/$KUBE_API_IP/g" \
         -e "s/KUBE_SERVICE_IP/$KUBE_SERVICE_IP/g" "$manifest"

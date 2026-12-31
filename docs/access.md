@@ -105,7 +105,7 @@ Schedule `uv run python -m app.modules.audit.prune` from `backend/` daily with t
 
 A Kubernetes connection reads one existing ConfigMap over verified HTTPS. It never runs Prowler, lists resources, reads Secrets or loads kubeconfig. Keep the ConfigMap dedicated to this report. Restrict its readers and exclude sensitive data.
 
-Use **New connection → Kubernetes / Prowler** for an external cluster. Supply the HTTPS URL of a named ConfigMap and a bearer token with only `get` on that name. Saving encrypts the token under the application secret. Changing the URL requires a fresh token. For the [private k3s service](prowler.md), use the projected service account instead.
+Use **New connection → Kubernetes / Prowler** for an external cluster. Supply the HTTPS URL of a named ConfigMap and a bearer token with only `get` on that name. Saving encrypts the token under the application secret. Changing the URL requires a fresh token. For the [Hetzner deployment](prowler.md), use the projected service account instead.
 
 Store UTF-8 semicolon-delimited CSV in `data["prowler.csv"]`. The limit is 1,048,576 bytes, including header and line endings. Use [Prowler's CSV fields](https://github.com/prowler-cloud/prowler/blob/master/prowler/lib/outputs/csv/csv.py). Include at least one finding, unique headers, a consistent field count and these columns.
 
@@ -114,7 +114,12 @@ Store UTF-8 semicolon-delimited CSV in `data["prowler.csv"]`. The limit is 1,048
 | PROVIDER | kubernetes |
 | ACCOUNT_UID | One nonempty [cluster identifier](https://github.com/prowler-cloud/prowler/blob/master/prowler/lib/outputs/finding.py) across all rows |
 | CHECK_ID | Nonempty check identifier |
-| STATUS | PASS, FAIL or MANUAL |
+| CHECK_TITLE | Required column, 1–2,048 characters for failures |
+| STATUS | PASS or FAIL |
+| RESOURCE_UID | Required column, used with CHECK_ID when FINDING_UID is absent |
+| SEVERITY | Required column. Failures accept critical, high, medium, low, info or unknown |
+
+Use a printable cluster identifier that fits the 120-character asset label including the `Kubernetes · ` prefix. Include at most 5,000 failures with unique finding IDs up to 2,048 characters each. Remediation text can contain up to 8,192 characters. A report containing MANUAL rows is rejected as a whole so findings are never silently dropped.
 
 Use a read-only key from **Manage access** for `GET /api/v1/connectors/{connection_id}/prowler`. Supply it in the Authorization Bearer header. The response is uncached `text/csv`. Other ConfigMap entries stay private. Sessions, write keys and keys for other connections cannot download the report. Revocation takes effect on subsequent requests.
 

@@ -238,3 +238,32 @@ def test_legacy_session_http_and_websocket(
         assert "pipelines" in ws.receive_json()
     monkeypatch.setattr(settings, "JWT_SECRET_KEY", uuid4().hex)
     assert client.get(f"{root}/users/me", headers=headers).status_code == 401
+
+
+def test_login_throttles_only_the_normalized_account(client: TestClient) -> None:
+    url = f"{settings.API_V1_STR}/login/access-token"
+    email = random_email()
+    data = {"username": email, "password": random_lower_string()}
+    for _ in range(5):
+        assert client.post(url, data=data).status_code == 400
+    with patch("app.crud.authenticate") as authenticate:
+        response = client.post(
+            url, data={**data, "username": " " + email.upper() + " "}
+        )
+        assert response.status_code == 429
+        assert response.headers["retry-after"] == "60"
+        authenticate.assert_not_called()
+    assert (
+        client.post(url, data={**data, "username": random_email()}).status_code == 400
+    )
+
+
+def test_success_resets_login_limit(client: TestClient, db: Session) -> None:
+    email, password = random_email(), random_lower_string()
+    create_user(session=db, user_create=UserCreate(email=email, password=password))
+    url = f"{settings.API_V1_STR}/login/access-token"
+    data = {"username": email, "password": "incorrect"}
+    for _ in range(4):
+        assert client.post(url, data=data).status_code == 400
+    assert client.post(url, data={**data, "password": password}).status_code == 200
+    assert client.post(url, data=data).status_code == 400

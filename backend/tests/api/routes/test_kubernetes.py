@@ -10,8 +10,8 @@ from app.modules.connectors.models import Connector
 
 ROOT = settings.API_V1_STR + "/connectors/"
 URL = "https://cluster.example:6443/api/v1/namespaces/audit/configmaps/report"
-HEADER = "PROVIDER;ACCOUNT_UID;CHECK_ID;STATUS;STATUS_EXTENDED\r\n"
-ROW = 'kubernetes;hetzner;check_1;PASS;"hello; world"\r\n'
+HEADER = "PROVIDER;ACCOUNT_UID;CHECK_ID;CHECK_TITLE;STATUS;SEVERITY;RESOURCE_UID;STATUS_EXTENDED\r\n"
+ROW = 'kubernetes;hetzner;check_1;Check title;PASS;high;pod-a;"hello; world"\r\n'
 CSV = HEADER + ROW
 TOKEN = "private-" + "t" * 1920
 
@@ -119,6 +119,14 @@ def test_malformed_report(client, report_source):
                 CSV + ROW.replace("hetzner", "other"),
                 CSV.replace("check_1", ""),
                 CSV.replace("PASS", "unknown"),
+                CSV.replace("PASS", "MANUAL"),
+                CSV.replace("RESOURCE_UID", "OTHER"),
+                CSV.replace("CHECK_TITLE", "OTHER"),
+                CSV.replace("SEVERITY", "OTHER"),
+                CSV.replace("PASS", "FAIL").replace("high", "invalid"),
+                CSV.replace("PASS", "FAIL").replace("Check title", ""),
+                (CSV + ROW).replace("PASS", "FAIL"),
+                CSV.replace("hetzner", "a" * 120),
                 CSV + "broken",
                 CSV + 'kubernetes;x;c;PASS;"unfinished',
                 CSV + "\0",
@@ -130,10 +138,19 @@ def test_malformed_report(client, report_source):
         assert response.status_code == 502 and "private" not in response.text
 
 
+def test_importable_failures(client, report_source):
+    base, auth, _, transport = report_source
+    csv = CSV + ROW.replace("PASS", "FAIL").replace("high", "HIGH")
+    transport.return_value = httpx.Response(200, json=resource(csv))
+    assert client.get(base + "/prowler", headers=auth).content == csv.encode()
+
+
 def test_report_byte_limit(client, report_source):
     base, auth, _, transport = report_source
-    prefix = HEADER + "kubernetes;cluster;id;FAIL;"
-    report = prefix + ("a" * 65535 + "\n" + "kubernetes;cluster;id;FAIL;") * 15
+    prefix = HEADER + "kubernetes;cluster;id;Title;PASS;low;pod;"
+    report = (
+        prefix + ("a" * 65535 + "\n" + "kubernetes;cluster;id;Title;PASS;low;pod;") * 15
+    )
     report += "a" * (kubernetes.MAX_REPORT - len(report) - 2) + "é"
     transport.return_value = httpx.Response(200, json=resource(report))
     assert client.get(base + "/prowler", headers=auth).content == report.encode()

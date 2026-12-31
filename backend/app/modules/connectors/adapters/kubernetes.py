@@ -39,24 +39,53 @@ def validate_csv(report: str) -> str:
         strict=True,
     )
     header = next(reader, [])
-    required = {"PROVIDER", "ACCOUNT_UID", "CHECK_ID", "STATUS"}
+    required = {
+        "PROVIDER",
+        "ACCOUNT_UID",
+        "CHECK_ID",
+        "CHECK_TITLE",
+        "STATUS",
+        "SEVERITY",
+        "RESOURCE_UID",
+    }
     if not required.issubset(header) or len(set(header)) != len(header) or "" in header:
         raise InvalidReport
     cluster = None
+    findings: set[str] = set()
     for row in reader:
         if len(row) != len(header):
             raise InvalidReport
         fields = dict(zip(header, row, strict=True))
         uid = fields["ACCOUNT_UID"]
+        label = f"Kubernetes · {uid}"
         if (
             fields["PROVIDER"].strip().lower() != "kubernetes"
             or not uid.strip()
             or uid != uid.strip()
+            or not label.isprintable()
+            or len(label) > 120
             or cluster not in (None, uid)
             or not fields["CHECK_ID"].strip()
-            or fields["STATUS"] not in {"PASS", "FAIL", "MANUAL"}
+            or fields["STATUS"] not in {"PASS", "FAIL"}
         ):
             raise InvalidReport
+        if fields["STATUS"] == "FAIL":
+            identifier = (
+                fields.get("FINDING_UID")
+                or f"{fields['CHECK_ID']}:{fields['RESOURCE_UID']}"
+            )
+            if (
+                identifier in findings
+                or len(findings) >= 5000
+                or len(identifier) > 2048
+                or not fields["CHECK_TITLE"].strip()
+                or len(fields["CHECK_TITLE"]) > 2048
+                or fields["SEVERITY"].lower()
+                not in {"critical", "high", "medium", "low", "info", "unknown"}
+                or len(fields.get("REMEDIATION_RECOMMENDATION_TEXT", "")) > 8192
+            ):
+                raise InvalidReport
+            findings.add(identifier)
         cluster = uid
     if cluster is None:
         raise InvalidReport

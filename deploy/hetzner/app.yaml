@@ -1,0 +1,56 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: connectors
+  namespace: evil-connectors-staging
+data:
+  PROJECT_NAME: Evil Connectors
+  FRONTEND_HOST: https://connectors.evillab.tech
+  PROWLER_CONNECTION_ID: CONNECTION_UUID
+  PROWLER_CONFIGMAP_URL: https://kubernetes.default.svc/api/v1/namespaces/posture/configmaps/prowler-report
+  CONNECTOR_FILE_ROOT: /data/connector-data
+  PUBLIC_SIGNUP: "false"
+  AI_ENABLED: "false"
+  JEV_ENABLED: "false"
+  OPENBLAS_NUM_THREADS: "1"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: connector-data
+  namespace: evil-connectors-staging
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 2Gi}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: prepare-RELEASE_ID
+  namespace: evil-connectors-staging
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels: {app: prepare, component: connectors}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: prepare
+          image: CONNECTORS_IMAGE
+          command: [bash, -ec, "bash scripts/prestart.sh && python -m app.modules.connectors.prowler_admin prepare"]
+          envFrom:
+            - configMapRef: {name: connectors}
+            - secretRef: {name: app}
+          resources:
+            requests: {cpu: 50m, memory: 160Mi}
+            limits: {cpu: 800m, memory: 384Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
