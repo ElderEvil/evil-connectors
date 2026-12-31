@@ -108,6 +108,8 @@ In **New connection → RustFS / S3**, use `http://127.0.0.1:9000`, region `us-e
 
 Open **Manage access** in a connection to share it with another account or issue an expiring API key for a coding assistant. Both default to read-only. Enabling writes allows data and schema changes. See [access levels and an API example](./docs/access.md).
 
+For Codex or Hermes, [set up the optional local MCP server](./docs/mcp.md) to explore schemas and run read-only queries with connection keys. Pipeline inspection also requires an owner session.
+
 ## Optional schema assistant
 
 Set `AI_ENABLED=true` and `AI_MODEL` in `.env.local`, export your provider key in the shell and start the backend with `uv run --extra ai fastapi dev` from `backend/`. The assistant is off by default.
