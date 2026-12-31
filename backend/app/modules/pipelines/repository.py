@@ -97,6 +97,25 @@ class PipelineRepository:
             .limit(100)
         ).all()
 
+    def lock_run(self, pid: UUID, run_id: UUID):
+        return self.session.exec(
+            select(PipelineRun)
+            .where(PipelineRun.pipeline_id == pid, PipelineRun.id == run_id)
+            .with_for_update()
+        ).first()
+
+    def previous_attempts(self, run: PipelineRun):
+        return self.session.exec(
+            select(PipelineRun.status, PipelineRun.phase)
+            .where(
+                PipelineRun.pipeline_id == run.pipeline_id,
+                col(PipelineRun.started_at) < run.started_at,
+                col(PipelineRun.status).in_(["failed", "succeeded"]),
+            )
+            .order_by(col(PipelineRun.started_at).desc(), col(PipelineRun.id).desc())
+            .limit(5)
+        ).all()
+
     def heartbeat(self):
         return self.session.get(WorkerHeartbeat, 1)
 

@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     # optional dependency. Provider API keys (e.g. OPENAI_API_KEY) are read from
     # provider environment variables by Pydantic AI, never stored in settings.
     AI_ENABLED: bool = False
+    JEV_ENABLED: bool = False
     AI_MODEL: str = "openai:gpt-6.1-sol"
 
     SMTP_TLS: bool = True

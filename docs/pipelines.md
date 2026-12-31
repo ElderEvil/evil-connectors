@@ -18,6 +18,18 @@ Charts include all your completed attempts in the rolling window, grouped by sta
 
 **Check lag** requests partition bounds using your current source access. It subtracts the saved next offset from the exclusive end offset. Gaps in the log mean the difference can exceed the number of readable records. Missing or out-of-range checkpoints show a status instead of an estimate. Checking lag reads no messages and advances no offsets. The retry countdown shows when the worker can try again. If a retry stays due, check the worker heartbeat.
 
+## Review a failed run with Jev
+
+Enable `JEV_ENABLED=true` in the backend environment and supply `TYPESAFE_API_KEY` through the API process environment or secret manager. Restart the API. Keep the key out of the repository, frontend and worker. This integration runs independently of the optional Pydantic AI assistant and uses the base install.
+
+Open **History** from the list or canvas, expand a failed attempt and select **Assess with Jev**. Opening history never contacts TypeSafe. Only a signed-in pipeline owner with current access to both connectors can request a decision. Connector keys cannot invoke it.
+
+The backend posts a single choice question to [TypeSafe System One](https://api.typesafe.ai/docs) using `jev-latest`. The only run data sent are the phase category, trigger category, duration range, number of earlier completed attempts (up to five), how many failed and how many failed in the same phase. Unknown categories become `unknown`. No identifiers, names, timestamps, SQL, raw errors, credentials, offsets, output or rows are sent.
+
+Jev selects an area to investigate. The app supplies the wording. Confidence below 75%, an explicit review choice or a suggestion inconsistent with the recorded phase requires human review. Confidence describes the choice of next check. It does not establish a root cause. Always inspect for partial writes before retrying.
+
+The API stores the evidence, choice, confidence, review flag, model alias, policy version and assessment time with the attempt. Subsequent requests reuse the decision. Deleting the pipeline deletes its run history and assessments. If TypeSafe times out or returns an invalid response, the run remains unchanged and you can try again after one minute. There are no automatic requests, retries or changes to the schedule, data or checkpoint.
+
 ## Prepare a destination
 
 - For a database, create the destination table first. Use a table name or `schema.table`. Give every selected column a matching target name and compatible type. Identifiers may contain letters, digits and underscores, must start with a letter or underscore, and must fit in 63 characters.

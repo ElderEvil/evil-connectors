@@ -1,6 +1,6 @@
 # Integration roadmap
 
-Slice 21 introduces a read-only canvas. The following slices are proposals.
+Slice 21 introduced a read-only canvas. Slice 22 adds [optional failure triage](pipelines.md#review-a-failed-run-with-jev). Schema mapping, intent routing and the later slices remain proposals.
 
 | Slice | Focus | First useful outcome |
 | --- | --- | --- |

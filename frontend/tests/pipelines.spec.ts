@@ -357,3 +357,79 @@ test("canvas separates parallel transfers and respects reduced motion", async ({
     390,
   )
 })
+
+test("Jev triage needs an explicit request and flags uncertain decisions", async ({
+  page,
+}) => {
+  const email = randomEmail(),
+    password = randomPassword()
+  await createUser({ email, password })
+  await logInUser(page, email, password)
+  const job = {
+    id: "archive",
+    name: "Archive",
+    status: "failed",
+    source_id: "a",
+    destination_id: "b",
+    target: "records",
+  }
+  const run = {
+    id: "attempt",
+    trigger: "manual",
+    status: "failed",
+    phase: "writing destination",
+    started_at: new Date().toISOString(),
+    error: "Write failed",
+    duration_ms: 100,
+  }
+  let calls = 0
+  await page.route("**/api/v1/pipelines/", (route) =>
+    route.fulfill({ json: [job] }),
+  )
+  await page.route("**/pipelines/archive/history", (route) =>
+    route.fulfill({
+      json: [
+        { ...run, jev_available: true },
+        { ...run, id: "disabled" },
+      ],
+    }),
+  )
+  await page.route("**/pipelines/archive/history/attempt/triage", (route) => {
+    calls++
+    expect(route.request().method()).toBe("POST")
+    expect(route.request().postData()).toBeNull()
+    return route.fulfill({
+      json: {
+        evidence: {
+          phase: "destination",
+          duration: "under_1s",
+          trigger: "manual",
+          earlier_attempts: 4,
+          earlier_failures: 2,
+          same_phase_failures: 1,
+        },
+        confidence: 0.53,
+        choice: "destination",
+        review_required: true,
+        model: "jev-latest",
+        policy: "pipeline-triage-v1",
+        assessed_at: new Date().toISOString(),
+      },
+    })
+  })
+  await page.goto("/pipelines")
+  await page.getByRole("button", { name: "History", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.locator("summary").nth(1).click()
+  await expect(dialog.getByText("Run ID · disabled")).toBeVisible()
+  await expect(dialog.getByText("Jev triage")).toBeHidden()
+  await dialog.locator("summary").first().click()
+  await expect(dialog.getByText(/Send TypeSafe/)).toBeVisible()
+  expect(calls).toBe(0)
+  await dialog.getByRole("button", { name: "Assess with Jev" }).click()
+  await expect(dialog.getByText("Human review needed")).toBeVisible()
+  await expect(dialog.getByText("53% confidence")).toBeVisible()
+  await dialog.getByText("Evidence and decision").click()
+  await expect(dialog.getByText(/2 of 4 earlier attempts/)).toBeVisible()
+  expect(calls).toBe(1)
+})

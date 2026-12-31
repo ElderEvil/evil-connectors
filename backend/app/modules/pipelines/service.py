@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from time import monotonic
 from uuid import UUID
 
-from evillab_kit import AccessDenied, InvalidInput, NotFound, utcnow
+from evillab_kit import AccessDenied, Conflict, InvalidInput, NotFound, utcnow
 from sqlmodel import Session
 
 from app.core.crypto import decrypt_secret, encrypt_secret
@@ -14,9 +14,13 @@ from app.modules.connectors.adapters.sql import insert_target, validate_read_onl
 from app.modules.connectors.repository import ConnectorRepository
 from app.modules.connectors.service import ConnectorService
 from app.modules.execution.service import ExecutionService, TransferInputError
+from app.modules.pipelines import jev
 from app.modules.pipelines.models import Pipeline, PipelineRun
 from app.modules.pipelines.repository import PipelineRepository
 from app.modules.pipelines.schemas import (
+    FailureAssessment,
+    FailureEvidence,
+    FailurePhase,
     MetricWindow,
     PartitionLag,
     PipelineCreate,
@@ -170,6 +174,61 @@ class PipelineService:
         if item is None:
             raise NotFound("Pipeline not found")
         return item
+
+    def triage(self, pid: UUID, run_id: UUID) -> FailureAssessment:
+        item = self._owned(pid)
+        self.connectors.read_connector(item.source_id)
+        self.connectors.read_connector(item.destination_id)
+        run = self.repo.lock_run(pid, run_id)
+        if run is None:
+            raise NotFound("Run not found")
+        if run.status != "failed":
+            raise InvalidInput("Only failed runs can be assessed")
+        if run.assessment:
+            return FailureAssessment.model_validate(run.assessment)
+        if not jev.enabled():
+            raise jev.JevUnavailable
+        now = utcnow()
+        if run.triage_requested_at and now - run.triage_requested_at < timedelta(
+            minutes=1
+        ):
+            raise Conflict("Please wait one minute between assessments")
+        previous = self.repo.previous_attempts(run)
+        failed = [phase for status, phase in previous if status == "failed"]
+        ms = run.duration_ms
+        phases: dict[str, FailurePhase] = {
+            "checking access": "access",
+            "reading source": "source",
+            "writing destination": "destination",
+        }
+        evidence = FailureEvidence(
+            phase=phases.get(run.phase, "unknown"),
+            trigger=run.trigger
+            if run.trigger in ("scheduled", "manual", "retry")
+            else "unknown",
+            duration="unknown"
+            if ms is None
+            else "under_1s"
+            if ms < 1000
+            else "1_to_15s"
+            if ms <= 15000
+            else "over_15s",
+            earlier_attempts=len(previous),
+            earlier_failures=len(failed),
+            same_phase_failures=failed.count(run.phase),
+        )
+        # Reserve before egress. Do not hold a DB lock while waiting on Jev.
+        run.triage_requested_at = now
+        self.repo.session.commit()
+        assessment = jev.assess(evidence)
+        current = self.repo.lock_run(pid, run_id)
+        if current is None:
+            raise NotFound("Run no longer exists")
+        if current.triage_requested_at != now:
+            raise Conflict("A newer assessment was requested")
+        current.assessment = assessment.model_dump(mode="json")
+        self.repo.session.commit()
+        return assessment
 
     def metrics(self, window: MetricWindow, pid: UUID | None) -> PipelineMetrics:
         if pid is not None:
