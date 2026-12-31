@@ -23,6 +23,9 @@
                 : "light"
               : theme
           var root = document.documentElement
+          root.dataset.theme =
+            localStorage.getItem("evil-connectors-palette") ||
+            "%VITE_DEFAULT_PALETTE%"
           root.classList.remove("light", "dark")
           root.classList.add(resolved)
         } catch (e) {

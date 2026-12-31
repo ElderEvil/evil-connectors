@@ -134,3 +134,9 @@ The optional Pydantic AI assistant is off by default. Its current tools read the
 ## License
 
 Original Evil Connectors work is licensed under [MIT + NO CLAUDE (MITNC-1.0)](./LICENSE). Third-party material retains its original terms. The [upstream MIT notice](./LICENSE.upstream) covers the template code from [ElderEvil/fastapi-vue-starter](https://github.com/ElderEvil/fastapi-vue-starter), a Vue port of [fastapi/full-stack-fastapi-template](https://github.com/fastapi/full-stack-fastapi-template).
+
+## Appearance
+
+The appearance menu previews four palettes in Light, Dark or System mode. The browser remembers the palette and mode separately. Set `VITE_DEFAULT_PALETTE` at build time to `catppuccin` (default), `blood`, `hemo` or `hetzner`.
+
+[Catppuccin](https://github.com/catppuccin/palette) uses Latte and Mocha ([license](docs/LICENSE.catppuccin)). [Blood and Hemo](https://github.com/kimusan/blood-theme) use custom light variants ([license](docs/LICENSE.blood)).
