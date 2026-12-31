@@ -1,1 +1,1 @@
-"""Optional local MCP bridge to the authenticated Evil Connectors API."""
+"""Authenticated FastAPI MCP tools."""

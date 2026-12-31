@@ -1,28 +1,63 @@
 import asyncio
 import json
-import sys
-from pathlib import Path
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
-import httpx
+import httpx2
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
 from sqlmodel import select
 
 from app.core.config import settings
-from app.main import app
 from app.modules.audit.models import AuditEvent
+from app.modules.mcp.server import register_mcp
 from tests.api.routes.test_access import create
 from tests.api.routes.test_pipeline_triage import provider
 from tests.api.routes.test_pipelines import P
 
-pytest.importorskip("mcp")
-from mcp import ClientSession
-from mcp.client.stdio import StdioServerParameters, stdio_client
-from mcp.server.mcpserver.exceptions import ToolError
 
-from app.modules.mcp.client import MAX_BYTES, Config
-from app.modules.mcp.server import create_server
+def request(client, h, method="tools/list", **params):
+    return client.post(
+        "/mcp",
+        headers={
+            "host": "localhost",
+            "accept": "application/json, text/event-stream",
+            **h,
+        },
+        json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
+    )
+
+
+def rpc(client, h, method="tools/list", **params):
+    response = request(client, h, method, **params)
+    assert response.status_code == 200, response.text
+    if "text/event-stream" in response.headers["content-type"]:
+        return json.loads(
+            next(
+                line[6:]
+                for line in response.text.splitlines()
+                if line.startswith("data: ")
+            )
+        )
+    return response.json()
+
+
+def call(server, tool, **kwargs):
+    response = rpc(*server, "tools/call", name=tool, arguments=kwargs)
+    if "error" in response or response["result"].get("isError"):
+        raise ToolFailure(str(response))
+    return response["result"]["structuredContent"]
+
+
+class ToolFailure(Exception):
+    pass
+
+
+def bearer(key):
+    return {"Authorization": "Bearer " + key["token"]}
 
 
 @pytest.fixture
@@ -32,27 +67,22 @@ def setup(client, normal_user_token_headers, tmp_path, monkeypatch):
     base = create(client, h)
     cid = base.rsplit("/", 1)[-1]
     key = client.post(base + "/keys", headers=h, json={"name": "mcp"}).json()
-    path = tmp_path / "keys"
-    path.write_text(json.dumps({cid: key["token"]}))
-    path.chmod(0o600)
-    config = Config("https://app.test", path)
-    yield h, base, cid, key, config
+    yield h, base, cid, key, (client, bearer(key))
     client.delete(base, headers=h)
 
 
-def call(server, tool, **kwargs):
-    return asyncio.run(server.call_tool(tool, kwargs)).structured_content
-
-
-def bridge(config):
-    return create_server(config, transport=httpx.ASGITransport(app=app))
-
-
 def test_catalog_and_audited_reads(setup, client, db):
-    h, base, cid, key, config = setup
-    server = bridge(config)
-    tools = asyncio.run(server.list_tools())
-    assert {t.name for t in tools} == {
+    h, base, cid, key, server = setup
+    handshake = rpc(
+        *server,
+        "initialize",
+        protocolVersion="2025-06-18",
+        capabilities={},
+        clientInfo={"name": "tests", "version": "1"},
+    )
+    assert "tools" in handshake["result"]["capabilities"]
+    tools = rpc(*server)["result"]["tools"]
+    assert {t["name"] for t in tools} == {
         "list_connections",
         "list_schemas",
         "list_tables",
@@ -60,7 +90,7 @@ def test_catalog_and_audited_reads(setup, client, db):
         "describe_table",
         "query",
     }
-    assert all(t.annotations.read_only_hint for t in tools)
+    assert all(t["annotations"]["readOnlyHint"] for t in tools)
     for sql in [
         "CREATE TABLE orders (id INTEGER PRIMARY KEY, label TEXT DEFAULT 'private')",
         "INSERT INTO orders VALUES (1, 'one'),(2, 'two')",
@@ -89,7 +119,7 @@ def test_catalog_and_audited_reads(setup, client, db):
         and "private" not in str(columns)
         and "default" not in columns[1]
     )
-    with pytest.raises(ToolError):
+    with pytest.raises(ToolFailure):
         call(server, "query", connection_id=cid, sql="DELETE FROM orders")
     result = call(
         server,
@@ -105,40 +135,50 @@ def test_catalog_and_audited_reads(setup, client, db):
         )
     ).all()
     assert {e.success for e in events} == {True, False}
-    with pytest.raises(ToolError):
+    with pytest.raises(ToolFailure):
         call(server, "query", connection_id=cid, sql="SELECT 1", max_rows=101)
 
 
-def test_scope_revocation_and_rotation(setup, client):
-    h, base, cid, key, config = setup
-    server = bridge(config)
-    with pytest.raises(ToolError, match="scope"):
+def test_scope_and_revocation(setup, client):
+    h, base, cid, key, server = setup
+    assert request(client, {}).status_code == 401
+    assert request(client, {"Authorization": "Bearer ec_invalid"}).status_code == 401
+    assert request(
+        client, {**bearer(key), "host": "untrusted.example"}
+    ).status_code in (400, 403, 421)
+    assert request(
+        client, {**bearer(key), "origin": "https://untrusted.example"}
+    ).status_code in (400, 403)
+    with pytest.raises(ToolFailure):
         call(server, "list_schemas", connection_id=str(uuid4()))
-    assert client.delete(base + "/keys/" + key["id"], headers=h).is_success
-    with pytest.raises(ToolError, match="revoked"):
-        call(server, "list_connections")
+    with pytest.raises(ToolFailure):
+        call(server, "list_pipelines")
+    with pytest.raises(ToolFailure):
+        call((client, h), "query", connection_id=cid, sql="SELECT 1")
     write = client.post(
         base + "/keys", headers=h, json={"name": "write", "can_write": True}
     ).json()
-    config.keys_file.write_text(json.dumps({cid: write["token"]}))
-    with pytest.raises(ToolError, match="read-only"):
-        call(server, "query", connection_id=cid, sql="SELECT 1")
-    config.keys_file.write_text(json.dumps({cid: h["Authorization"]}))
-    with pytest.raises(ToolError, match="JSON"):
-        call(server, "list_connections")
-    config.keys_file.chmod(0o644)
-    with pytest.raises(ToolError, match="private"):
-        call(server, "list_connections")
+    assert request(client, bearer(write)).status_code == 401
+    assert client.delete(base + "/keys/" + key["id"], headers=h).is_success
+    assert (
+        request(
+            *server, "tools/call", name="list_connections", arguments={}
+        ).status_code
+        == 401
+    )
 
 
-def test_pipeline_authorization_and_jev(setup, client, tmp_path, monkeypatch):
-    h, base, cid, key, config = setup
-    session = tmp_path / "session"
-    session.write_text(h["Authorization"].split()[1])
-    session.chmod(0o600)
-    config = Config(config.origin, config.keys_file, session)
-    server = bridge(config)
-    assert "assess_failure" not in {t.name for t in asyncio.run(server.list_tools())}
+def test_pipeline_authorization_and_jev(
+    setup, client, monkeypatch, superuser_token_headers
+):
+    h, base, cid, key, _ = setup
+    headers = {**h, "X-Connector-Keys": key["token"]}
+    server = client, headers
+    assert {t["name"] for t in rpc(*server)["result"]["tools"]} == {
+        "list_pipelines",
+        "pipeline_history",
+        "check_destination",
+    }
     other = create(client, h, "duckdb")
     dest = other.rsplit("/", 1)[-1]
     job = client.post(
@@ -154,10 +194,16 @@ def test_pipeline_authorization_and_jev(setup, client, tmp_path, monkeypatch):
     ).json()
     pid = job["id"]
     assert call(server, "list_pipelines") == {"result": []}
-    with pytest.raises(ToolError, match="scope"):
+    with pytest.raises(ToolFailure):
         call(server, "pipeline_history", pipeline_id=pid)
     grant = client.post(other + "/keys", headers=h, json={"name": "read"}).json()
-    config.keys_file.write_text(json.dumps({cid: key["token"], dest: grant["token"]}))
+    headers["X-Connector-Keys"] += "," + grant["token"]
+    with pytest.raises(ToolFailure):
+        call(
+            (client, {**headers, **superuser_token_headers}),
+            "pipeline_history",
+            pipeline_id=pid,
+        )
     assert client.post(P + pid + "/run", headers=h).json()["status"] == "failed"
     assert call(server, "list_pipelines")["result"][0]["id"] == pid
     run = call(server, "pipeline_history", pipeline_id=pid, failed_only=True)["result"][
@@ -171,9 +217,15 @@ def test_pipeline_authorization_and_jev(setup, client, tmp_path, monkeypatch):
     }
     monkeypatch.setattr(settings, "JEV_ENABLED", True)
     monkeypatch.setenv("TYPESAFE_API_KEY", "mock-only")
-    server = bridge(Config(config.origin, config.keys_file, session, True))
-    with patch("app.modules.pipelines.jev.httpx.post", return_value=provider()) as post:
-        with pytest.raises(ToolError):
+    monkeypatch.setattr(settings, "MCP_JEV_ENABLED", True)
+    enabled = FastAPI()
+    register_mcp(enabled)
+    with (
+        TestClient(enabled) as other_client,
+        patch("app.modules.pipelines.jev.httpx.post", return_value=provider()) as post,
+    ):
+        server = other_client, headers
+        with pytest.raises(ToolFailure):
             call(server, "assess_failure", **args)
         post.assert_not_called()
         assert client.post(
@@ -187,92 +239,44 @@ def test_pipeline_authorization_and_jev(setup, client, tmp_path, monkeypatch):
         ]
         post.assert_called_once()
     assert client.delete(other + "/keys/" + grant["id"], headers=h).is_success
-    with pytest.raises(ToolError, match="revoked"):
+    server = client, headers
+    with pytest.raises(ToolFailure):
         call(server, "pipeline_history", pipeline_id=pid)
     client.delete(P + pid, headers=h)
     client.delete(other, headers=h)
 
 
-def test_transport_boundaries(setup):
-    _, _, cid, _, config = setup
-    for origin in (
-        "http://host.example",
-        "https://user@host.example",
-        "https://host.example/path",
-        "https://host.example/?evil",
-    ):
-        with pytest.raises(ValueError):
-            Config(origin, config.keys_file)
-    requests = []
-
-    def redirect(request):
-        requests.append(request)
-        return httpx.Response(
-            302, headers={"location": "https://other.example"}, text="private"
-        )
-
-    server = create_server(config, transport=httpx.MockTransport(redirect))
-    with pytest.raises(ToolError):
-        call(
-            server, "describe_table", connection_id=cid, schema_name="main", table=".."
-        )
-    assert not requests
-    with pytest.raises(ToolError) as error:
-        call(server, "list_connections")
-    assert len(requests) == 1 and "private" not in str(error.value)
-    server = create_server(
-        config,
-        transport=httpx.MockTransport(
-            lambda _: httpx.Response(200, content=b"x" * (MAX_BYTES + 1))
-        ),
-    )
-    with pytest.raises(ToolError, match="512"):
-        call(server, "list_connections")
+def test_size_and_error_masking(setup):
+    _, _, cid, _, server = setup
+    with pytest.raises(ToolFailure) as error:
+        call(server, "query", connection_id=cid, sql="SELECT * FROM private_canary")
+    assert "private_canary" not in str(error.value)
+    with pytest.raises(ToolFailure, match="512 KiB"):
+        call(server, "query", connection_id=cid, sql="SELECT hex(zeroblob(270000))")
 
 
-def test_stdio_protocol(tmp_path):
-    keys = tmp_path / "keys.json"
-    keys.write_text('{"bad":"private-canary"}')
-    keys.chmod(0o600)
-    process = StdioServerParameters(
-        command=sys.executable,
-        args=["-m", "app.modules.mcp"],
-        cwd=Path(__file__).parents[2],
-        env={"EC_MCP_URL": "http://127.0.0.1:8000", "EC_MCP_KEYS_FILE": str(keys)},
-    )
+def test_streamable_http_sdk(setup):
+    _, _, cid, key, _ = setup
+    api = FastAPI()
+    register_mcp(api)
 
     async def exercise():
         async with (
-            stdio_client(process) as streams,
-            ClientSession(*streams, read_timeout_seconds=20) as session,
+            api.router.lifespan_context(api),
+            httpx2.AsyncClient(
+                transport=httpx2.ASGITransport(app=api), headers=bearer(key)
+            ) as http,
+            streamable_http_client("http://localhost/mcp", http_client=http) as (
+                read,
+                write,
+            ),
+            ClientSession(read, write, read_timeout_seconds=10) as session,
         ):
-            handshake = await session.initialize()
-            assert handshake.server_info.name == "Evil Connectors"
+            await session.initialize()
             assert len((await session.list_tools()).tools) == 6
-            result = await session.call_tool("list_connections", {})
-            assert result.is_error and "private-canary" not in str(result)
+            result = await session.call_tool(
+                "query", {"connection_id": cid, "sql": "SELECT 42"}
+            )
+            assert not result.is_error and result.structured_content["rows"] == [[42]]
 
     asyncio.run(exercise())
-
-
-def test_untrusted_api_errors_are_redacted(setup):
-    _, _, cid, _, config = setup
-
-    def reply(request):
-        if request.url.path.endswith("/query"):
-            return httpx.Response(200, json={"rows": ["private-canary"]})
-        return httpx.Response(
-            200,
-            json={
-                "id": cid,
-                "name": "demo",
-                "driver": "sqlite",
-                "can_write": False,
-                "can_manage": False,
-            },
-        )
-
-    server = create_server(config, transport=httpx.MockTransport(reply))
-    with pytest.raises(ToolError, match="Unexpected Evil Connectors") as failure:
-        call(server, "query", connection_id=cid, sql="SELECT 1")
-    assert "private-canary" not in str(failure.value)

@@ -1,71 +1,60 @@
-# Use Evil Connectors from an MCP client
+# Connect an MCP client
 
-The client starts a local Python process over stdio. It calls an existing Evil Connectors API. No extra port or deployment is required. Install uv and Python 3.14 on the client machine and use a trusted checkout.
+Evil Connectors serves [FastAPI's native MCP endpoint](https://fastapi.tiangolo.com/tutorial/mcp/) at `/mcp` over stateless Streamable HTTP. Run the backend as usual. For a hosted instance, set `FASTAPI_PUBLIC_URL` in the backend process environment to its HTTPS origin before startup. The Hetzner manifest sets this to `https://connectors.evillab.tech`.
 
-## Configure read access
+## Explore one connection
 
-1. Open **Manage access** for each connection and issue a separate expiring read-only key. Copy the UUID from the connection URL.
-2. Create a private file outside the checkout. On Linux, run the following once, then edit the file locally.
+Open **Manage access** on a SQL connection and issue an expiring **read-only** key. Put the raw value in the MCP client's environment as `EC_READ_KEY` using your secret manager. Use a separate client entry and key for each connection. Keep secrets out of prompts, version control and client configuration files.
 
-   ```sh
-   mkdir -p ~/.config/evil-connectors
-   (umask 077 && touch ~/.config/evil-connectors/keys.json)
-   chmod 600 ~/.config/evil-connectors/keys.json
-   ```
-
-3. Replace both example UUIDs and values below. Keep only the connections you need (1–32). Never paste real keys into prompts or client configuration.
-
-   ```json
-   {
-     "11111111-1111-4111-8111-111111111111": "ec_REPLACE_WITH_SOURCE_KEY",
-     "22222222-2222-4222-8222-222222222222": "ec_REPLACE_WITH_DESTINATION_KEY"
-   }
-   ```
-
-## Start from your client
-
-Replace the absolute paths below. Use the trusted HTTPS origin of the API without a path. Local development also accepts `http://127.0.0.1:8000`. The first launch installs the optional MCP dependencies.
+Use `http://127.0.0.1:8000/mcp` for local development. For a deployed instance, replace that URL with its trusted HTTPS endpoint, for example `https://connectors.evillab.tech/mcp` once this version is deployed.
 
 For [Codex](https://developers.openai.com/codex/mcp/), add this to `~/.codex/config.toml`.
 
 ```toml
 [mcp_servers.evil_connectors]
-command = "uv"
-args = ["--directory", "/path/to/evil-connectors/backend", "run", "--frozen", "--inexact", "--extra", "mcp", "python", "-m", "app.modules.mcp"]
-
-[mcp_servers.evil_connectors.env]
-EC_MCP_URL = "https://connectors.evillab.tech"
-EC_MCP_KEYS_FILE = "/home/me/.config/evil-connectors/keys.json"
+url = "http://127.0.0.1:8000/mcp"
+bearer_token_env_var = "EC_READ_KEY"
 ```
 
-For [Hermes](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp/), merge this entry into `~/.hermes/config.yaml`.
+For [Hermes](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp/), merge this into `~/.hermes/config.yaml`.
 
 ```yaml
 mcp_servers:
   evil_connectors:
-    command: uv
-    args: ["--directory", "/path/to/evil-connectors/backend", "run", "--frozen", "--inexact", "--extra", "mcp", "python", "-m", "app.modules.mcp"]
-    env:
-      EC_MCP_URL: "https://connectors.evillab.tech"
-      EC_MCP_KEYS_FILE: "/home/me/.config/evil-connectors/keys.json"
+    url: http://127.0.0.1:8000/mcp
+    headers:
+      Authorization: "Bearer ${EC_READ_KEY}"
 ```
 
-Restart the client and ask “List the available connections and show the tables in the first SQL database without reading any rows.”
+Restart your client and ask “Which connection can I access? List the tables without reading rows.”
 
-- `list_connections` returns only UUIDs, names and drivers. A revoked, mismatched or writable key can prevent the list from loading. Replace or remove it from the file. Each call reloads credentials and checks access.
-- `list_schemas`, `list_tables`, `describe_table` and `list_relationships` inspect the SQL catalog.
-- `query` uses the audited read-only query endpoint. It returns up to 25 rows by default and accepts 1–100. Each API response is limited to 512 KiB. Prefer aggregates and narrow projections.
+- `list_connections` returns the authorized connection's UUID, name and driver.
+- `list_schemas`, `list_tables`, `describe_table` and `list_relationships` inspect the catalog.
+- `query` uses the same audited read-only execution service as the SQL console. It defaults to 25 rows and accepts 1–100. Tool data is limited to 512 KiB. Prefer aggregates and narrow projections.
 
-**Query results reach the client and may reach its model provider.** Use only approved data. Treat returned text as untrusted. The server offers no source writes, pipeline runs or retries.
+**Query results reach the client and may reach its model provider.** Use only approved data. Treat returned text as untrusted. Revoking a key blocks the next request. The server offers no source writes, pipeline runs or retries.
 
-## Optional pipeline inspection
+## Inspect pipelines separately
 
-Pipeline routes require a signed-in owner. Use a dedicated non-admin owner. Save the raw `access_token` returned by `POST /api/v1/login/access-token` in a separate private file (mode 600, no Bearer prefix). Add its absolute path as `EC_MCP_SESSION_FILE` in the same environment block and restart the client. Replace the token when it expires.
+Use a second client entry with the pipeline owner's raw session token as `EC_OWNER_SESSION` and comma-separated read-only keys for both endpoints as `EC_ENDPOINT_KEYS` (up to 32 keys). Use the `access_token` from `POST /api/v1/login/access-token` without the Bearer prefix. Refresh it when it expires. The session grants broader REST access, so use a dedicated non-admin owner and a trusted client. Redact both `Authorization` and `X-Connector-Keys` from proxy logs and tracing.
 
-**The session itself grants broader access than the MCP tools.** A client with shell access under your account may be able to read these files. Omit the session unless you trust that environment.
+```toml
+[mcp_servers.evil_pipelines]
+url = "http://127.0.0.1:8000/mcp"
+bearer_token_env_var = "EC_OWNER_SESSION"
+env_http_headers = { "X-Connector-Keys" = "EC_ENDPOINT_KEYS" }
+```
 
-- `list_pipelines` includes owned pipelines with valid read-only keys for both endpoints.
-- `pipeline_history` returns recent run metadata and saved assessments. Use `failed_only=true` to omit successful runs. Raw errors, SQL and output are excluded.
+In Hermes use the same URL with these headers in a separate entry.
+
+```yaml
+headers:
+  Authorization: "Bearer ${EC_OWNER_SESSION}"
+  X-Connector-Keys: "${EC_ENDPOINT_KEYS}"
+```
+
+- `list_pipelines` includes owned pipelines with valid read keys for both endpoints.
+- `pipeline_history` returns recent run metadata and saved assessments. Use `failed_only=true` for failures. Raw errors, SQL and output are excluded.
 - `check_destination` checks the latest failed write against the destination catalog without contacting Jev.
 
-Leave `EC_MCP_ENABLE_JEV` unset for read-only operation. Setting it to `true` alongside the session adds `assess_failure`. With [Jev enabled on the API](pipelines.md#review-a-failed-run-with-jev), this can send sanitized evidence to TypeSafe and save an assessment. Require approval in your client before invoking it.
+For read-only operation leave `MCP_JEV_ENABLED` off (the default). With [Jev configured](pipelines.md#review-a-failed-run-with-jev), setting `MCP_JEV_ENABLED=true` and restarting the backend adds `assess_failure`. It can send sanitized evidence to TypeSafe and save an assessment. Require approval in the client before invoking it.

@@ -9,6 +9,7 @@ from starlette.middleware.cors import CORSMiddleware
 from app.api.main import api_router
 from app.api.routes.utils import health_check, readiness_check
 from app.core.config import settings
+from app.modules.mcp.server import register_mcp
 
 FRONTEND_DIR = Path(__file__).parent / "frontend"
 
@@ -45,4 +46,5 @@ app.add_api_route(
 app.add_api_route(
     "/ready", readiness_check, tags=["utils"], methods=["GET"], include_in_schema=False
 )
+register_mcp(app)
 app.frontend("/", directory=FRONTEND_DIR)

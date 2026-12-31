@@ -6,6 +6,7 @@ metadata:
 data:
   PROJECT_NAME: Evil Connectors
   FRONTEND_HOST: https://connectors.evillab.tech
+  FASTAPI_PUBLIC_URL: https://connectors.evillab.tech
   PROWLER_CONNECTION_ID: CONNECTION_UUID
   PROWLER_CONFIGMAP_URL: https://kubernetes.default.svc/api/v1/namespaces/posture/configmaps/prowler-report
   CONNECTOR_FILE_ROOT: /data/connector-data
