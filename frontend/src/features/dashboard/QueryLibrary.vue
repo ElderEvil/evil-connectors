@@ -98,15 +98,15 @@ function remove(q: Saved) {
 }
 </script>
 <template>
-  <section class="mx-auto max-w-5xl space-y-5">
+  <section class="space-y-6">
     <header>
       <h1 class="text-2xl font-semibold">Query library</h1>
-      <p class="mt-1 text-sm text-muted-foreground">
+      <p class="mt-1 max-w-prose text-sm text-muted-foreground">
         Your private drafts. Open a query in the SQL console to review it before
         running.
       </p>
     </header>
-    <div class="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
+    <div class="grid max-w-3xl gap-3 sm:grid-cols-[2fr_1fr_1fr]">
       <Input
         v-model="search"
         type="search"

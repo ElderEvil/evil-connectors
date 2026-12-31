@@ -18,14 +18,24 @@ const { user } = useAuth()
 
 const items = computed(() => {
   const base = [
-    { icon: Home, title: "Dashboard", path: "/" },
+    { area: "Explore", icon: Home, title: "Dashboard", path: "/" },
     { icon: Database, title: "Connections", path: "/connections" },
-    { icon: Library, title: "Query library", path: "/queries" },
+    { area: "Query", icon: Library, title: "Query library", path: "/queries" },
     { icon: Merge, title: "Cross-connector joins", path: "/joins" },
-    { icon: Workflow, title: "Pipelines", path: "/pipelines" },
+    {
+      area: "Move data",
+      icon: Workflow,
+      title: "Pipelines",
+      path: "/pipelines",
+    },
   ]
   if (user.value?.is_superuser) {
-    base.push({ icon: Users, title: "Admin", path: "/admin" })
+    base.push({
+      area: "Administration",
+      icon: Users,
+      title: "Admin",
+      path: "/admin",
+    })
   }
   return base
 })
@@ -42,21 +52,27 @@ function isActive(path: string): boolean {
       <Logo variant="full" />
     </div>
     <nav class="flex flex-1 flex-col gap-1 overflow-auto px-2">
-      <RouterLink
-        v-for="item in items"
-        :key="item.title"
-        :to="item.path"
-        :data-active="isActive(item.path)"
-        :class="[
-          'flex h-8 items-center gap-2 rounded-lg px-2 text-sm outline-none transition-colors',
-          isActive(item.path)
-            ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
-            : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
-        ]"
+      <template v-for="item in items" :key="item.title">
+        <p
+          v-if="item.area"
+          class="px-2 pt-4 pb-1 text-xs font-semibold tracking-wide text-muted-foreground first:pt-0"
+        >
+          {{ item.area }}
+        </p>
+        <RouterLink
+          :to="item.path"
+          :data-active="isActive(item.path)"
+          :class="[
+            'flex h-8 items-center gap-2 rounded-lg px-2 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+            isActive(item.path)
+              ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
+              : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+          ]"
+        >
+          <component :is="item.icon" class="size-4 shrink-0" />
+          <span>{{ item.title }}</span>
+        </RouterLink></template
       >
-        <component :is="item.icon" class="size-4 shrink-0" />
-        <span>{{ item.title }}</span>
-      </RouterLink>
     </nav>
   </div>
 </template>

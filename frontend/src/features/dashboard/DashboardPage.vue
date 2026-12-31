@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import { drivers } from "@/features/connections/drivers.gen"
-import PipelineMetrics from "@/features/pipelines/PipelineMetrics.vue"
-import PipelineHealth from "@/features/pipelines/PipelineHealth.vue"
 import { computed, ref } from "vue"
 import { useQuery } from "@tanstack/vue-query"
 import {
@@ -9,12 +7,9 @@ import {
   Bookmark,
   Cloud,
   Database,
-  Layers,
   Plus,
   Star,
   Terminal,
-  Users,
-  Sparkles,
   Trash2,
   CheckCircle2,
   XCircle,
@@ -29,7 +24,6 @@ import DialogTitle from "@/components/ui/DialogTitle.vue"
 import ConnectionFormDialog from "@/features/connections/components/ConnectionFormDialog.vue"
 import useCustomToast from "@/composables/useCustomToast"
 import { handleError } from "@/utils"
-import ActivityChart from "./ActivityChart.vue"
 
 const { user } = useAuth()
 const { showErrorToast } = useCustomToast()
@@ -44,50 +38,16 @@ const names = computed(
   () => new Map(connections.value.map((c) => [c.id, c.name])),
 )
 const pins = computed(() => connections.value.filter((c) => c.pinned))
-const stats = computed(() => {
-  const all = connections.value
-  const stores = all.filter((c) => drivers[c.driver].form === "storage")
-  const known = stores.filter((c) => c.bucket_count !== null)
-  return [
-    {
-      label: "Connections",
-      icon: Layers,
-      color: "text-mauve",
-      value: all.length,
-    },
-    {
-      label: "Databases",
-      icon: Database,
-      color: "text-blue",
-      value: all.length - stores.length,
-    },
-    {
-      label: "Storage buckets",
-      icon: Cloud,
-      color: "text-teal",
-      value:
-        stores.length && !known.length
-          ? "—"
-          : known.reduce((n, c) => n + (c.bucket_count ?? 0), 0),
-      hint: !stores.length
-        ? ""
-        : !known.length
-          ? "Not listed yet"
-          : known.length === stores.length
-            ? "Last listed"
-            : "Partial count",
-    },
-    {
-      label: "Shared with me",
-      icon: Users,
-      color: "text-peach",
-      value: all.filter((c) => c.shared).length,
-    },
-  ]
+const week = computed(() => {
+  const days = data.value?.activity ?? []
+  return {
+    succeeded: days.reduce((n, d) => n + (d.succeeded ?? 0), 0),
+    failed: days.reduce((n, d) => n + (d.failed ?? 0), 0),
+  }
 })
 const create = ref(false)
 const chooser = ref(false)
-const mode = ref<"sql" | "assistant" | "pin">("sql")
+const mode = ref<"sql" | "pin">("sql")
 const search = ref("")
 function choose(action: typeof mode.value) {
   mode.value = action
@@ -98,7 +58,6 @@ const options = computed(() =>
   connections.value.filter(
     (c) =>
       (mode.value === "pin" || drivers[c.driver].query) &&
-      (mode.value !== "assistant" || drivers[c.driver].catalog) &&
       c.name.toLowerCase().includes(search.value.toLowerCase()),
   ),
 )
@@ -131,7 +90,7 @@ function remove(id: string) {
 function clear() {
   if (
     window.confirm(
-      "Clear your execution history and activity chart? Saved queries will stay.",
+      "Clear your execution history and activity totals? Saved queries will stay.",
     )
   )
     void update(() => api.clearHistory())
@@ -149,27 +108,17 @@ function workspace(id: string, tab?: string, saved?: string) {
 }
 </script>
 <template>
-  <div class="flex flex-col gap-5">
+  <div class="flex flex-col gap-6">
     <header class="flex flex-wrap items-center justify-between gap-3">
       <h1 class="text-2xl font-bold tracking-tight">Dashboard</h1>
-      <div class="flex flex-wrap gap-2">
-        <Button
-          v-if="
-            data?.assistant_enabled &&
-            connections.some((c) => drivers[c.driver].catalog)
-          "
-          variant="outline"
-          @click="choose('assistant')"
-          ><Sparkles />Assistant</Button
-        >
-        <Button
-          v-if="connections.some((c) => drivers[c.driver].query)"
-          variant="outline"
-          @click="choose('sql')"
-          ><Terminal />SQL console</Button
-        >
-        <Button @click="create = true"><Plus />New connection</Button>
-      </div>
+      <RouterLink
+        v-if="connections.length"
+        :to="workspace(connections[0]!.id)"
+        class="inline-flex h-9 min-w-0 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span class="truncate">Resume {{ connections[0]!.name }}</span
+        ><ArrowUpRight class="size-4 shrink-0"
+      /></RouterLink>
     </header>
     <div
       v-if="isPending"
@@ -181,136 +130,45 @@ function workspace(id: string, tab?: string, saved?: string) {
       <Button variant="outline" @click="refetch()">Retry</Button>
     </div>
     <template v-else-if="data">
-      <PipelineHealth />
-      <PipelineMetrics compact />
-      <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div
-          v-for="item in stats"
-          :key="item.label"
-          class="rounded-xl border bg-card p-4"
-        >
-          <div
-            class="flex items-center justify-between gap-1 text-sm text-muted-foreground"
-          >
-            {{ item.label
-            }}<component
-              :is="item.icon"
-              class="size-4 shrink-0"
-              :class="item.color"
-            />
-          </div>
-          <div class="mt-2 flex flex-wrap items-baseline gap-x-3">
-            <strong class="text-2xl font-semibold tabular-nums">{{
-              item.value
-            }}</strong
-            ><span v-if="item.hint" class="text-xs text-muted-foreground">{{
-              item.hint
-            }}</span>
-          </div>
-        </div>
-      </div>
       <div
         v-if="!connections.length"
-        class="flex flex-wrap items-center gap-4 rounded-xl border bg-card p-6"
+        class="flex flex-wrap items-center gap-4 border-y py-6"
       >
-        <Database class="size-7 text-mauve" />
+        <Database class="size-7 text-muted-foreground" />
         <div>
           <h2 class="font-semibold">Connect your first data source</h2>
           <p class="mt-1 text-sm text-muted-foreground">
-            Choose PostgreSQL, MySQL, MariaDB, ClickHouse, Redis, SQLite, DuckDB
-            or S3-compatible storage.
+            Add a connection to browse tables and run queries.
           </p>
         </div>
-        <Button class="sm:ml-auto" variant="secondary" @click="create = true"
-          >Add connection</Button
-        >
+        <Button @click="create = true"><Plus />New connection</Button>
       </div>
+      <p v-if="!connections.length" class="text-sm text-muted-foreground">
+        No queries this week
+      </p>
       <div
-        class="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"
+        v-else
+        class="grid min-w-0 gap-x-8 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,32%)]"
       >
-        <ActivityChart class="self-stretch" :activity="data.activity" />
-        <section class="min-w-0 rounded-xl border bg-card">
-          <header class="flex items-center justify-between gap-2 p-5">
-            <h2 class="font-semibold">Recent queries</h2>
-            <button
-              v-if="data.runs.length"
-              class="text-xs text-muted-foreground hover:text-red"
-              @click="clear"
+        <section class="min-w-0 border-t py-4">
+          <header
+            class="mb-3 flex flex-wrap items-center justify-between gap-2"
+          >
+            <h2 class="mr-auto font-semibold">Recent connections</h2>
+            <Button
+              v-if="connections.some((c) => drivers[c.driver].query)"
+              variant="ghost"
+              size="sm"
+              @click="choose('sql')"
+              ><Terminal />SQL console</Button
             >
-              Clear history
-            </button>
-          </header>
-          <p
-            v-if="!data.runs.length"
-            class="px-5 pb-6 text-sm text-muted-foreground"
-          >
-            Run a query to see its status, duration and row count here.
-          </p>
-          <div
-            v-for="run in data.runs.slice(0, expanded ? 50 : 5)"
-            :key="run.id"
-            class="flex items-center gap-3 border-t px-5 py-3"
-          >
-            <component
-              :is="run.success ? CheckCircle2 : XCircle"
-              class="size-4 shrink-0"
-              :class="run.success ? 'text-green' : 'text-red'"
-              :aria-label="run.success ? 'Succeeded' : 'Failed'"
-            />
-            <div class="min-w-0 flex-1">
-              <p
-                class="truncate font-mono text-sm"
-                :title="run.snippet ?? undefined"
-              >
-                {{ run.snippet ?? "API key execution" }}
-              </p>
-              <div
-                class="mt-1 flex flex-wrap gap-x-2 text-xs text-muted-foreground"
-              >
-                <RouterLink
-                  class="max-w-full truncate text-lavender hover:underline"
-                  :to="workspace(run.connector_id, 'sql')"
-                  >{{ names.get(run.connector_id) }}</RouterLink
-                ><span>{{ run.write ? "Read / Write" : "Read-only" }}</span
-                ><span>{{ when(run.ran_at) }}</span>
-              </div>
-            </div>
-            <div class="text-right text-xs tabular-nums">
-              <p>{{ run.duration_ms }} ms</p>
-              <p
-                class="mt-1"
-                :class="run.success ? 'text-muted-foreground' : 'text-red'"
-              >
-                {{
-                  run.success
-                    ? (run.rows ?? 0) + (run.rows === 1 ? " row" : " rows")
-                    : "Failed"
-                }}
-              </p>
-            </div>
-          </div>
-          <button
-            v-if="data.runs.length > 5"
-            class="w-full border-t p-3 text-sm text-lavender"
-            @click="expanded = !expanded"
-          >
-            {{ expanded ? "Show less" : "Show latest " + data.runs.length }}
-          </button>
-        </section>
-        <section
-          class="min-w-0 self-stretch rounded-xl border bg-card p-5 xl:col-start-2 xl:row-start-1"
-        >
-          <header class="mb-3 flex items-center justify-between gap-2">
-            <h2 class="font-semibold">Recent connections</h2>
             <RouterLink
               to="/connections"
-              class="text-xs text-lavender hover:underline"
+              class="text-xs text-foreground hover:underline"
               >View all</RouterLink
             >
           </header>
-          <p v-if="!connections.length" class="text-sm text-muted-foreground">
-            No connections yet.
-          </p>
+
           <div
             v-for="c in connections.slice(0, 4)"
             :key="c.id"
@@ -322,11 +180,11 @@ function workspace(id: string, tab?: string, saved?: string) {
             >
               <component
                 :is="drivers[c.driver].form === 'storage' ? Cloud : Database"
-                class="size-8 shrink-0 rounded-lg bg-muted p-2 text-mauve"
+                class="size-8 shrink-0 rounded-lg bg-muted p-2 text-muted-foreground"
               />
               <div class="min-w-0">
                 <p
-                  class="truncate text-sm font-medium group-hover:text-lavender"
+                  class="truncate text-sm font-medium group-hover:text-foreground"
                 >
                   {{ c.name }}
                 </p>
@@ -350,17 +208,99 @@ function workspace(id: string, tab?: string, saved?: string) {
             /></Button>
           </div>
         </section>
-        <section class="min-w-0 rounded-xl border bg-card p-5">
-          <header class="mb-3 flex items-center justify-between">
-            <h2 class="font-semibold">Favorites</h2>
+        <section class="min-w-0 border-t py-4">
+          <header class="flex items-center justify-between gap-2">
+            <h2 class="font-semibold">Recent queries</h2>
+            <button
+              v-if="data.runs.length"
+              class="text-xs text-muted-foreground hover:text-red"
+              @click="clear"
+            >
+              Clear history
+            </button>
+          </header>
+          <p
+            v-if="!data.runs.length"
+            class="pt-3 text-sm text-muted-foreground"
+          >
+            No queries this week. Run a query to see its status here.
+          </p>
+          <p
+            v-if="data.runs.length"
+            class="mt-1 flex gap-2 text-xs text-muted-foreground"
+          >
+            <template v-if="week.succeeded || week.failed"
+              >Last 7 days · <span>{{ week.succeeded }} succeeded</span
+              ><span>{{ week.failed }} failed</span></template
+            >
+            <template v-else>No queries this week</template>
+          </p>
+          <div
+            v-for="run in data.runs.slice(0, expanded ? 50 : 5)"
+            :key="run.id"
+            class="flex items-center gap-3 py-3"
+          >
+            <component
+              :is="run.success ? CheckCircle2 : XCircle"
+              class="size-4 shrink-0"
+              :class="run.success ? 'text-green' : 'text-red'"
+              :aria-label="run.success ? 'Succeeded' : 'Failed'"
+            />
+            <div class="min-w-0 flex-1">
+              <p
+                class="truncate font-mono text-sm"
+                :title="run.snippet ?? undefined"
+              >
+                {{ run.snippet ?? "API key execution" }}
+              </p>
+              <div
+                class="mt-1 flex flex-wrap gap-x-2 text-xs text-muted-foreground"
+              >
+                <RouterLink
+                  class="max-w-full truncate text-foreground hover:underline"
+                  :to="workspace(run.connector_id, 'sql')"
+                  >{{ names.get(run.connector_id) }}</RouterLink
+                ><span>{{ run.write ? "Read / Write" : "Read-only" }}</span
+                ><span>{{ when(run.ran_at) }}</span>
+              </div>
+            </div>
+            <div class="text-right text-xs tabular-nums">
+              <p>{{ run.duration_ms }} ms</p>
+              <p
+                class="mt-1"
+                :class="run.success ? 'text-muted-foreground' : 'text-red'"
+              >
+                {{
+                  run.success
+                    ? (run.rows ?? 0) + (run.rows === 1 ? " row" : " rows")
+                    : "Failed"
+                }}
+              </p>
+            </div>
+          </div>
+          <button
+            v-if="data.runs.length > 5"
+            class="w-full border-t p-3 text-sm text-foreground"
+            @click="expanded = !expanded"
+          >
+            {{ expanded ? "Show less" : "Show latest " + data.runs.length }}
+          </button>
+        </section>
+        <section
+          class="min-w-0 border-t py-4 xl:col-start-2 xl:row-start-1 xl:row-span-2"
+        >
+          <header
+            class="mb-3 flex flex-wrap items-center justify-between gap-2"
+          >
+            <h2 class="mr-auto font-semibold">Favorites</h2>
             <RouterLink
               to="/queries"
-              class="text-xs text-lavender hover:underline"
+              class="text-xs text-foreground hover:underline"
               >View library</RouterLink
             >
             <button
               v-if="connections.length"
-              class="text-xs text-lavender hover:underline"
+              class="text-xs text-foreground hover:underline"
               @click="choose('pin')"
             >
               Manage pins
@@ -375,7 +315,7 @@ function workspace(id: string, tab?: string, saved?: string) {
           <RouterLink
             v-for="c in pins"
             :key="c.id"
-            class="flex items-center gap-2 py-2 text-sm hover:text-lavender"
+            class="flex items-center gap-2 py-2 text-sm hover:text-foreground"
             :to="workspace(c.id)"
             ><Star class="size-4 shrink-0 fill-yellow text-yellow" /><span
               class="truncate"
@@ -389,8 +329,8 @@ function workspace(id: string, tab?: string, saved?: string) {
           >
             <RouterLink
               :to="workspace(q.connector_id, 'sql', q.id)"
-              class="flex min-w-0 flex-1 items-center gap-2 text-sm hover:text-lavender"
-              ><Bookmark class="size-4 shrink-0 text-blue" /><span
+              class="flex min-w-0 flex-1 items-center gap-2 text-sm hover:text-foreground"
+              ><Bookmark class="size-4 shrink-0 text-muted-foreground" /><span
                 class="truncate"
                 >{{ q.name
                 }}<span class="block truncate text-xs text-muted-foreground">{{
@@ -413,11 +353,7 @@ function workspace(id: string, tab?: string, saved?: string) {
     <Dialog v-model:open="chooser"
       ><DialogContent>
         <DialogTitle>{{
-          mode === "pin"
-            ? "Pin connections"
-            : mode === "sql"
-              ? "Open SQL console"
-              : "Open assistant"
+          mode === "pin" ? "Pin connections" : "Open SQL console"
         }}</DialogTitle>
         <Input
           v-model="search"

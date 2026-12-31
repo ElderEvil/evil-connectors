@@ -109,7 +109,7 @@ function notify() {
 </script>
 
 <template>
-  <div class="space-y-10" data-testid="styleguide-page">
+  <div class="space-y-6" data-testid="styleguide-page">
     <header class="space-y-2">
       <p class="font-mono text-xs uppercase tracking-[0.2em] text-lavender">
         Evil Connectors · Design system

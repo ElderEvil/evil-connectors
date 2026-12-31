@@ -39,9 +39,15 @@ uv run fastapi dev
 
 Open [Evil Connectors](http://localhost:8000) and sign in with the local defaults `admin@example.com` and `changethis`. The [interactive API docs](http://localhost:8000/docs) run on the same server.
 
-## Dashboard
+## Navigation and dashboard
 
-Open a recent connection, star it for quick access, or choose **SQL console**. **Save query** adds a private favorite that reopens in read-only mode for review. Use **Query library** to search by name or folder, filter by connection, edit SQL, duplicate drafts and organize them into folders. The dashboard shows seven days of activity. Bucket counts come from your last storage listings, so opening the dashboard never probes sources.
+Use **Ctrl+K** (**Cmd+K** on Mac) or **Search workspace** to find a connection, table or saved query. Type a table name with its connection or schema to narrow the results. Use the arrow keys and Enter to open a result, or Esc to return. In a workspace, select the connection name to switch sources.
+
+Search checks which connections and saved queries you can access each time it opens. It reads schemas and table names from up to four sources in parallel, with a five-second timeout per request. It names failed sources separately. Successful catalog reads stay in memory for one minute. Use **Refresh catalogs** for changes made outside the app. Typing filters locally, with exact names first, then prefixes, then other matches. Tables win ties with saved queries.
+
+Opening a table on the current connection keeps the SQL editor, its mode and its last result. When switching connections, only the SQL text is kept per connection in this tab. Reloading or signing out clears unsaved drafts. Save queries you want to keep.
+
+Open a recent connection, star it for quick access, or choose **SQL console**. **Save query** adds a private favorite that reopens in read-only mode for review. Use **Query library** to search by name or folder, filter by connection, edit SQL, duplicate drafts and organize them into folders. The dashboard shows seven days of query totals and recent runs. Opening the dashboard never probes sources.
 
 **Cross-connector joins** runs two to four read-only source queries and joins their results in a temporary DuckDB database. Use each alias as a table name. Filter each source to 2,000 rows, 256 columns and 8 MiB or less. The join stops if an input is truncated.
 
@@ -92,7 +98,7 @@ For **Kafka / Redpanda**, choose a topic and partition, then select an existing 
 
 Switch from **List** to **Canvas** to trace transfers from source to destination. Select a pipeline or path to inspect its runs.
 
-The dashboard shows worker health and 24 hours of pipeline activity. Open **History** for per-pipeline charts and expandable run details. For Kafka, **Check lag** compares the saved offset with the broker’s end offset. Use **Retry** after checking for partial writes.
+Open **Pipelines** for worker health and 24 hours of pipeline activity. Open **History** for per-pipeline charts and expandable run details. For Kafka, **Check lag** compares the saved offset with the broker’s end offset. Use **Retry** after checking for partial writes.
 
 For a failed database write, open **History** and choose **Check destination** to inspect the current table and column names. Optional [TypeSafe Jev triage](docs/pipelines.md#review-a-failed-run-with-jev) suggests what to investigate when the cause remains unclear. It is off by default.
 

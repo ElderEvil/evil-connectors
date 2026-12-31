@@ -52,7 +52,10 @@ async function run() {
 }
 </script>
 <template>
-  <form class="mx-auto max-w-5xl space-y-5" @submit.prevent="run">
+  <form
+    class="space-y-6 [&_p]:max-w-prose [&_textarea]:max-w-3xl"
+    @submit.prevent="run"
+  >
     <header>
       <h1 class="text-2xl font-semibold">Cross-connector joins</h1>
       <p class="mt-1 text-sm text-muted-foreground">
