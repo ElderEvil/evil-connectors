@@ -94,6 +94,7 @@ export function useSqlConsole(
           path,
           body: { sql, max_rows: 500 },
         })
+        tab.resultSql = sql
         tab.result = markRaw(response.data)
       }
     } catch (err) {

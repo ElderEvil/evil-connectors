@@ -183,6 +183,10 @@ export type CatalogColumn = {
      */
     is_primary_key?: boolean;
     /**
+     * Primary Key Position
+     */
+    primary_key_position?: number | null;
+    /**
      * Ordinal Position
      */
     ordinal_position: number;
@@ -246,6 +250,79 @@ export type CatalogTablesPublic = {
      * Tables
      */
     tables: Array<CatalogTable>;
+};
+
+/**
+ * ComparisonRequest
+ */
+export type ComparisonRequest = {
+    left: ComparisonSource;
+    right: ComparisonSource;
+    /**
+     * Keys
+     */
+    keys: Array<string>;
+};
+
+/**
+ * ComparisonResult
+ */
+export type ComparisonResult = {
+    /**
+     * Columns
+     */
+    columns: Array<string>;
+    /**
+     * Rows
+     */
+    rows: Array<ComparisonRow>;
+    /**
+     * Counts
+     */
+    counts: {
+        [key: string]: number;
+    };
+    /**
+     * Left Only Columns
+     */
+    left_only_columns: Array<string>;
+    /**
+     * Right Only Columns
+     */
+    right_only_columns: Array<string>;
+    /**
+     * Truncated
+     */
+    truncated: Array<string>;
+};
+
+/**
+ * ComparisonRow
+ */
+export type ComparisonRow = {
+    status: Status;
+    /**
+     * Values
+     */
+    values: Array<string | null>;
+    /**
+     * Changed
+     */
+    changed: Array<number>;
+};
+
+/**
+ * ComparisonSource
+ */
+export type ComparisonSource = {
+    /**
+     * Connector Id
+     */
+    connector_id: string;
+    /**
+     * Sql
+     */
+    sql: string;
 };
 
 /**
@@ -1905,6 +1982,8 @@ export type StatementResult = {
      */
     duration_ms: number;
 };
+
+export type Status = 'Only left' | 'Only right' | 'Changed' | 'Same';
 
 /**
  * StreamSource
@@ -3956,6 +4035,31 @@ export type joinsRunJoinResponses = {
 };
 
 export type joinsRunJoinResponse = joinsRunJoinResponses[keyof joinsRunJoinResponses];
+
+export type comparisonCompareData = {
+    body: ComparisonRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/compare';
+};
+
+export type comparisonCompareErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type comparisonCompareError = comparisonCompareErrors[keyof comparisonCompareErrors];
+
+export type comparisonCompareResponses = {
+    /**
+     * Successful Response
+     */
+    200: ComparisonResult;
+};
+
+export type comparisonCompareResponse = comparisonCompareResponses[keyof comparisonCompareResponses];
 
 export type accessListAccessData = {
     body?: never;

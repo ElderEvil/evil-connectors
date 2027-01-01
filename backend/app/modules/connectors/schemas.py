@@ -90,6 +90,7 @@ class CatalogColumn(BaseModel):
     nullable: bool
     default: str | None = None
     is_primary_key: bool = False
+    primary_key_position: int | None = None
     ordinal_position: int
 
 

@@ -169,17 +169,18 @@ class DuckDBAdapter:
                 c.is_nullable,
                 c.column_default,
                 c.ordinal_position,
-                EXISTS (
-                    SELECT 1
+                (
+                    SELECT kcu.ordinal_position
                     FROM information_schema.table_constraints tc
                     JOIN information_schema.key_column_usage kcu
                       ON tc.constraint_name = kcu.constraint_name
                      AND tc.table_schema = kcu.table_schema
+                     AND tc.table_name = kcu.table_name
                     WHERE tc.table_schema = c.table_schema
                       AND tc.table_name = c.table_name
                       AND tc.constraint_type = 'PRIMARY KEY'
                       AND kcu.column_name = c.column_name
-                ) AS is_primary_key
+                ) AS key_position
             FROM information_schema.columns c
             WHERE c.table_schema = ? AND c.table_name = ?
             ORDER BY c.ordinal_position
@@ -192,7 +193,8 @@ class DuckDBAdapter:
                 data_type=str(data_type),
                 nullable=str(is_nullable).upper() == "YES",
                 default=None if column_default is None else str(column_default),
-                is_primary_key=bool(is_primary_key),
+                is_primary_key=bool(key_position),
+                primary_key_position=key_position,
                 ordinal_position=int(ordinal_position),
             )
             for (
@@ -201,7 +203,7 @@ class DuckDBAdapter:
                 is_nullable,
                 column_default,
                 ordinal_position,
-                is_primary_key,
+                key_position,
             ) in rows
         ]
 

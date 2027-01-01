@@ -2,6 +2,7 @@
 import {
   Workflow,
   Merge,
+  Columns2,
   Library,
   Database,
   Home,
@@ -22,6 +23,7 @@ const items = computed(() => {
     { icon: Database, title: "Connections", path: "/connections" },
     { area: "Query", icon: Library, title: "Query library", path: "/queries" },
     { icon: Merge, title: "Cross-connector joins", path: "/joins" },
+    { icon: Columns2, title: "Compare", path: "/compare" },
     {
       area: "Move data",
       icon: Workflow,

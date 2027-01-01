@@ -34,8 +34,8 @@ def validate_join(request: JoinRequest) -> str:
     return validate_read_only_sql(request.sql)
 
 
-def check_snapshot(result: QueryResult) -> None:
-    if result.truncated:
+def check_snapshot(result: QueryResult, *, allow_partial: bool = False) -> None:
+    if result.truncated and not allow_partial:
         raise InvalidInput(
             "Source exceeds 2,000 rows. Filter it before transferring data."
         )

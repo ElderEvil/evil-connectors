@@ -39,3 +39,22 @@ With write access, open a table with a primary key and select **Edit rows**. The
 **Linked rows.** When deleting a row or changing a referenced key could cascade, set columns to NULL or restore defaults, Review names the directly linked tables. Confirming a delete includes those effects. Further tables can be affected too. The warning describes foreign key rules without counting matching rows or tracing later cascades. Reload if the rules change before saving.
 
 PostgreSQL runs the reviewed changes in order in one transaction with a 15-second timeout per statement. Updates write only changed columns. Updates and deletes must match the full key, every original value and the row version. If a change fails, the batch rolls back and drafts remain available. Sequence numbers can still advance. On a conflict, note your edits and reload the table before reapplying them. If the connection drops or the server shuts down during commit, the outcome is unknown. Check the source before retrying.
+
+## Compare two results
+
+Open **Query → Compare**, or use **Compare** on a table or **Compare result** after a read-only console query. These shortcuts fill the left side with the table or the statement that produced the result. Both queries run again, in sequence, with your current read permissions. Data can change between reads.
+
+1. Choose each connection. Generated table queries sort by primary key in declared order when available. Text keys can sort differently between databases. You can also enter your own read-only SQL.
+2. Check **Key columns**. Compare suggests the left table’s primary key when available, then the right’s. Enter one name or a comma-separated list such as `order_id, line_id`. Names must match exactly on both sides. Alias columns with different names, commas or surrounding spaces. A NULL or duplicate key stops comparison and identifies the side to fix.
+3. Choose **Compare rows** or press Ctrl/⌘+Enter in an editor. **Differences only** hides matching rows. Clear it to see them. Counts always cover all loaded rows. The grid pairs left (L) and right (R) values and marks changed cells with ≠. A dash (—) means there was no matching row. Columns found on only one side are listed separately and excluded from the changed count.
+
+**Partial comparison** means at least one side exceeded 500 rows. An unmatched key may still exist outside the loaded rows. Filter both queries to the same range before drawing conclusions. Each side also has a hard limit of 256 columns and 8 MiB. Use **Actions** to export the current grid, including only differences with the default view. Exports contain the displayed representations, without the ≠ decoration.
+
+### Equality rules
+
+Keys and values use the same rules on the server. Row and column order do not matter.
+
+- Database NULL equals only NULL. Text is exact and shown in quotes, so `""`, `"NULL"` and `NULL` are distinct. Booleans are separate from numbers.
+- Integers and decimals compare by numeric value, so 1 and 1.00 match. Digits reach the grid as strings to preserve large integers. Floats use their decimal representation without a tolerance. Precision already lost in a source or driver cannot be recovered.
+- Time-zone-aware timestamps compare by instant. Naive timestamps compare by wall time and never match aware ones.
+- For structured JSON, object key order is ignored recursively and array order matters. Drivers can return JSON, numbers or timestamps as ordinary text. Such text compares literally. Use SQL casts on both sides to align types.

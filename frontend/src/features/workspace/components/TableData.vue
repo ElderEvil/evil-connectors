@@ -81,6 +81,22 @@ defineExpose({ leave })
         @click="editing ? leave() : (editing = true)"
         >Edit rows</Button
       >
+      <Button
+        v-if="!editing"
+        size="sm"
+        variant="outline"
+        @click="
+          $router.push({
+            name: 'compare',
+            query: {
+              connection: connector.id,
+              schema: selectedTable.schema,
+              table: selectedTable.table.name,
+            },
+          })
+        "
+        >Compare</Button
+      >
       <span v-if="rowsData && !editing" class="text-xs text-muted-foreground">
         {{ rowsData.row_count }} rows · {{ rowsData.duration_ms }} ms
       </span>

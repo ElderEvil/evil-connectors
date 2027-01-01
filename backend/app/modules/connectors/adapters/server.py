@@ -76,10 +76,11 @@ class ServerAdapter(ABC):
                 data_type=typ,
                 nullable=nullable,
                 default=default,
-                is_primary_key=pk,
+                is_primary_key=bool(pk),
+                primary_key_position=key_position or None,
                 ordinal_position=pos,
             )
-            for name, typ, nullable, default, pk, pos in self.catalog(
+            for name, typ, nullable, default, pk, pos, key_position in self.catalog(
                 self.columns_sql, db=schema, tbl=table
             )
         ]
