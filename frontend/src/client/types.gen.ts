@@ -661,6 +661,10 @@ export type EditColumn = {
  */
 export type EditPage = {
     /**
+     * Links
+     */
+    links: Array<IncomingLink>;
+    /**
      * Revision
      */
     revision: string;
@@ -898,6 +902,28 @@ export type HTTPValidationError = {
      * Detail
      */
     detail?: Array<ValidationError>;
+};
+
+/**
+ * IncomingLink
+ */
+export type IncomingLink = {
+    /**
+     * Table
+     */
+    table: string;
+    /**
+     * Columns
+     */
+    columns: Array<string>;
+    /**
+     * On Delete
+     */
+    on_delete: 'cascade' | 'set null' | 'set default' | null;
+    /**
+     * On Update
+     */
+    on_update: 'cascade' | 'set null' | 'set default' | null;
 };
 
 /**

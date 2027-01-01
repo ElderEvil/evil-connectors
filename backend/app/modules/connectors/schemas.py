@@ -159,7 +159,18 @@ class OriginalRow(BaseModel, extra="forbid"):
     cells: list[str | None]
 
 
+LinkAction = Literal["cascade", "set null", "set default"]
+
+
+class IncomingLink(BaseModel):
+    table: str
+    columns: list[str]
+    on_delete: LinkAction | None
+    on_update: LinkAction | None
+
+
 class EditPage(BaseModel):
+    links: list[IncomingLink]
     revision: str
     columns: list[EditColumn]
     rows: list[OriginalRow]

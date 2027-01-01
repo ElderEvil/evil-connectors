@@ -1,5 +1,6 @@
 from uuid import uuid4
 
+import psycopg
 import pytest
 from sqlalchemy import text
 
@@ -236,3 +237,161 @@ def test_percent_names_and_page_limits(client, editor):
     with engine.begin() as db:
         db.execute(text(f"""UPDATE {schema}."Sales %s" SET extra=repeat('x',65537)"""))
     assert "too large" in page().text
+
+
+def test_linked_rows_and_new_cascade(client, editor):
+    headers, base, params = editor
+    schema = params["schema"]
+    url = base + "/edit-rows"
+
+    def page():
+        return client.get(url, headers=headers, params=params).json()
+
+    def save(snapshot, **values):
+        return client.post(
+            url,
+            headers=headers,
+            params=params,
+            json={
+                "revision": snapshot["revision"],
+                "changes": [change(snapshot["rows"][0], **values)],
+            },
+        )
+
+    old = page()
+    with engine.begin() as db:
+        db.exec_driver_sql(f"""CREATE TABLE {schema}.lines (tenant int, item bigint,
+        FOREIGN KEY (tenant,item) REFERENCES {schema}."Order items"
+        ON DELETE CASCADE ON UPDATE SET NULL)""")
+        db.exec_driver_sql(f"INSERT INTO {schema}.lines VALUES(1,1)")
+    assert save(old).status_code == 409
+    current = page()
+    assert current["links"] == [
+        {
+            "table": f"{schema}.lines",
+            "columns": ["tenant", "line id"],
+            "on_delete": "cascade",
+            "on_update": "set null",
+        }
+    ]
+    assert save(current).is_success
+    with engine.begin() as db:
+        assert db.exec_driver_sql(f"SELECT count(*) FROM {schema}.lines").scalar() == 0
+
+
+def test_page_order_after_update(client, editor):
+    headers, base, params = editor
+    schema = params["schema"]
+    params["table"] = "pages"
+    with engine.begin() as db:
+        db.exec_driver_sql(
+            f"CREATE TABLE {schema}.pages (id int, tenant int, note text, PRIMARY KEY(tenant,id))"
+        )
+        db.exec_driver_sql(
+            f"INSERT INTO {schema}.pages SELECT i, mod(i,2), 'a' FROM generate_series(150,1,-1) i"
+        )
+
+    def pages(offset):
+        preview = client.get(
+            f"{base}/catalog/tables/{schema}/pages/rows",
+            params={"offset": offset},
+            headers=headers,
+        ).json()
+        snapshot = client.get(
+            base + "/edit-rows", params={**params, "offset": offset}, headers=headers
+        ).json()
+        expected = (list(range(2, 151, 2)) + list(range(1, 151, 2)))[
+            offset : offset + 100
+        ]
+        assert [r[0] for r in preview["rows"]] == expected
+        assert [int(r["cells"][0]) for r in snapshot["rows"]] == expected
+        return snapshot
+
+    page = pages(0)
+    assert client.post(
+        base + "/edit-rows",
+        headers=headers,
+        params=params,
+        json={
+            "revision": page["revision"],
+            "changes": [change(page["rows"][0], note="updated")],
+        },
+    ).is_success
+    assert pages(0)["rows"][0]["cells"][2] == "updated"
+    pages(100)
+
+
+def test_carriage_returns(client, editor):
+    headers, base, params = editor
+    with engine.begin() as db:
+        db.exec_driver_sql(
+            f"""UPDATE {params["schema"]}."Order items" SET note=E'first\\r\\nsecond'"""
+        )
+    url = base + "/edit-rows"
+    page = client.get(url, headers=headers, params=params).json()
+    row = page["rows"][0]
+    assert row["cells"][3] == "first\r\nsecond"
+
+    def save(value):
+        return client.post(
+            url,
+            headers=headers,
+            params=params,
+            json={"revision": page["revision"], "changes": [change(row, note=value)]},
+        )
+
+    assert "carriage return" in save("first\nsecond").text
+    assert save(None).is_success
+
+
+@pytest.mark.parametrize("code", ["57P01", "57P02", "57P03"])
+def test_shutdown_during_commit(client, editor, monkeypatch, code):
+    headers, base, params = editor
+    url = base + "/edit-rows"
+    page = client.get(url, headers=headers, params=params).json()
+    original = psycopg.Connection.commit
+
+    def shutdown(conn):
+        original(conn)
+        if conn.info.parameter_status("application_name") == "evil-connectors":
+            raise psycopg.errors.lookup(code)()
+
+    monkeypatch.setattr(psycopg.Connection, "commit", shutdown)
+    result = client.post(
+        url,
+        headers=headers,
+        params=params,
+        json={"revision": page["revision"], "changes": [change(note="new")]},
+    )
+    assert (
+        "outcome is unknown" in result.text and "Nothing was saved" not in result.text
+    )
+
+
+def test_links_across_partitions(client, editor):
+    headers, base, params = editor
+    schema = params["schema"]
+    with engine.begin() as db:
+        db.exec_driver_sql(f"SET LOCAL search_path TO {schema}")
+        db.exec_driver_sql(
+            "CREATE TABLE orders (id int PRIMARY KEY) PARTITION BY RANGE(id)"
+        )
+        db.exec_driver_sql("CREATE TABLE recent PARTITION OF orders DEFAULT")
+        db.exec_driver_sql(
+            "CREATE TABLE lines (id int REFERENCES orders ON UPDATE CASCADE)"
+        )
+        db.exec_driver_sql(
+            "CREATE TABLE notes (id int REFERENCES recent ON DELETE SET DEFAULT)"
+        )
+    for table in ("orders", "recent"):
+        page = client.get(
+            base + "/edit-rows", params={**params, "table": table}, headers=headers
+        )
+        assert page.is_success, page.text
+        assert {
+            (link["table"], link["on_delete"], link["on_update"])
+            for link in page.json()["links"]
+        } == {
+            (f"{schema}.lines", None, "cascade"),
+            (f"{schema}.notes", "set default", None),
+        }

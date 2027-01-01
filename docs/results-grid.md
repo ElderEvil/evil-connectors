@@ -28,11 +28,14 @@ The browser can round JSON integers outside ±9,007,199,254,740,991 before the g
 
 ## Edit PostgreSQL rows
 
-With write access, open a table with a primary key and select **Edit rows**. The page reloads up to 100 rows in exact PostgreSQL text format. Check the key before editing because the database can return rows in a different order.
+With write access, open a table with a primary key and select **Edit rows**. The page reloads up to 100 rows in exact PostgreSQL text format. Preview and editing both page by the primary key in its declared column order. Changing a key, inserting rows or deleting rows can still move records between pages. Views and tables without a key keep their database order.
 
 - Double-click a cell or press Enter on it. **Done** keeps a draft in this tab. **NULL** is different from empty text. On **Add row**, leave a field untouched for its database default. **Empty** explicitly supplies empty text.
 - Use PostgreSQL input syntax for arrays, JSON and binary values. Timestamps with time zones display in UTC. Generated columns, always-generated identities and custom types outside the PostgreSQL catalog are read-only. Oversized pages are refused if a value exceeds 65,536 characters or the snapshot exceeds 1 MiB.
+- A cell containing a carriage return displays escaped text so the browser cannot silently change its line endings. You can still set a nullable cell to **NULL** and undo that change.
 - **Mark for deletion** stages a delete. Undo a cell, a row or all pending changes. Sorting keeps edits with their rows. Switching tables or paging discards drafts if you confirm.
 - **Review changes** shows the key, before and after values and operation counts. Confirm any deletes, then choose **Save changes**. Each save allows up to 50 changes and a 1 MiB request including originals.
 
-PostgreSQL runs the reviewed changes in order in one transaction with a 15-second timeout per statement. Updates write only changed columns. Updates and deletes must match the full key, every original value and the row version. If a change fails, the batch rolls back and drafts remain available. Sequence numbers can still advance. On a conflict, note your edits and reload the table before reapplying them. If the connection drops during save, check the source before retrying.
+**Linked rows.** When deleting a row or changing a referenced key could cascade, set columns to NULL or restore defaults, Review names the directly linked tables. Confirming a delete includes those effects. Further tables can be affected too. The warning describes foreign key rules without counting matching rows or tracing later cascades. Reload if the rules change before saving.
+
+PostgreSQL runs the reviewed changes in order in one transaction with a 15-second timeout per statement. Updates write only changed columns. Updates and deletes must match the full key, every original value and the row version. If a change fails, the batch rolls back and drafts remain available. Sequence numbers can still advance. On a conflict, note your edits and reload the table before reapplying them. If the connection drops or the server shuts down during commit, the outcome is unknown. Check the source before retrying.

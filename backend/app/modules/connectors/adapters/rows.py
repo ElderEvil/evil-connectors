@@ -11,18 +11,44 @@ from psycopg import sql
 from ..schemas import (
     EditColumn,
     EditPage,
+    IncomingLink,
+    LinkAction,
     OriginalRow,
     RowBatch,
     RowChange,
     StatementResult,
 )
-from .postgres import PostgresAdapter, bound_identifier
+from .postgres import PostgresAdapter, bound_identifier, primary_order
 
 _VERSION = sql.SQL("tableoid::text || ':' || ctid::text || ':' || xmin::text")
 _COMMA = sql.SQL(", ")
 
 
-def _catalog(conn: psycopg.Connection, schema: str, table: str):
+def _incoming(conn: psycopg.Connection, oid: int):
+    # Also include constraints targeting individual partitions. PostgreSQL
+    # creates child constraints when an FK targets a partitioned parent.
+    return conn.execute(
+        """
+        WITH RECURSIVE targets(oid) AS (
+            SELECT %s::oid UNION
+            SELECT i.inhrelid FROM pg_inherits i JOIN targets t ON t.oid=i.inhparent
+        )
+        SELECT c.oid, format('%%I.%%I',n.nspname,r.relname),
+            ARRAY(SELECT a.attname FROM pg_attribute a WHERE a.attrelid=c.confrelid
+                  AND a.attnum=ANY(c.confkey) ORDER BY a.attnum),
+            c.confdeltype,c.confupdtype
+        FROM pg_constraint c JOIN targets t ON t.oid=c.confrelid
+        JOIN pg_class r ON r.oid=c.conrelid JOIN pg_namespace n ON n.oid=r.relnamespace
+        WHERE c.contype='f' AND (c.confdeltype IN ('c','n','d') OR c.confupdtype IN ('c','n','d'))
+        ORDER BY c.oid
+    """,
+        (oid,),
+    ).fetchall()
+
+
+def _catalog(
+    conn: psycopg.Connection, schema: str, table: str, *, saving: bool = False
+):
     # Fix text output on both connections (including arrays and float values).
     conn.execute("SET LOCAL search_path = pg_catalog")
     conn.execute("SET LOCAL datestyle = 'ISO, YMD'")
@@ -40,8 +66,11 @@ def _catalog(conn: psycopg.Connection, schema: str, table: str):
     ).fetchone()
     if not target:
         raise InvalidInput("Editing requires a PostgreSQL table.")
+    # Take the normal DML lock early on save to exclude ADD FOREIGN KEY
+    # between validating the revision and issuing the first write.
+    mode = sql.SQL("ROW EXCLUSIVE") if saving else sql.SQL("ACCESS SHARE")
     conn.execute(
-        sql.SQL("LOCK TABLE {} IN ACCESS SHARE MODE").format(sql.Identifier(*target))
+        sql.SQL("LOCK TABLE {} IN {} MODE").format(sql.Identifier(*target), mode)
     )
     result = conn.execute(
         """
@@ -74,12 +103,20 @@ def _catalog(conn: psycopg.Connection, schema: str, table: str):
         )
         for r in result
     ]
+    incoming = _incoming(conn, result[0][2])
     revision = sha256(
         repr(
-            (conn.info.host, conn.info.port, conn.info.dbname, conn.info.user, result)
+            (
+                conn.info.host,
+                conn.info.port,
+                conn.info.dbname,
+                conn.info.user,
+                result,
+                incoming,
+            )
         ).encode()
     ).hexdigest()
-    return relation, columns, revision, result[0][2]
+    return relation, columns, revision, result[0][2], incoming
 
 
 def _text(col: EditColumn) -> sql.Composed:
@@ -89,13 +126,16 @@ def _text(col: EditColumn) -> sql.Composed:
 def preview(adapter: PostgresAdapter, schema: str, table: str, offset: int) -> EditPage:
     try:
         with adapter._connect() as conn:
-            relation, columns, revision, _ = _catalog(conn, schema, table)
-            statement = sql.SQL("SELECT {}, {} FROM {} LIMIT 101 OFFSET %s").format(
+            relation, columns, revision, _, incoming = _catalog(conn, schema, table)
+            statement = sql.SQL(
+                "SELECT {}, {} FROM {} AS src {} LIMIT 101 OFFSET %s"
+            ).format(
                 _VERSION,
                 _COMMA.join(
                     sql.SQL("left({},65537)").format(_text(c)) for c in columns
                 ),
                 relation,
+                primary_order(conn, schema, table),
             )
             rows = []
             size = 0
@@ -110,8 +150,25 @@ def preview(adapter: PostgresAdapter, schema: str, table: str, offset: int) -> E
                             "Page too large for exact editing. No cells were truncated for editing."
                         )
                     rows.append(OriginalRow(version=row[0], cells=list(row[1:])))
+            actions: dict[str, LinkAction] = {
+                "c": "cascade",
+                "n": "set null",
+                "d": "set default",
+            }
             return EditPage(
-                columns=columns, revision=revision, rows=rows, more=bool(row)
+                links=[
+                    IncomingLink(
+                        table=name,
+                        columns=cols,
+                        on_delete=actions.get(delete),
+                        on_update=actions.get(update),
+                    )
+                    for _, name, cols, delete, update in incoming
+                ],
+                columns=columns,
+                revision=revision,
+                rows=rows,
+                more=bool(row),
             )
     except psycopg.Error:
         raise InvalidInput(
@@ -135,6 +192,12 @@ def _statement(
         raise InvalidInput(
             f"Change {index}: invalid columns or missing original values."
         )
+    if old:
+        for col, value in zip(columns, old.cells, strict=True):
+            if value and "\r" in value and values.get(col.name) is not None:
+                raise InvalidInput(
+                    f"Change {index} ({col.name}): cannot edit text containing a carriage return."
+                )
     params = [values[n] for n in names]
     if old is None:
         body = (
@@ -176,7 +239,9 @@ def save(
     constraints = {}
     try:
         with adapter._connect(read_only=False) as conn:
-            relation, columns, revision, oid = _catalog(conn, schema, table)
+            relation, columns, revision, oid, _ = _catalog(
+                conn, schema, table, saving=True
+            )
             if revision != batch.revision:
                 raise Conflict("The table changed. Reload before editing.")
             conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
@@ -207,7 +272,9 @@ def save(
             raise InvalidInput(
                 "Could not open the table for writing. Check access and reload."
             ) from None
-        if exc.sqlstate is None or exc.sqlstate.startswith("08"):
+        if exc.sqlstate in (None, "57P01", "57P02", "57P03") or exc.sqlstate.startswith(
+            "08"
+        ):
             raise InvalidInput(
                 "Connection lost. Check the table before retrying. The outcome is unknown."
             ) from None

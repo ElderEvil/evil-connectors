@@ -81,6 +81,42 @@ const rows = computed(() =>
   drafts.value.map((d) => [kind(d) ?? "Edit", ...d.cells]),
 )
 const deletes = computed(() => pending.value.filter((d) => d.deleted).length)
+const warnings = computed(() => {
+  const messages = new Set<string>()
+  let linkedDelete = false
+  for (const link of page.value?.links ?? []) {
+    const keys = link.columns.map((name) =>
+      columns.value.findIndex((c) => c.name === name),
+    )
+    for (const d of pending.value) {
+      if (!d.original || keys.some((i) => d.original?.cells[i] === null))
+        continue
+      const action = d.deleted ? link.on_delete : link.on_update
+      if (!action || (!d.deleted && !keys.some((i) => changed(d, i)))) continue
+      if (d.deleted) linkedDelete = true
+      const effect =
+        action === "cascade"
+          ? d.deleted
+            ? "deletes linked rows"
+            : "updates linked keys"
+          : action === "set null"
+            ? "sets linked columns to NULL"
+            : "resets linked columns to their defaults"
+      messages.add(
+        (d.deleted ? "Deleting" : "Changing " + link.columns.join(", ")) +
+          " also " +
+          effect +
+          " in " +
+          link.table +
+          " and possibly further tables.",
+      )
+    }
+  }
+  return { messages: [...messages], linkedDelete }
+})
+function protectedText(d: Draft, i: number) {
+  return d.original?.cells[i]?.includes("\r")
+}
 const counts = computed(() =>
   ["insert", "update", "delete"]
     .map((k) => {
@@ -311,6 +347,16 @@ async function save() {
           <p class="max-h-24 overflow-auto wrap-anywhere text-peach">
             {{ active ? key(active) : counts }}
           </p>
+          <div
+            v-if="!active && warnings.messages.length"
+            id="linked-rows"
+            class="mt-3 max-h-32 overflow-auto rounded-md border border-peach/50 bg-peach/5 px-3 py-2 wrap-anywhere"
+          >
+            <strong class="text-peach">Linked rows</strong>
+            <p v-for="message in warnings.messages" :key="message">
+              {{ message }}
+            </p>
+          </div>
         </header>
         <div v-if="active" class="overflow-y-auto px-5">
           <p class="py-3 text-xs text-muted-foreground">
@@ -338,7 +384,14 @@ async function save() {
               </p>
             </div>
             <template v-else>
+              <div v-if="protectedText(active, i)" class="wrap-anywhere">
+                <code>{{ exact(active.cells[i]) }}</code>
+                <p class="text-xs text-muted-foreground">
+                  Text editing would change carriage return line endings.
+                </p>
+              </div>
               <textarea
+                v-else
                 :id="'input-' + i"
                 :data-index="i"
                 rows="1"
@@ -363,7 +416,12 @@ async function save() {
                   :disabled="!c.nullable"
                   :aria-pressed="active.cells[i] === null"
                   @click="
-                    active.cells[i] = active.cells[i] === null ? '' : null
+                    active.cells[i] =
+                      active.cells[i] === null
+                        ? protectedText(active, i)
+                          ? active.original?.cells[i]
+                          : ''
+                        : null
                   "
                   >NULL</Button
                 >
@@ -459,9 +517,13 @@ async function save() {
               ><input
                 v-model="confirmed"
                 type="checkbox"
+                :aria-describedby="
+                  warnings.linkedDelete ? 'linked-rows' : undefined
+                "
                 :disabled="saving"
               />Confirm deletion of {{ deletes }}
-              {{ deletes === 1 ? "row" : "rows" }}</label
+              {{ deletes === 1 ? "row" : "rows" }}
+              {{ warnings.linkedDelete ? "and linked changes" : "" }}</label
             >
             <span v-if="pending.length > 50" class="text-red"
               >Save at most 50 changes.</span

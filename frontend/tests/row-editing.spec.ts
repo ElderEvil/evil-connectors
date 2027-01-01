@@ -11,7 +11,7 @@ const columns = ["id", "customer", "amount", "note"].map((name, i) => ({
   read_only: i === 0 ? "Always generated identity" : null,
 }))
 const rows = [
-  ["9007199254740993", "Cedar", "1.0000000000000001", "memo"],
+  ["9007199254740993", "Cedar", "1.0000000000000001", "first\r\nsecond"],
   ["17", "Arbor", "18", null],
 ]
 async function show(page: Page, write = true) {
@@ -31,6 +31,14 @@ async function show(page: Page, write = true) {
         return r.fulfill({
           json: {
             revision: "snapshot",
+            links: [
+              {
+                table: "sales.order_lines",
+                columns: ["customer"],
+                on_delete: "cascade",
+                on_update: "set default",
+              },
+            ],
             rows: rows.map((cells, i) => ({ version: String(i), cells })),
             columns,
             more: true,
@@ -195,4 +203,54 @@ test("sorting keeps the original key and undo restores just that row", async ({
   await button("Back to rows").click()
   await expect(page.getByRole("cell", { name: "Arbor" })).toBeVisible()
   await button("Undo all").click()
+})
+
+test("review warns only for linked changes and confirms cascades", async ({
+  page,
+}) => {
+  await show(page)
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true })
+  await button("Edit rows").click()
+  await button("Edit row 1").click()
+  await page.getByLabel(/amount text/).fill("14")
+  await button("Done").click()
+  await button("Review changes (1)").click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).not.toContainText("sales.order_lines")
+  await button("Back to rows").click()
+  await button("Edit row 1").click()
+  await page.getByLabel(/customer text/).fill("Acorn")
+  await button("Done").click()
+  await button("Review changes (1)").click()
+  await expect(dialog).toContainText(/default.*sales.order_lines/)
+  await button("Back to rows").click()
+  await button("Edit row 1").click()
+  await button("Mark for deletion").click()
+  await button("Done").click()
+  await button("Review changes (1)").click()
+  await expect(dialog).not.toContainText("default")
+  await expect(dialog).toContainText(
+    "Deleting also deletes linked rows in sales.order_lines",
+  )
+  await expect(dialog.getByRole("checkbox")).toHaveAccessibleName(/linked/)
+})
+
+test("carriage return cells preserve line endings and allow NULL and undo", async ({
+  page,
+}) => {
+  await show(page)
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true })
+  await button("Edit rows").click()
+  await button("Edit row 1").click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText(/carriage return/)
+  await expect(dialog.locator("textarea[data-index='3']")).toHaveCount(0)
+  await button("NULL").last().click()
+  await expect(dialog.locator("textarea[data-index='3']")).toHaveCount(0)
+  await button("Undo").click()
+  await expect(dialog).toContainText("first\\r\\nsecond")
+  await button("Done").click()
+  await expect(button("Review changes (0)")).toBeDisabled()
 })
