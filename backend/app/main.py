@@ -2,12 +2,12 @@ from pathlib import Path
 
 import sentry_sdk
 from evillab_kit import DomainError, RequestIdMiddleware, domain_error_response
-from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from starlette.middleware.cors import CORSMiddleware
 
 from app.api.main import api_router
 from app.api.routes.utils import health_check, readiness_check
+from app.core.browser import BrowserApp
 from app.core.config import settings
 from app.modules.mcp.server import register_mcp
 
@@ -21,7 +21,7 @@ def custom_generate_unique_id(route: APIRoute) -> str:
 if settings.SENTRY_DSN and settings.FASTAPI_ENV != "development":
     sentry_sdk.init(dsn=str(settings.SENTRY_DSN), enable_tracing=True)
 
-app = FastAPI(
+app = BrowserApp(
     title=settings.PROJECT_NAME,
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
     generate_unique_id_function=custom_generate_unique_id,

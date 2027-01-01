@@ -69,6 +69,11 @@ onMounted(() => {
     selection: props.selection,
     extensions: [
       config.of(settings()),
+      // CodeMirror mounts its shared stylesheet when the first editor opens.
+      EditorView.cspNonce.of(
+        document.querySelector<HTMLMetaElement>('meta[name="editor-style"]')
+          ?.nonce ?? "",
+      ),
       lineNumbers(),
       syntaxHighlighting(classHighlighter),
       EditorView.contentAttributes.of({

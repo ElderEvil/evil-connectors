@@ -1,3 +1,4 @@
+import { z } from "zod"
 import {
   MutationCache,
   QueryCache,
@@ -12,6 +13,9 @@ import { client } from "./client/client.gen"
 import "./index.css"
 import { initTheme } from "./lib/theme"
 import { router } from "./router"
+
+// Skip Zod's dynamic Function probe under the script policy.
+z.config({ jitless: true })
 
 client.setConfig({
   baseURL: import.meta.env.VITE_API_URL ?? "",
