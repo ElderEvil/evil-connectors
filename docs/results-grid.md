@@ -44,7 +44,7 @@ PostgreSQL runs the reviewed changes in order in one transaction with a 15-secon
 
 Open **Query → Compare**, or use **Compare** on a table or **Compare result** after a read-only console query. These shortcuts fill the left side with the table or the statement that produced the result. Both queries run again, in sequence, with your current read permissions. Data can change between reads.
 
-1. Choose each connection. Selecting a table fills the editor with a SELECT. You can also enter your own read-only SQL.
+1. Choose each connection. Generated table queries sort by primary key in declared order when available. Text keys can sort differently between databases. You can also enter your own read-only SQL.
 2. Check **Key columns**. Compare suggests the left table’s primary key when available, then the right’s. Enter one name or a comma-separated list such as `order_id, line_id`. Names must match exactly on both sides. Alias columns with different names, commas or surrounding spaces. A NULL or duplicate key stops comparison and identifies the side to fix.
 3. Choose **Compare rows** or press Ctrl/⌘+Enter in an editor. **Differences only** hides matching rows. Clear it to see them. Counts always cover all loaded rows. The grid pairs left (L) and right (R) values and marks changed cells with ≠. A dash (—) means there was no matching row. Columns found on only one side are listed separately and excluded from the changed count.
 

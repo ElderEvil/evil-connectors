@@ -18,8 +18,13 @@ class MySQLAdapter(ServerAdapter):
       ORDER BY schema_name = database() DESC, schema_name"""
     tables_sql = """SELECT table_name, IF(table_type LIKE '%%VIEW','view','table')
       FROM information_schema.tables WHERE table_schema=%(db)s ORDER BY table_name"""
-    columns_sql = """SELECT column_name,column_type,is_nullable='YES',column_default,column_key='PRI',ordinal_position
-      FROM information_schema.columns WHERE table_schema=%(db)s AND table_name=%(tbl)s ORDER BY ordinal_position"""
+    columns_sql = """SELECT c.column_name,c.column_type,c.is_nullable='YES',c.column_default,
+        k.ordinal_position IS NOT NULL,c.ordinal_position,k.ordinal_position
+      FROM information_schema.columns c
+      LEFT JOIN information_schema.key_column_usage k
+        ON k.table_schema=c.table_schema AND k.table_name=c.table_name
+        AND k.column_name=c.column_name AND k.constraint_name='PRIMARY'
+      WHERE c.table_schema=%(db)s AND c.table_name=%(tbl)s ORDER BY c.ordinal_position"""
 
     def run(
         self,

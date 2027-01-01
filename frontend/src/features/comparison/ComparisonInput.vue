@@ -13,7 +13,7 @@ const props = defineProps<{
   table?: string
 }>()
 const sql = defineModel<string>({ required: true })
-const emit = defineEmits<{ suggest: [keys: string[]]; run: [] }>()
+const emit = defineEmits<{ suggest: [keys: string[] | undefined]; run: [] }>()
 const catalogEnabled = computed(() => drivers[props.connection.driver].catalog)
 const {
   schemasQuery,
@@ -32,15 +32,12 @@ activeTab.value = "schema"
 const backticks = ["mysql", "mariadb", "clickhouse"].includes(
   props.connection.driver,
 )
+const quote = backticks ? "`" : '"'
+const identifier = (name: string) =>
+  quote + name.replaceAll(quote, quote + quote) + quote
+
 function select(table?: CatalogTable) {
   selectedTable.value = table ? { table, schema: selectedSchema.value } : null
-  if (!table) return
-  const quote = backticks ? "`" : '"'
-  const identifier = (name: string) =>
-    quote + name.replaceAll(quote, quote + quote) + quote
-  sql.value =
-    "SELECT * FROM " +
-    [selectedSchema.value, table.name].map(identifier).join(".")
 }
 function edit(text: string) {
   if (text === sql.value) return
@@ -63,13 +60,28 @@ watch(
   },
   { immediate: true },
 )
+// A user edit clears selectedTable, so late metadata can only update generated SQL.
 watch(
-  columnsData,
-  (data) => {
-    emit(
-      "suggest",
-      data?.columns.filter((c) => c.is_primary_key).map((c) => c.name) ?? [],
-    )
+  [selectedTable, columnsData, columnsError],
+  ([selected, data, failed]) => {
+    if (!selected) {
+      emit("suggest", [])
+      return
+    }
+    const keys = (data?.columns ?? [])
+      .filter((c) => c.is_primary_key)
+      .sort(
+        (a, b) => (a.primary_key_position ?? 0) - (b.primary_key_position ?? 0),
+      )
+      .map((c) => c.name)
+    const target = [selected.schema, selected.table.name]
+      .map(identifier)
+      .join(".")
+    const order = keys.length
+      ? " ORDER BY " + keys.map(identifier).join(", ")
+      : ""
+    sql.value = "SELECT * FROM " + target + order
+    emit("suggest", data || failed ? keys : undefined)
   },
   { immediate: true },
 )

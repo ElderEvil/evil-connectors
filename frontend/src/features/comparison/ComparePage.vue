@@ -37,11 +37,13 @@ const sources = ref({
   Left: { connector_id: id, sql: executed ?? "" },
   Right: { connector_id: "", sql: "" },
 })
-const suggested = ref({ Left: [] as string[], Right: [] as string[] })
+const suggested = ref<Record<keyof typeof sources.value, string[] | undefined>>(
+  { Left: [], Right: [] },
+)
 const primary = computed(() =>
-  (suggested.value.Left.length
+  (suggested.value.Left?.length
     ? suggested.value.Left
-    : suggested.value.Right
+    : (suggested.value.Right ?? [])
   ).join(", "),
 )
 const customKeys = ref<string>()
@@ -55,6 +57,7 @@ const differences = ref(true)
 const ready = computed(
   () =>
     !busy.value &&
+    !Object.values(suggested.value).includes(undefined) &&
     keys.value.every(Boolean) &&
     Object.values(sources.value).every((s) => s.connector_id && s.sql.trim()),
 )
@@ -204,8 +207,11 @@ const rows = computed(() => shown.value.map((r) => [r.status, ...r.values]))
           >Partial comparison ·
           {{ result.truncated.join(" and ") }} truncated.</strong
         >
-        Counts cover loaded rows only. Unmatched keys may exist beyond the
-        limit. Filter both queries and retry.
+        Counts cover loaded rows only. Unmatched keys may be beyond the limit.
+        <template v-if="!suggested.Left?.length || !suggested.Right?.length"
+          >Sort both queries by the key.</template
+        >
+        Filter to the same range.
       </p>
       <div class="flex flex-wrap items-center gap-3">
         <dl

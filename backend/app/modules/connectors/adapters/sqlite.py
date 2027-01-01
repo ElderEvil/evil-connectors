@@ -79,6 +79,7 @@ class SQLiteCatalog(ABC):
                     nullable=not bool(notnull),
                     default=None if default is None else str(default),
                     is_primary_key=bool(pk),
+                    primary_key_position=pk or None,
                     ordinal_position=int(cid) + 1,
                 )
             )

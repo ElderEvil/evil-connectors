@@ -183,6 +183,10 @@ export type CatalogColumn = {
      */
     is_primary_key?: boolean;
     /**
+     * Primary Key Position
+     */
+    primary_key_position?: number | null;
+    /**
      * Ordinal Position
      */
     ordinal_position: number;

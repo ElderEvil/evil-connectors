@@ -20,7 +20,10 @@ class ClickHouseAdapter(ServerAdapter):
       ORDER BY name=currentDatabase() DESC,name"""
     tables_sql = """SELECT name,if(endsWith(engine,'View'),'view','table')
       FROM system.tables WHERE database={db:String} ORDER BY name"""
-    columns_sql = """SELECT name,type,startsWith(type,'Nullable('),nullIf(default_expression,''),is_in_primary_key,position
+    columns_sql = """WITH (SELECT splitByString(', ', primary_key) FROM system.tables
+        WHERE database={db:String} AND name={tbl:String}) AS keys
+      SELECT name,type,startsWith(type,'Nullable('),nullIf(default_expression,''),
+        is_in_primary_key,position,greatest(indexOf(keys,name),indexOf(keys,concat('`',name,'`')))
       FROM system.columns WHERE database={db:String} AND table={tbl:String} ORDER BY position"""
 
     def run(

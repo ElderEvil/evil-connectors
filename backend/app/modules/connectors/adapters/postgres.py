@@ -191,17 +191,14 @@ class PostgresAdapter:
                 c.is_nullable,
                 c.column_default,
                 c.ordinal_position,
-                EXISTS (
-                    SELECT 1
-                    FROM information_schema.table_constraints tc
-                    JOIN information_schema.key_column_usage kcu
-                      ON tc.constraint_name = kcu.constraint_name
-                     AND tc.constraint_schema = kcu.constraint_schema
-                    WHERE tc.table_schema = c.table_schema
-                      AND tc.table_name = c.table_name
-                      AND tc.constraint_type = 'PRIMARY KEY'
-                      AND kcu.column_name = c.column_name
-                ) AS is_primary_key
+                (
+                    SELECT array_position(p.conkey, c.ordinal_position::smallint)
+                    FROM pg_catalog.pg_constraint p
+                    JOIN pg_catalog.pg_class t ON t.oid = p.conrelid
+                    JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
+                    WHERE n.nspname = c.table_schema AND t.relname = c.table_name
+                      AND p.contype = 'p'
+                ) AS key_position
             FROM information_schema.columns c
             WHERE c.table_schema = %s AND c.table_name = %s
             ORDER BY c.ordinal_position
@@ -214,7 +211,8 @@ class PostgresAdapter:
                 data_type=str(data_type),
                 nullable=str(is_nullable).upper() == "YES",
                 default=None if column_default is None else str(column_default),
-                is_primary_key=bool(is_primary_key),
+                is_primary_key=bool(key_position),
+                primary_key_position=key_position,
                 ordinal_position=int(ordinal_position),
             )
             for (
@@ -223,7 +221,7 @@ class PostgresAdapter:
                 is_nullable,
                 column_default,
                 ordinal_position,
-                is_primary_key,
+                key_position,
             ) in rows
         ]
 
