@@ -381,6 +381,7 @@ function onDeleted() {
             role="tabpanel"
           >
             <SchemaAssistant
+              :driver="connector.driver"
               v-if="selectedTable"
               :key="
                 JSON.stringify([selectedTable.schema, selectedTable.table.name])

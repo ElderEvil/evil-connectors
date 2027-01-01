@@ -30,6 +30,7 @@ const props = defineProps<{
   catalog?: ReturnType<typeof useCatalog>
   selection?: { anchor: number; head: number }
   undo?: { state?: unknown }
+  viewer?: boolean
   disabled?: boolean
   hint?: string
 }>()
@@ -44,6 +45,17 @@ const config = new Compartment()
 let view: EditorView | undefined
 function settings() {
   const dialect = dialectFor(props.driver)
+  if (props.viewer)
+    return [
+      dialect.extension,
+      EditorState.readOnly.of(true),
+      EditorView.editable.of(false),
+      EditorView.lineWrapping,
+      EditorView.contentAttributes.of({
+        tabindex: "0",
+        "aria-readonly": "true",
+      }),
+    ]
   return [
     EditorState.readOnly.of(!!props.disabled),
     EditorView.editable.of(!props.disabled),
@@ -58,59 +70,64 @@ onMounted(() => {
     extensions: [
       config.of(settings()),
       lineNumbers(),
-      history(),
-      props.undo?.state ? historyField.init(() => props.undo!.state) : [],
-      bracketMatching(),
       syntaxHighlighting(classHighlighter),
-      placeholder(props.hint ?? "Enter SQL"),
-      autocompletion({ defaultKeymap: false, override: suggestions }),
       EditorView.contentAttributes.of({
         "aria-label": props.label,
         spellcheck: "false",
         autocapitalize: "off",
       }),
-      keymap.of([
-        ...[-1, 1].map((direction) => ({
-          key: direction < 0 ? "Alt-ArrowUp" : "Alt-ArrowDown",
-          run: () => {
-            const box = host.value!
-            box.style.height =
-              Math.max(96, box.offsetHeight + direction * 32) + "px"
-            return true
-          },
-        })),
-        ...["Ctrl-Enter", "Cmd-Enter"].map((key) => ({
-          key,
-          run: (editor: EditorView) => {
-            closeCompletion(editor)
-            emit("run")
-            return true
-          },
-        })),
-        { key: "Mod-/", run: toggleComment },
-        {
-          key: "Mod-f",
-          run: (editor) => {
-            closeCompletion(editor)
-            return openSearchPanel(editor)
-          },
-        },
-        ...completionKeymap,
-        ...searchKeymap,
-        ...historyKeymap,
-        ...standardKeymap,
-      ]),
-      EditorView.updateListener.of((update) => {
-        if (update.docChanged)
-          emit("update:modelValue", update.state.doc.toString())
-        if (update.docChanged || update.selectionSet) {
-          const { anchor, head } = update.state.selection.main
-          emit("update:selection", { anchor, head })
-        }
-      }),
+      ...(props.viewer ? [] : editingExtensions()),
     ],
   })
 })
+function editingExtensions() {
+  return [
+    history(),
+    props.undo?.state ? historyField.init(() => props.undo!.state) : [],
+    bracketMatching(),
+    placeholder(props.hint ?? "Enter SQL"),
+    autocompletion({ defaultKeymap: false, override: suggestions }),
+    keymap.of([
+      ...[-1, 1].map((direction) => ({
+        key: direction < 0 ? "Alt-ArrowUp" : "Alt-ArrowDown",
+        run: () => {
+          const box = host.value!
+          box.style.height =
+            Math.max(96, box.offsetHeight + direction * 32) + "px"
+          return true
+        },
+      })),
+      ...["Ctrl-Enter", "Cmd-Enter"].map((key) => ({
+        key,
+        run: (editor: EditorView) => {
+          closeCompletion(editor)
+          emit("run")
+          return true
+        },
+      })),
+      { key: "Mod-/", run: toggleComment },
+      {
+        key: "Mod-f",
+        run: (editor) => {
+          closeCompletion(editor)
+          return openSearchPanel(editor)
+        },
+      },
+      ...completionKeymap,
+      ...searchKeymap,
+      ...historyKeymap,
+      ...standardKeymap,
+    ]),
+    EditorView.updateListener.of((update) => {
+      if (update.docChanged)
+        emit("update:modelValue", update.state.doc.toString())
+      if (update.docChanged || update.selectionSet) {
+        const { anchor, head } = update.state.selection.main
+        emit("update:selection", { anchor, head })
+      }
+    }),
+  ]
+}
 watch(
   () => [props.driver, props.disabled],
   () => view?.dispatch({ effects: config.reconfigure(settings()) }),
@@ -134,8 +151,14 @@ onBeforeUnmount(() => {
   <div
     ref="host"
     @keydown.esc="$event.defaultPrevented && $event.stopPropagation()"
-    class="sql-input isolate min-w-0 resize-y overflow-hidden rounded-md border bg-background text-sm font-normal focus-within:ring-2 focus-within:ring-ring"
-    :class="selection ? 'h-44 min-h-24' : 'h-28 min-h-20'"
+    class="sql-input isolate min-w-0 overflow-hidden rounded-md border bg-background text-sm font-normal focus-within:ring-2 focus-within:ring-ring"
+    :class="
+      viewer
+        ? 'sql-viewer'
+        : selection
+          ? 'resize-y h-44 min-h-24'
+          : 'resize-y h-28 min-h-20'
+    "
   ></div>
 </template>
 <style>
@@ -143,6 +166,12 @@ onBeforeUnmount(() => {
   height: 100%;
   color: var(--foreground);
   outline: none;
+}
+.sql-viewer .cm-scroller {
+  max-height: min(55vh, 34rem);
+}
+.sql-viewer .cm-content {
+  user-select: text;
 }
 .sql-input .cm-scroller {
   font-family: var(--font-mono);

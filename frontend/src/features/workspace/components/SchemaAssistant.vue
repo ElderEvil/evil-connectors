@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SqlViewer from "@/features/workspace/components/SqlViewer.vue"
 import { ref } from "vue"
 import { ConnectorsService, type SchemaAnswer } from "@/client"
 import Button from "@/components/ui/Button.vue"
@@ -7,6 +8,7 @@ import Textarea from "@/components/ui/Textarea.vue"
 import { extractErrorMessage } from "@/utils"
 
 const props = defineProps<{
+  driver?: string | null
   connectorId: string
   schemaName: string
   table: string
@@ -76,9 +78,7 @@ async function ask() {
         <h3 class="break-words font-medium">{{ turn.question }}</h3>
         <p class="whitespace-pre-wrap break-words text-sm">{{ turn.answer }}</p>
         <template v-if="turn.sql">
-          <pre
-            class="overflow-auto rounded-md bg-muted p-3 text-sm"
-          ><code>{{ turn.sql }}</code></pre>
+          <SqlViewer :sql="turn.sql" :driver="driver" />
           <Button variant="outline" @click="emit('review', turn.sql)"
             >Review in SQL console</Button
           >
