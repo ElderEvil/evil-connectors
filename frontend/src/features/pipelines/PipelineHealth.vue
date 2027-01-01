@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue"
+import { computed, watch } from "vue"
 import { useQuery } from "@tanstack/vue-query"
 import { PipelinesService } from "@/client"
 import { useAuth } from "@/stores/auth"
@@ -10,6 +10,12 @@ const { data, isError } = useQuery({
   refetchInterval: 15000,
   gcTime: 0,
 })
+const emit = defineEmits<{ kuma: [available: boolean] }>()
+watch(
+  () => data.value?.kuma_available,
+  (value) => emit("kuma", !!value),
+  { immediate: true },
+)
 </script>
 <template>
   <RouterLink

@@ -1,13 +1,20 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
+from limits import RateLimitItemPerMinute
+from limits.storage import MemoryStorage
+from limits.strategies import FixedWindowRateLimiter
 
 from app.modules.connectors.routes import Connectors
 from app.modules.pipelines import jev
 from app.modules.pipelines.schemas import (
     DestinationCheck,
     FailureAssessment,
+    KumaResult,
+    KumaTest,
     MetricWindow,
     PartitionLag,
     PipelineCreate,
@@ -18,7 +25,27 @@ from app.modules.pipelines.schemas import (
 )
 from app.modules.pipelines.service import PipelineService
 
-router = APIRouter(prefix="/pipelines", tags=["pipelines"])
+
+class PipelineRoute(APIRoute):
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def handle(request: Request) -> Response:
+            try:
+                return await handler(request)
+            except RequestValidationError as exc:
+                # FastAPI includes the entire request in missing-field errors.
+                # Keep field diagnostics without echoing SQL or Push links.
+                errors = [
+                    {"loc": error["loc"], "type": error["type"], "msg": error["msg"]}
+                    for error in exc.errors()
+                ]
+                raise HTTPException(422, detail=errors) from None
+
+        return handle
+
+
+router = APIRouter(prefix="/pipelines", tags=["pipelines"], route_class=PipelineRoute)
 
 
 def service(connectors: Connectors, response: Response) -> PipelineService:
@@ -40,6 +67,17 @@ def list_pipelines(service: Pipelines) -> list[PipelinePublic]:
 @router.post("/", status_code=201)
 def create_pipeline(service: Pipelines, body: PipelineCreate) -> PipelinePublic:
     return PipelinePublic.model_validate(service.create(body), from_attributes=True)
+
+
+_tests = FixedWindowRateLimiter(MemoryStorage())
+_limit = RateLimitItemPerMinute(3)
+
+
+@router.post("/kuma-test")
+def test_kuma(service: Pipelines, body: KumaTest) -> KumaResult:
+    if not _tests.hit(_limit, str(service.uid)):
+        raise HTTPException(429, "Try again in a minute.")
+    return KumaResult(accepted=service.test_kuma(body))
 
 
 @router.post("/{pid}/run")

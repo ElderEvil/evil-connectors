@@ -6,6 +6,8 @@ from evillab_kit.types import UTCDateTime
 from sqlalchemy import JSON, Text
 from sqlmodel import Field, SQLModel
 
+from app.core.config import settings
+
 
 class Pipeline(BaseUUIDModel, table=True):
     user_id: UUID = Field(foreign_key="user.id", ondelete="CASCADE", index=True)
@@ -31,6 +33,19 @@ class Pipeline(BaseUUIDModel, table=True):
     last_rows: int | None = None
     last_output: str | None = None
     last_error: str | None = None
+    kuma_token_encrypted: str | None = Field(
+        default=None, sa_type=Text, repr=False, exclude=True
+    )
+    kuma_attempt: UUID | None = None
+    kuma_delivery_failed: bool | None = None
+
+    @property
+    def kuma_enabled(self) -> bool:
+        return bool(settings.UPTIME_KUMA_URL and self.kuma_token_encrypted)
+
+    @property
+    def kuma_failed(self) -> bool:
+        return self.kuma_enabled and self.kuma_delivery_failed is True
 
 
 class PipelineRun(BaseUUIDModel, table=True):

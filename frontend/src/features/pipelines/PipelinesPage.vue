@@ -14,6 +14,7 @@ import { useQuery, useQueryClient } from "@tanstack/vue-query"
 import {
   List,
   Network,
+  Bell,
   ChevronDown,
   ArrowRight,
   Play,
@@ -32,6 +33,7 @@ import { handleError } from "@/utils"
 const PipelineCanvas = defineAsyncComponent(
   () => import("./PipelineCanvas.vue"),
 )
+const kumaAvailable = ref(false)
 const canvas = ref(false)
 const { user } = useAuth()
 const { showErrorToast } = useCustomToast()
@@ -241,7 +243,7 @@ function toggle(job: PipelinePublic) {
       </div>
       <Button @click="form = {}"><Plus />New pipeline</Button>
     </header>
-    <PipelineHealth />
+    <PipelineHealth @kuma="kumaAvailable = $event" />
     <div v-if="data" class="flex items-center justify-between gap-2">
       <h2 class="text-sm font-semibold">
         {{ data.length }} {{ data.length === 1 ? "pipeline" : "pipelines" }}
@@ -296,6 +298,20 @@ function toggle(job: PipelinePublic) {
     >
       <header class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="break-all font-semibold">{{ job.name }}</h2>
+        <span
+          v-if="job.kuma_enabled"
+          class="mr-auto flex items-center gap-1 text-xs"
+          :class="job.kuma_failed ? 'text-red' : 'text-muted-foreground'"
+          :title="
+            job.kuma_failed
+              ? 'Edit the pipeline to check the Push link and send a test.'
+              : 'Uptime Kuma alerts enabled'
+          "
+        >
+          <Bell class="size-3.5" /> Kuma{{
+            job.kuma_failed ? " · Last alert failed" : ""
+          }}
+        </span>
         <span
           class="rounded-full bg-muted px-3 py-1 text-xs capitalize"
           :class="{
@@ -555,6 +571,7 @@ function toggle(job: PipelinePublic) {
       @confirm="decide(true)"
     />
     <PipelineForm
+      :kuma-available="kumaAvailable"
       v-if="form"
       v-bind="form"
       :job="data?.find((j) => j.id === form?.job?.id) ?? form.job"

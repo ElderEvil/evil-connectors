@@ -7,6 +7,7 @@ from uuid import UUID
 from evillab_kit import AccessDenied, Conflict, InvalidInput, NotFound, utcnow
 from sqlmodel import Session
 
+from app.core.config import settings
 from app.core.crypto import decrypt_secret, encrypt_secret
 from app.modules.connectors.adapters import DRIVERS
 from app.modules.connectors.adapters.base import ReadWindow
@@ -15,7 +16,7 @@ from app.modules.connectors.adapters.sql import insert_target, validate_read_onl
 from app.modules.connectors.repository import ConnectorRepository
 from app.modules.connectors.service import ConnectorService
 from app.modules.execution.service import ExecutionService, TransferInputError
-from app.modules.pipelines import diagnostics, jev
+from app.modules.pipelines import diagnostics, jev, kuma
 from app.modules.pipelines.models import Pipeline, PipelineRun
 from app.modules.pipelines.repository import PipelineRepository
 from app.modules.pipelines.schemas import (
@@ -23,6 +24,7 @@ from app.modules.pipelines.schemas import (
     FailureAssessment,
     FailureEvidence,
     FailurePhase,
+    KumaTest,
     MetricWindow,
     PartitionLag,
     PipelineCreate,
@@ -51,9 +53,10 @@ def _interrupt(repo: PipelineRepository, item: Pipeline) -> None:
 
 def recover_interrupted(session: Session) -> None:
     repo = PipelineRepository(session)
-    for item in repo.abandoned(utcnow() - RESERVATION):
+    items = repo.abandoned(utcnow() - RESERVATION)
+    for item in items:
         _interrupt(repo, item)
-    session.commit()
+    kuma.commit_results(session, items)
 
 
 class PipelineService:
@@ -135,12 +138,20 @@ class PipelineService:
         else:
             insert_target(body.target, ["id"])
         item = Pipeline(
-            **body.model_dump(exclude={"sql", "name"}),
+            **body.model_dump(exclude={"sql", "name", "kuma_url"}),
             name=body.name.strip(),
             user_id=self.uid,
             sql_encrypted=encrypt_secret(sql),
         )
         self._check(item)
+        if "kuma_url" in body.model_fields_set:
+            target = previous or item
+            target.kuma_token_encrypted = (
+                kuma.encrypted_token(body.kuma_url)
+                if body.kuma_url is not None
+                else None
+            )
+            target.kuma_attempt = target.kuma_delivery_failed = None
         if previous:
             if previous.watermark is not None and (
                 decrypt_secret(previous.sql_encrypted) != sql
@@ -192,6 +203,17 @@ class PipelineService:
             previous.last_error = None
             return self._save(previous)
         return self._save(item)
+
+    def test_kuma(self, body: KumaTest) -> bool:
+        item = self._owned(body.pipeline_id) if body.pipeline_id else None
+        secret = item.kuma_token_encrypted if item else None
+        if body.kuma_url is not None:
+            secret = kuma.encrypted_token(body.kuma_url)
+        if not secret or not settings.UPTIME_KUMA_URL:
+            raise InvalidInput("Provide a Kuma Push link")
+        name = (body.name or "").strip() or (item.name if item else "Pipeline")
+        self.repo.session.close()
+        return kuma.send(secret, name, "Test")
 
     def history(self, pid: UUID):
         return self.repo.history(self.uid, pid)
@@ -334,6 +356,7 @@ class PipelineService:
         beat = self.repo.heartbeat()
         jobs = self.all()
         return PipelineOverview(
+            kuma_available=bool(settings.UPTIME_KUMA_URL),
             online=bool(
                 beat and datetime.now(UTC) - beat.seen_at < timedelta(seconds=60)
             ),
@@ -351,6 +374,8 @@ class PipelineService:
             if item.last_run and item.last_run >= utcnow() - RESERVATION:
                 raise InvalidInput("Pipeline already running")
             _interrupt(self.repo, item)
+            kuma.commit_results(self.repo.session, [item])
+            return self._locked(pid)
         return item
 
     def _reserved(self, pid: UUID, started: datetime) -> Pipeline:
@@ -400,6 +425,10 @@ class PipelineService:
     def run(self, pid: UUID) -> Pipeline:
         item = self._locked(pid)
         return self._execute(item, "retry" if item.status == "failed" else "manual")
+
+    def _finish(self, item: Pipeline) -> Pipeline:
+        kuma.commit_results(self.repo.session, [item])
+        return item
 
     def _batch(self, item: Pipeline, trigger: str) -> Pipeline:
         # Hold the row lock through this bounded transfer. A worker crash rolls
@@ -461,7 +490,7 @@ class PipelineService:
                 and item.status == "succeeded"
             ):
                 # Idle polling must not fill history or hide the last real batch.
-                return self._save(item)
+                return self._finish(item)
             item.status = "succeeded"
             item.retry_count = 0
             item.last_error = None
@@ -477,7 +506,7 @@ class PipelineService:
         run.output = item.last_output
         run.error = item.last_error
         self.repo.record(run)
-        return self._save(item)
+        return self._finish(item)
 
     def _execute(self, item: Pipeline, trigger: str = "scheduled") -> Pipeline:
         if item.stream:
@@ -551,7 +580,7 @@ class PipelineService:
         run.status = item.status
         if run.status == "succeeded":
             run.phase = "completed"
-        return self._save(item)
+        return self._finish(item)
 
 
 def heartbeat(session: Session) -> None:
@@ -582,7 +611,7 @@ def run_due(session: Session) -> bool:
                 error=item.last_error,
             )
         )
-        session.commit()
+        kuma.commit_results(session, [item])
         return True
     actor = Principal(user_id=owner.id, is_superuser=owner.is_superuser)
     PipelineService(ConnectorService(ConnectorRepository(session), actor))._execute(
