@@ -2,7 +2,7 @@ import uuid
 from typing import Annotated
 
 from evillab_kit import MessageResponse, Pagination
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import PlainTextResponse
 
 from app.api.deps import SessionDep, TokenDep, get_current_user
@@ -24,10 +24,12 @@ from app.modules.connectors.schemas import (
     ConnectorsPublic,
     ConnectorTest,
     ConnectorUpdate,
+    EditPage,
     ExecuteRequest,
     QueryRequest,
     QueryResult,
     Relationships,
+    RowBatch,
     StatementResult,
     TableRowsResult,
 )
@@ -251,3 +253,27 @@ def read_prowler_report(connection_id: uuid.UUID, connectors: Connectors) -> Pro
             503, "Kubernetes report unavailable.", headers=headers
         ) from None
     return ProwlerCSV(report, headers=headers)
+
+
+@router.get("/{connector_id}/edit-rows")
+def read_edit_page(
+    execution: Execution,
+    connector_id: uuid.UUID,
+    schema: str,
+    table: str,
+    response: Response,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> EditPage:
+    response.headers["Cache-Control"] = "no-store"
+    return execution.edit_page(connector_id, schema, table, offset)
+
+
+@router.post("/{connector_id}/edit-rows", max_body_size=1048576)
+def save_rows(
+    execution: Execution,
+    connector_id: uuid.UUID,
+    schema: str,
+    table: str,
+    batch: RowBatch,
+) -> StatementResult:
+    return execution.save_rows(connector_id, schema, table, batch)

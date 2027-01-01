@@ -24,6 +24,8 @@ const props = withDefaults(
   defineProps<{
     columns: string[]
     rows: unknown[][]
+    editCell?: (row: number, column: number) => void
+    beforeSort?: () => boolean
     emptyMessage?: string
     duration?: number
     partial?: "page" | "limit"
@@ -68,7 +70,13 @@ const cell = computed(
     selected.value &&
     visible.value[selected.value.row]?.[selected.value.column],
 )
+function openCell(row: number, column: number) {
+  if (props.editCell)
+    props.editCell(props.rows.indexOf(visible.value[row]), column)
+  else inspecting.value = true
+}
 function toggleSort(column: number) {
+  if (props.beforeSort && !props.beforeSort()) return
   sort.value =
     sort.value?.column !== column
       ? { column, direction: 1 }
@@ -110,6 +118,7 @@ function fit(column: number, initial = false) {
 watch(
   () => [props.columns, props.rows],
   (_, previous) => {
+    if (previous && props.editCell) return
     widths.value = []
     props.columns.forEach((_, i) => fit(i, true))
     if (previous) {
@@ -121,6 +130,7 @@ watch(
   { immediate: true },
 )
 watch(visible, () => {
+  if (props.editCell && first.value < visible.value.length) return
   first.value = 0
   if (scroller.value) scroller.value.scrollTop = 0
   selected.value = undefined
@@ -202,7 +212,7 @@ function key(e: KeyboardEvent, row: number, column: number) {
   }
   const step = arrows[e.key]
   if (step) void focusCell(row + step[0], column + step[1])
-  else if (e.key === "Enter") inspecting.value = true
+  else if (e.key === "Enter") openCell(row, column)
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c")
     void copy("cell")
   else return
@@ -242,7 +252,7 @@ function close() {
           partial === "page" ? "This page only" : "Truncated · loaded rows only"
         }}</span
       >
-      <div class="ml-auto">
+      <div v-if="!editCell" class="ml-auto">
         <GridActions
           :selected="!!selected"
           :scope="scope"
@@ -368,12 +378,23 @@ function close() {
               "
               @focus="selected = { row: first + index, column: i }"
               @click="selected = { row: first + index, column: i }"
-              @dblclick="inspecting = true"
+              @dblclick="openCell(first + index, i)"
               @keydown="key($event, first + index, i)"
             >
-              {{ display(row[i]) }}
+              <slot
+                name="cell"
+                :row="rows.indexOf(row)"
+                :column="i"
+                :value="row[i]"
+                v-if="editCell"
+              />
+              <template v-else>{{ display(row[i]) }}</template>
               <button
-                v-if="selected?.row === first + index && selected.column === i"
+                v-if="
+                  !editCell &&
+                  selected?.row === first + index &&
+                  selected.column === i
+                "
                 type="button"
                 tabindex="-1"
                 aria-label="View value"

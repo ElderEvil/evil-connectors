@@ -11,6 +11,8 @@ Open a connection and choose **Manage access**. Owners and administrators can gr
 
 Access applies to the whole connection, including any schemas the source credentials can reach. Changes to a saved connection also affect its shared users and keys. Review access before changing the source. Use a dedicated PostgreSQL role with limited privileges. Restrict backend network access and keep the application database separate from shared sources.
 
+[PostgreSQL row editing](results-grid.md#edit-postgresql-rows) requires write access both to load the editable page and to save it. The same rule applies to connection API keys. Personal MCP tokens cannot use these endpoints. Signed-in history shows counts by operation and never records cell values. API key activity stays metadata-only.
+
 ## Coding assistants and API keys
 
 Give the key a descriptive name, choose a lifetime from 1 to 365 days (default 30), and select **Create key**. Copy the token before closing the dialog. The server stores only its digest. Store the token in the client’s secret store. Use HTTPS outside local development.

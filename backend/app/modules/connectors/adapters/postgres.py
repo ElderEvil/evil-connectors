@@ -42,6 +42,11 @@ _CONNECT_TIMEOUT = 5
 _STATEMENT_TIMEOUT_MS = 15_000
 
 
+def bound_identifier(*parts: str) -> sql.Identifier:
+    # psycopg processes % placeholders even inside quoted names when binding.
+    return sql.Identifier(*(part.replace("%", "%%") for part in parts))
+
+
 @dataclass(frozen=True)
 class PostgresAdapter:
     """PostgreSQL adapter backed by psycopg."""
@@ -212,8 +217,8 @@ class PostgresAdapter:
         offset: int,
     ) -> TableRowsResult:
         statement = sql.SQL("SELECT * FROM {}.{} LIMIT %s OFFSET %s").format(
-            sql.Identifier(schema),
-            sql.Identifier(table),
+            bound_identifier(schema),
+            bound_identifier(table),
         )
         start = time.perf_counter()
         try:

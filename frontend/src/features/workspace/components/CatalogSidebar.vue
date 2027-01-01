@@ -18,6 +18,11 @@ const {
   selectedTable,
   selectTable,
 } = catalog
+function switchSchema(event: Event) {
+  const select = event.target as HTMLSelectElement
+  if (catalog.leaveRows()) selectedSchema.value = select.value
+  else select.value = selectedSchema.value
+}
 </script>
 
 <template>
@@ -35,7 +40,8 @@ const {
       </Label>
       <select
         id="catalog-schema"
-        v-model="selectedSchema"
+        :value="selectedSchema"
+        @change="switchSchema"
         class="h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] dark:bg-input/30"
       >
         <option v-for="schema in schemas" :key="schema" :value="schema">

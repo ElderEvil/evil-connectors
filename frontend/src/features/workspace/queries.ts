@@ -22,6 +22,7 @@ export function useCatalog(
   connectorId: string,
   enabled: () => boolean,
   initialSchema?: string,
+  leaveRows = () => true,
 ) {
   const queryClient = useQueryClient()
   const selectedSchema = ref(initialSchema || "public")
@@ -124,7 +125,11 @@ export function useCatalog(
   watch(
     schemas,
     (list) => {
-      if (list.length > 0 && !list.includes(selectedSchema.value)) {
+      if (
+        list.length > 0 &&
+        !list.includes(selectedSchema.value) &&
+        leaveRows()
+      ) {
         selectedSchema.value = list[0] ?? "public"
       }
     },
@@ -138,6 +143,7 @@ export function useCatalog(
   })
 
   function selectTable(table: CatalogTable) {
+    if (!leaveRows()) return
     selectedTable.value = { schema: selectedSchema.value, table }
     offset.value = 0
     if (!["assistant", "schema"].includes(activeTab.value))
@@ -175,6 +181,7 @@ export function useCatalog(
     })
   }
   return {
+    leaveRows,
     selectedSchema,
     selectedTable,
     tableSearch,

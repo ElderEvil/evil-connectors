@@ -6,7 +6,13 @@ import Skeleton from "@/components/ui/Skeleton.vue"
 import { Table2, ChevronLeft, ChevronRight } from "lucide-vue-next"
 import ResultGrid from "./ResultGrid.vue"
 import type { useCatalog } from "../queries"
-const { catalog } = defineProps<{ catalog: ReturnType<typeof useCatalog> }>()
+import { computed, ref } from "vue"
+import type { ConnectorPublic } from "@/client"
+import RowEditor from "./RowEditor.vue"
+const { catalog, connector } = defineProps<{
+  connector: ConnectorPublic
+  catalog: ReturnType<typeof useCatalog>
+}>()
 const {
   selectedTable,
   columnsData,
@@ -17,6 +23,29 @@ const {
   previousPage,
   nextPage,
 } = catalog
+const editing = ref(false)
+const editor = ref<InstanceType<typeof RowEditor>>()
+const reason = computed(() => {
+  if (connector.driver !== "postgres") return "Editing requires PostgreSQL."
+  if (!connector.can_write) return "This connection is read-only."
+  if (selectedTable.value?.table.kind !== "table") return "Views are read-only."
+  if (!columnsData.value) return "Checking the primary key…"
+  return columnsData.value.columns.some((c) => c.is_primary_key)
+    ? ""
+    : "Editing requires a primary key."
+})
+function leave() {
+  if (!editing.value) return true
+  if (editor.value && !editor.value.canLeave()) return false
+  editing.value = false
+  return true
+}
+function pageBy(back: boolean) {
+  if (!leave()) return
+  if (back) previousPage()
+  else nextPage()
+}
+defineExpose({ leave })
 </script>
 
 <template>
@@ -41,7 +70,18 @@ const {
           {{ selectedTable.schema }}.{{ selectedTable.table.name }}
         </span>
       </div>
-      <span v-if="rowsData" class="text-xs text-muted-foreground">
+      <span v-if="reason" class="text-xs text-muted-foreground">{{
+        reason
+      }}</span>
+      <Button
+        v-else
+        size="sm"
+        :aria-pressed="editing"
+        :variant="editing ? 'secondary' : 'outline'"
+        @click="editing ? leave() : (editing = true)"
+        >Edit rows</Button
+      >
+      <span v-if="rowsData && !editing" class="text-xs text-muted-foreground">
         {{ rowsData.row_count }} rows · {{ rowsData.duration_ms }} ms
       </span>
     </div>
@@ -74,7 +114,20 @@ const {
       </div>
     </details>
 
-    <Alert v-if="rowsError" variant="destructive">
+    <RowEditor
+      v-if="editing"
+      ref="editor"
+      :connector="connector"
+      :schema="selectedTable.schema"
+      :table="selectedTable.table.name"
+      :offset="offset"
+      @saved="
+        editing = false;
+        catalog.invalidateCatalog()
+      "
+      @page="pageBy"
+    />
+    <Alert v-else-if="rowsError" variant="destructive">
       Failed to load rows for this table.
     </Alert>
 
