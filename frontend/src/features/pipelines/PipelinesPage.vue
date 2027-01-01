@@ -7,21 +7,11 @@ import type { Link } from "./pipelineLinks"
 import PipelineConfirmation from "./PipelineConfirmation.vue"
 import FailureTriage from "./FailureTriage.vue"
 import PipelineMetrics from "./PipelineMetrics.vue"
-import StreamMonitor from "./StreamMonitor.vue"
+import PipelineRow from "./PipelineRow.vue"
 import PipelineHealth from "./PipelineHealth.vue"
 import { type PipelinePublic } from "@/client"
 import { useQuery, useQueryClient } from "@tanstack/vue-query"
-import {
-  List,
-  Network,
-  Bell,
-  ChevronDown,
-  ArrowRight,
-  Play,
-  Plus,
-  Trash2,
-  Workflow,
-} from "lucide-vue-next"
+import { List, Network, ChevronDown, Plus, Workflow } from "lucide-vue-next"
 import { ConnectorsService, PipelinesService as api } from "@/client"
 import { useAuth } from "@/stores/auth"
 import Button from "@/components/ui/Button.vue"
@@ -233,22 +223,24 @@ function toggle(job: PipelinePublic) {
 }
 </script>
 <template>
-  <section class="space-y-6">
+  <section class="space-y-3">
     <header class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 class="text-2xl font-semibold">Pipelines</h1>
-        <p class="mt-1 max-w-prose text-sm text-muted-foreground">
-          Transfer query results or stream Kafka events into a table.
-        </p>
-      </div>
-      <Button @click="form = {}"><Plus />New pipeline</Button>
-    </header>
-    <PipelineHealth @kuma="kumaAvailable = $event" />
-    <div v-if="data" class="flex items-center justify-between gap-2">
-      <h2 class="text-sm font-semibold">
-        {{ data.length }} {{ data.length === 1 ? "pipeline" : "pipelines" }}
-      </h2>
-      <div class="flex gap-1 rounded-lg border bg-card p-1">
+      <h1 class="text-2xl font-semibold">Pipelines</h1>
+      <span
+        v-if="data"
+        class="mr-auto rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums"
+        >{{ data.length
+        }}<span class="sr-only">
+          {{ data.length === 1 ? "pipeline" : "pipelines" }}</span
+        ></span
+      >
+      <Button class="order-1 ml-auto sm:order-2 sm:ml-0" @click="form = {}"
+        ><Plus />New pipeline</Button
+      >
+      <div
+        v-if="data"
+        class="order-2 flex gap-1 rounded-lg border bg-card p-1 sm:order-1"
+      >
         <Button
           size="sm"
           :variant="canvas ? 'ghost' : 'secondary'"
@@ -264,7 +256,8 @@ function toggle(job: PipelinePublic) {
           ><Network />Canvas</Button
         >
       </div>
-    </div>
+    </header>
+    <PipelineHealth @kuma="kumaAvailable = $event" />
     <PipelineMetrics v-if="data?.length && !canvas" />
     <p v-if="isError || unavailable" role="alert" class="text-red">
       Could not load pipelines or connections.
@@ -291,173 +284,32 @@ function toggle(job: PipelinePublic) {
       :live="live"
       @inspect="history = $event"
     />
-    <article
-      v-for="job in canvas ? [] : data"
-      :key="job.id"
-      class="space-y-3 rounded-xl border bg-card p-5"
+    <div
+      v-if="!canvas && data?.length"
+      class="divide-y rounded-xl border bg-card"
     >
-      <header class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="break-all font-semibold">{{ job.name }}</h2>
-        <span
-          v-if="job.kuma_enabled"
-          class="mr-auto flex items-center gap-1 text-xs"
-          :class="job.kuma_failed ? 'text-red' : 'text-muted-foreground'"
-          :title="
-            job.kuma_failed
-              ? 'Edit the pipeline to check the Push link and send a test.'
-              : 'Uptime Kuma alerts enabled'
-          "
-        >
-          <Bell class="size-3.5" /> Kuma{{
-            job.kuma_failed ? " · Last alert failed" : ""
-          }}
-        </span>
-        <span
-          class="rounded-full bg-muted px-3 py-1 text-xs capitalize"
-          :class="{
-            'text-green': job.status === 'succeeded',
-            'text-red': job.status === 'failed',
-          }"
-          >{{ job.status }}</span
-        >
-      </header>
-      <p
-        role="status"
-        v-if="live.get(job.id)?.status === 'running'"
-        class="text-sm text-lavender"
-      >
-        {{ live.get(job.id)?.phase }} · {{ live.get(job.id)?.seconds }}s elapsed
-      </p>
-      <div class="flex flex-wrap items-center gap-2 break-all text-sm">
-        <span>{{ names.get(job.source_id) || "Unavailable" }}</span
-        ><ArrowRight class="size-4 text-lavender" /><span
-          >{{ names.get(job.destination_id) || "Unavailable" }} ·
-          {{ job.bucket ? job.bucket + "/" : "" }}{{ job.target }}</span
-        >
-      </div>
       <div
-        v-if="job.stream"
-        class="grid gap-1 break-all text-sm text-muted-foreground"
+        aria-hidden="true"
+        class="pipeline-columns hidden rounded-t-xl bg-muted/40 py-2 text-xs font-medium text-muted-foreground xl:grid"
       >
-        <p>
-          {{ job.stream.topic }} · Partition {{ job.stream.partition }} · Batch
-          {{ job.stream.batch_size }} ·
-          <span class="text-lavender"
-            >Next offset
-            {{
-              job.next_offset ??
-              (job.stream.start === "latest" ? "Latest" : "Earliest")
-            }}</span
-          >
-        </p>
-        <StreamMonitor :job="job" />
+        <span class="pl-6">Pipeline</span><span>Source → Destination</span
+        ><span>Schedule</span><span>Last run</span><span>Status</span
+        ><span class="text-right">Actions</span>
       </div>
-      <p v-else class="text-sm text-muted-foreground">
-        {{
-          job.interval_minutes
-            ? "Every " +
-              job.interval_minutes +
-              " min · " +
-              (job.next_run
-                ? "Next run " + new Date(job.next_run).toLocaleString()
-                : "Paused")
-            : "Manual only"
-        }}
-      </p>
-      <div
-        v-if="job.watermark_column || job.upsert_key"
-        class="flex flex-wrap gap-2 text-xs"
-      >
-        <span v-if="job.watermark_column" class="rounded-md bg-muted px-2 py-1"
-          >Watermark · {{ job.watermark_column }} ·
-          {{ job.watermark ?? "Start" }}</span
-        >
-        <span v-if="job.upsert_key" class="rounded-md bg-muted px-2 py-1"
-          >Upsert · {{ job.upsert_key }}</span
-        >
-      </div>
-      <p v-if="job.last_run" class="break-all text-sm text-muted-foreground">
-        Last run {{ new Date(job.last_run).toLocaleString()
-        }}<template v-if="job.last_rows != null">
-          · {{ job.last_rows }} rows
-          <span v-if="job.last_output">· {{ job.last_output }}</span></template
-        >
-      </p>
-      <p v-if="job.last_error" class="text-sm text-red">
-        {{ job.last_error }}
-      </p>
-      <div class="flex flex-wrap items-center gap-2">
-        <Button
-          size="sm"
-          :disabled="busy || job.status === 'running'"
-          @click="pending = { job, kind: 'run' }"
-          ><Play />{{ job.status === "failed" ? "Retry" : "Run now" }}</Button
-        >
-        <Button
-          size="sm"
-          variant="outline"
-          :disabled="busy"
-          v-if="!job.stream"
-          @click="inspect(job.id)"
-          >Review SQL</Button
-        ><Button
-          v-if="job.stream || job.interval_minutes"
-          size="sm"
-          variant="outline"
-          :disabled="busy || job.status === 'running'"
-          @click="toggle(job)"
-          >{{
-            job.next_run
-              ? "Pause"
-              : job.stream
-                ? "Start stream"
-                : "Enable schedule"
-          }}</Button
-        >
-        <Button
-          v-if="job.next_offset != null"
-          variant="outline"
-          size="sm"
-          :disabled="busy"
-          @click="pending = { job, kind: 'offset' }"
-          >Reset offset</Button
-        >
-        <Button
-          v-if="job.watermark != null"
-          variant="outline"
-          size="sm"
-          :disabled="busy || job.status === 'running'"
-          @click="pending = { job, kind: 'watermark' }"
-          >Reset watermark</Button
-        >
-        <Button variant="outline" size="sm" @click="history = job.id"
-          >History</Button
-        >
-        <Button
-          variant="ghost"
-          size="sm"
-          :disabled="busy || job.status === 'running'"
-          @click="edit(job)"
-          >Edit</Button
-        >
-        <Button
-          variant="ghost"
-          size="sm"
-          :disabled="busy"
-          @click="edit(job, true)"
-          >Duplicate</Button
-        >
-        <Button
-          class="ml-auto"
-          size="icon-sm"
-          variant="ghost"
-          :aria-label="'Delete ' + job.name"
-          :disabled="busy"
-          @click="pending = { job, kind: 'delete' }"
-          ><Trash2
-        /></Button>
-      </div>
-    </article>
+      <PipelineRow
+        v-for="job in data"
+        :key="job.id"
+        :job="job"
+        :names="names"
+        :progress="live.get(job.id)"
+        :busy="busy"
+        @request="pending = { job, kind: $event }"
+        @toggle="toggle(job)"
+        @history="history = job.id"
+        @inspect="inspect(job.id)"
+        @edit="edit(job, $event)"
+      />
+    </div>
     <p class="text-xs text-muted-foreground">
       Scheduled transfers require a running pipeline worker. Full append runs
       can repeat rows.
@@ -581,3 +433,16 @@ function toggle(job: PipelinePublic) {
     />
   </section>
 </template>
+
+<style>
+.pipeline-columns {
+  column-gap: 0.75rem;
+  padding-inline: 0.75rem;
+  @media (min-width: 80rem) {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.55fr) minmax(
+        7.5rem,
+        0.6fr
+      ) minmax(7rem, 0.55fr) minmax(6.25rem, 0.48fr) 10rem;
+  }
+}
+</style>

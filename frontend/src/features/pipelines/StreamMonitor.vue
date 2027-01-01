@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue"
+import { computed } from "vue"
 import { useQuery } from "@tanstack/vue-query"
 import { PipelinesService, type PipelinePublic } from "@/client"
+import PipelineTime from "./PipelineTime.vue"
 import Button from "@/components/ui/Button.vue"
 import { useAuth } from "@/stores/auth"
 const props = defineProps<{ job: PipelinePublic }>()
@@ -22,31 +23,9 @@ const { data, isError, isFetching, refetch } = useQuery({
   retry: false,
   gcTime: 0,
 })
-const seconds = ref(0)
-watch(
-  () => props.job.retry_count && props.job.next_run,
-  (next, _, cleanup) => {
-    if (!next) return
-    const tick = () => {
-      seconds.value = Math.ceil((Date.parse(next) - Date.now()) / 1000)
-    }
-    tick()
-    const timer = setInterval(tick, 1000)
-    cleanup(() => clearInterval(timer))
-  },
-  { immediate: true },
-)
 </script>
 <template>
-  <div class="flex flex-wrap items-center gap-x-3 gap-y-1 break-normal">
-    <span v-if="!job.next_run">Paused</span>
-    <span v-else-if="job.retry_count" class="text-peach"
-      >Retry {{ job.retry_count }} of 3
-      {{ seconds > 0 ? "in " + seconds + "s" : "· Awaiting worker" }}</span
-    >
-    <span v-else
-      >Enabled · Next poll {{ new Date(job.next_run).toLocaleString() }}</span
-    >
+  <div class="flex flex-wrap items-center gap-2 text-xs">
     <Button
       variant="outline"
       size="sm"
@@ -71,7 +50,7 @@ watch(
           : "No checkpoint yet"
       }}</span>
       <span>Earliest {{ data.earliest }} · End {{ data.end }}</span>
-      <span>Checked {{ new Date(data.observed_at).toLocaleTimeString() }}</span>
+      <span>Checked <PipelineTime :value="data.observed_at" /></span>
     </div>
   </div>
 </template>

@@ -117,14 +117,22 @@ function inspect(event: PointerEvent) {
   <section
     v-if="data && (!compact || total.succeeded + total.failed)"
     aria-label="Pipeline activity"
-    class="min-w-0 rounded-xl border bg-card px-4 py-3 text-sm tabular-nums"
+    class="min-w-0 text-sm tabular-nums"
+    :class="
+      total.succeeded + total.failed
+        ? 'rounded-xl border bg-card px-3 py-2'
+        : 'border-t pt-2'
+    "
   >
-    <div
-      class="flex flex-col items-start justify-between gap-2 sm:flex-row sm:items-center"
-    >
-      <span class="text-xs text-muted-foreground"
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <span
+        v-if="total.succeeded + total.failed"
+        class="text-xs text-muted-foreground"
         >{{ range }} · {{ count }} {{ count === 1 ? "run" : "runs" }} ·
         {{ (current?.rows ?? total.rows).toLocaleString() }} rows</span
+      >
+      <span v-else class="text-xs text-muted-foreground"
+        >No completed runs in the last {{ period }}.</span
       >
       <div v-if="!compact" class="flex gap-1 rounded-lg bg-muted p-1">
         <button
@@ -145,19 +153,23 @@ function inspect(event: PointerEvent) {
     </div>
     <div
       v-if="total.succeeded + total.failed"
-      class="mt-2 grid grid-cols-2 gap-4 sm:grid-cols-4"
+      class="mt-2 grid grid-cols-2 gap-4 sm:grid-cols-4 lg:gap-x-8"
     >
-      <div v-for="chart in charts" :key="chart.label" class="min-w-0">
+      <div
+        v-for="chart in charts"
+        :key="chart.label"
+        class="grid min-w-0 grid-cols-[1fr_auto] items-center gap-x-1"
+      >
         <div class="text-xs text-muted-foreground">{{ chart.label }}</div>
         <div
           class="break-all font-semibold"
-          :class="[chart.color, compact ? '' : 'text-xl']"
+          :class="[chart.color, compact ? '' : 'text-base']"
         >
           {{ chart.value }}
         </div>
         <div
-          class="relative mt-1 focus-within:ring-1 flex items-end gap-px border-b"
-          :class="[chart.color, compact ? 'h-5' : 'h-12']"
+          class="col-span-2 relative mt-1 focus-within:ring-1 flex items-end gap-px border-b"
+          :class="[chart.color, compact ? 'h-5' : 'h-9']"
           @pointermove="inspect"
           @pointerdown="inspect"
           @pointerleave="selected = undefined"
@@ -192,9 +204,6 @@ function inspect(event: PointerEvent) {
         </div>
       </div>
     </div>
-    <p v-else class="mt-1 text-muted-foreground">
-      No completed runs in this window.
-    </p>
   </section>
   <p v-else-if="isError" class="text-sm text-muted-foreground">
     Pipeline metrics unavailable

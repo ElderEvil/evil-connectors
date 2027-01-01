@@ -64,6 +64,7 @@ test("run and pause a SQLite to DuckDB pipeline", async ({ page }) => {
     await dialog.getByLabel("Schedule").selectOption({ label: "Hourly" })
     await button("Create pipeline").click()
     await expect(dialog).toBeHidden()
+    await button("Nightly").click()
     await button("Review SQL").click()
     await expect(dialog.getByText("SELECT 42 AS id")).toBeVisible()
     await page.keyboard.press("Escape")
@@ -109,6 +110,7 @@ test("run and pause a SQLite to DuckDB pipeline", async ({ page }) => {
     await dialog.getByRole("button", { name: "Enable schedule" }).click()
     await button("Pause").click()
     await expect(button("Enable schedule")).toBeVisible()
+    await button("Nightly").click()
     await button("History").click()
     await expect(dialog.getByText("manual")).toBeVisible()
     await dialog.getByRole("button", { name: "7d" }).click()
@@ -123,6 +125,7 @@ test("run and pause a SQLite to DuckDB pipeline", async ({ page }) => {
     await button("Save changes").click()
     await button("Duplicate").click()
     await button("Create pipeline").click()
+    await button("Morning (copy)").click()
     await button("Delete Morning (copy)").click()
     await dialog
       .getByRole("button", { name: "Delete pipeline", exact: true })
@@ -197,10 +200,13 @@ test("incremental upserts advance, skip empty runs and replay on reset", async (
     await button("Create pipeline").click()
     await button("Run now").click()
     await dialog.getByRole("button", { name: "Run now", exact: true }).click()
+    await page.locator("article h3 button").click()
     await expect(page.getByText("Watermark · seq · 1")).toBeVisible()
     await button("Run now").click()
     await dialog.getByRole("button", { name: "Run now", exact: true }).click()
-    await expect(page.getByText(/· 0 rows/)).toBeVisible()
+    await expect(
+      page.getByRole("article").getByText("0 rows", { exact: true }),
+    ).toBeVisible()
     await sql(source, "INSERT INTO events VALUES (2, 17, 'new')")
     await button("Run now").click()
     await dialog.getByRole("button", { name: "Run now", exact: true }).click()
@@ -213,7 +219,9 @@ test("incremental upserts advance, skip empty runs and replay on reset", async (
     await expect(page.getByText("Watermark · seq · Start")).toBeVisible()
     await button("Run now").click()
     await dialog.getByRole("button", { name: "Run now", exact: true }).click()
-    await expect(page.getByText(/· 2 rows/)).toBeVisible()
+    await expect(
+      page.getByRole("article").getByText("2 rows", { exact: true }),
+    ).toBeVisible()
     expect(await sql(dest, "SELECT * FROM latest")).toEqual([[2, 17, "new"]])
   } finally {
     for (const driver of ["sqlite", "duckdb"])
@@ -280,6 +288,7 @@ test("configure a paused Kafka pipeline and inspect its partition", async ({
   await dialog.getByLabel("First run").selectOption("latest")
   await dialog.getByLabel("Existing table").fill("kafka_events")
   await button("Create pipeline").click()
+  await page.locator("article h3 button").click()
   await expect(page.getByText(/orders · Partition 1 · Batch 35/)).toBeVisible()
   await expect(page.getByText("Next offset Latest")).toBeVisible()
   expect(probes).toBe(0)
@@ -432,6 +441,7 @@ test("Jev triage needs an explicit request and flags uncertain decisions", async
     })
   })
   await page.goto("/pipelines")
+  await page.locator("article h3 button").click()
   await page.getByRole("button", { name: "History", exact: true }).click()
   const dialog = page.getByRole("dialog")
   await dialog.locator("summary").nth(1).click()

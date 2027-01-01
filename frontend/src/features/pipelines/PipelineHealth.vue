@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PipelineTime from "./PipelineTime.vue"
 import { computed, watch } from "vue"
 import { useQuery } from "@tanstack/vue-query"
 import { PipelinesService } from "@/client"
@@ -18,33 +19,23 @@ watch(
 )
 </script>
 <template>
-  <RouterLink
-    v-if="data"
-    to="/pipelines"
-    class="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border bg-card px-4 py-3 text-sm hover:border-lavender"
-  >
-    <strong>Pipelines</strong>
-    <span
-      :title="
-        data.heartbeat
-          ? 'Last heartbeat ' + new Date(data.heartbeat).toLocaleString()
-          : 'No heartbeat received'
-      "
-      class="flex items-center gap-2"
+  <div v-if="data" class="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+    <span class="flex items-center gap-2"
       ><span
         class="size-2 rounded-full"
         :class="data.online ? 'bg-green' : 'bg-peach'"
       />Worker {{ data.online ? "online" : "offline" }}</span
     >
-    <span>{{ data.scheduled }} scheduled</span
-    ><span>{{ data.running }} running</span
-    ><span :class="{ 'text-red': data.failed }">{{ data.failed }} failed</span>
-    <span class="text-xs text-muted-foreground sm:ml-auto">{{
-      data.heartbeat
-        ? "Heartbeat " + new Date(data.heartbeat).toLocaleString()
-        : "No heartbeat yet"
-    }}</span>
-  </RouterLink>
+    <span>{{ data.scheduled }} scheduled</span>
+    <span>{{ data.running }} running</span>
+    <span :class="{ 'text-red': data.failed }">{{ data.failed }} failed</span>
+    <span class="text-xs text-muted-foreground sm:ml-auto">
+      <template v-if="data.heartbeat"
+        >Heartbeat <PipelineTime end :value="data.heartbeat"
+      /></template>
+      <template v-else>No heartbeat yet</template>
+    </span>
+  </div>
   <p v-else-if="isError" class="text-sm text-muted-foreground">
     Worker status unavailable
   </p>

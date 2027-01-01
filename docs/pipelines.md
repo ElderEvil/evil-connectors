@@ -2,6 +2,12 @@
 
 Create a pipeline with a signed-in account. You need read access to the source and write access to the destination. The app stores the SQL encrypted and checks permissions again for each run. Connector API keys cannot manage or run pipelines.
 
+## Scan the list
+
+Each row shows the source and destination, schedule, last run and status. Hover over a relative time or focus it for the exact timestamp. **Run now** (or **Retry** after a failure) and the schedule controls stay visible. **Enable** and **Start** open a confirmation. **Pause** stops future runs.
+
+Select the pipeline name or press Enter on it for **History**, **Review SQL** for query transfers, **Edit**, **Duplicate** and **Delete**. The same area shows the upsert key, watermark and stream details when applicable. Use **Reset watermark**, **Reset offset** or **Check lag** here. Expanding the name also reveals long routes in full.
+
 ## Explore the canvas
 
 Switch to **Canvas** to see sources on the left, pipelines in the middle and destinations on the right. A connector used for both roles appears on both sides. Each pipeline has its own path, even when several share the same endpoints. Select a connector name to open its workspace. Select a pipeline, its path or its name in **Inspect pipeline** to see metrics and history.

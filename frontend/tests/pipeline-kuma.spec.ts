@@ -44,6 +44,7 @@ async function open(page: Page, available = true) {
   await page.goto("/pipelines")
   const card = page.getByRole("article").filter({ hasText: job.name })
   await expect(card).toBeVisible()
+  await card.getByRole("button", { name: job.name }).click()
   const dialog = page.getByRole("dialog")
   return {
     card,
