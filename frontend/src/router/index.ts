@@ -62,6 +62,12 @@ const router = createRouter({
           meta: { title: "Connection - Evil Connectors" },
         },
         {
+          path: "compare",
+          name: "compare",
+          component: () => import("@/features/comparison/ComparePage.vue"),
+          meta: { title: "Compare - Evil Connectors" },
+        },
+        {
           path: "joins",
           name: "joins",
           component: () => import("@/features/joins/JoinPage.vue"),

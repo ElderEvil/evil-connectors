@@ -386,7 +386,7 @@ function close() {
                 :row="rows.indexOf(row)"
                 :column="i"
                 :value="row[i]"
-                v-if="editCell"
+                v-if="$slots.cell"
               />
               <template v-else>{{ display(row[i]) }}</template>
               <button

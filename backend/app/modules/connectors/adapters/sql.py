@@ -16,13 +16,24 @@ _READ_ONLY_KEYWORDS = frozenset(
 _MAX_ERROR_LENGTH = 500
 
 
+# Keep driver types distinguishable in memory without changing the JSON wire format.
+class DecimalText(str):
+    pass
+
+
+class TimestampText(str):
+    pass
+
+
 def json_value(value: Any) -> Any:
     """Convert a driver value into something JSON-serializable."""
     if value is None or isinstance(value, (bool, int, float, str)):
         return value
     if isinstance(value, Decimal):
-        return str(value)
-    if isinstance(value, (datetime, date, dt_time)):
+        return DecimalText(value)
+    if isinstance(value, datetime):
+        return TimestampText(value.isoformat())
+    if isinstance(value, (date, dt_time)):
         return value.isoformat()
     if isinstance(value, uuid.UUID):
         return str(value)

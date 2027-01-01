@@ -12,7 +12,7 @@ Follow the [design rules](design.md) and work in this order.
 2. **[Results grid](results-grid.md) (built)** — Sort, filter, copy and export data in the shared grid.
 3. **[SQL editor](sql-editor.md)** — Highlighting, completion and query tabs are available. Cancelling a running query remains open.
 4. **[Row editing](results-grid.md#edit-postgresql-rows) (built for PostgreSQL)** — Review inserts, updates and deletes before saving them together.
-5. **Comparison** — Compare two tables or two query results side by side.
+5. **[Comparison](results-grid.md#compare-two-results) (built)** — Match rows by key and compare tables or queries across connections.
 6. **Paste data** — Paste CSV or JSON into a table and review the rows before writing.
 7. **Visual column mapping** (24.2).
 8. **Transformations and preview** (24.3).

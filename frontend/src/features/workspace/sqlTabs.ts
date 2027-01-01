@@ -15,6 +15,7 @@ function queryTab(id: number, input = "", name?: string) {
     selection: { anchor: 0, head: 0 },
     writeMode: false,
     running: false,
+    resultSql: "",
     result: null as QueryResult | null,
     statement: null as StatementResult | null,
     error: "",

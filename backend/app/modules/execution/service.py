@@ -27,6 +27,11 @@ from app.modules.connectors.schemas import (
 from app.modules.connectors.service import ConnectorService
 from app.modules.dashboard.service import DashboardService
 from app.modules.events.schemas import Partition
+from app.modules.execution.comparison import (
+    ComparisonRequest,
+    ComparisonResult,
+    compare_results,
+)
 from app.modules.execution.joins import (
     JoinRequest,
     check_snapshot,
@@ -160,6 +165,20 @@ class ExecutionService:
         )
         check_snapshot(result)
         return result
+
+    def compare(self, request: ComparisonRequest) -> ComparisonResult:
+        DashboardService(self.connectors).require_session()
+        sources = (request.left, request.right)
+        for source in sources:
+            self.connectors.read_connector(source.connector_id)
+            validate_read_only_sql(source.sql)
+        left, right = (
+            self.execute_connector_query(
+                source.connector_id, QueryRequest(sql=source.sql, max_rows=500)
+            )
+            for source in sources
+        )
+        return compare_results(left, right, request.keys)
 
     def join(self, request: JoinRequest) -> QueryResult:
         DashboardService(self.connectors).require_session()

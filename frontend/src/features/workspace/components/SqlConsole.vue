@@ -234,6 +234,19 @@ function rename() {
         {{ current.error }}
       </Alert>
 
+      <Button
+        v-if="queryResult"
+        size="sm"
+        variant="outline"
+        class="self-start"
+        @click="
+          $router.push({
+            name: 'compare',
+            query: { connection: connector.id, result: current.id },
+          })
+        "
+        >Compare result</Button
+      >
       <ResultGrid
         v-model:filter="current.filter"
         v-model:sort="current.sort"
