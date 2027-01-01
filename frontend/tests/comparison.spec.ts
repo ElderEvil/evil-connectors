@@ -136,8 +136,11 @@ test("align partial tables by declared composite key and preserve edits during m
       await expect(page.getByText("620 rows affected")).toBeVisible()
     }
     await sqlEditor(page).fill("CREATE TABLE keyless (item INT)")
+    const created = page.waitForResponse("**/execute")
     await execute.click()
-    await expect(page.getByText("CREATE", { exact: true })).toBeVisible()
+    await created
+    // Leaving while a statement runs asks for confirmation.
+    await expect(execute).toBeEnabled()
     await page.getByRole("link", { name: "Compare", exact: true }).click()
     for (const side of ["Left", "Right"])
       await page
