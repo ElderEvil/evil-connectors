@@ -18,7 +18,7 @@ const emit = defineEmits<{
   connect: [link: Link]
 }>()
 const summary = ref<HTMLElement>()
-const expanded = ref(window.matchMedia("(max-width: 767px)").matches)
+const initiallyOpen = window.matchMedia("(max-width: 767px)").matches
 const search = ref("")
 const pipeline = ref("")
 const source = ref("")
@@ -129,10 +129,9 @@ function drag(event: DragEvent, id: string) {
     </ul>
     <details
       class="group border-t pt-2 text-sm"
-      :open="expanded"
-      @toggle="expanded = ($event.target as HTMLDetailsElement).open"
+      :open="initiallyOpen"
       @keydown.esc="
-        expanded = false;
+        ($event.currentTarget as HTMLDetailsElement).open = false;
         summary?.focus()
       "
     >

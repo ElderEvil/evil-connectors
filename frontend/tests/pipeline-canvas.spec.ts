@@ -396,3 +396,17 @@ test("pan only enough to reveal an offscreen card without zooming", async ({
   expect(after.y).toBeCloseTo(before.y)
   expect(after.zoom).toBeCloseTo(before.zoom)
 })
+
+test("Escape closes the palette before the native toggle event arrives", async ({
+  page,
+}) => {
+  await open(page, true)
+  await disclosure(page).evaluate((summary) => {
+    ;(summary as HTMLElement).click()
+    summary.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    )
+  })
+  await expect(disclosure(page)).toBeFocused()
+  await expect(button(page, "Link connections")).toBeHidden()
+})
