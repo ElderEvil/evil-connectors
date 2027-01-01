@@ -1,7 +1,8 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" class="dark" data-theme="%VITE_DEFAULT_PALETTE%">
   <head>
     <meta charset="UTF-8" />
+    <meta name="editor-style" nonce="__EDITOR_STYLE_NONCE_32_BYTES___" />
     <link
       rel="icon"
       type="image/png"
@@ -12,27 +13,7 @@
     <meta name="theme-color" content="#1e1e2e" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Evil Connectors</title>
-    <script>
-      ;(function () {
-        try {
-          var theme = localStorage.getItem("vite-ui-theme") || "dark"
-          var resolved =
-            theme === "system"
-              ? window.matchMedia("(prefers-color-scheme: dark)").matches
-                ? "dark"
-                : "light"
-              : theme
-          var root = document.documentElement
-          root.dataset.theme =
-            localStorage.getItem("evil-connectors-palette") ||
-            "%VITE_DEFAULT_PALETTE%"
-          root.classList.remove("light", "dark")
-          root.classList.add(resolved)
-        } catch (e) {
-          /* ignore */
-        }
-      })()
-    </script>
+    <script src="/theme.js"></script>
   </head>
   <body>
     <div id="app"></div>
