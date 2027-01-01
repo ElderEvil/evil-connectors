@@ -187,6 +187,9 @@ async function create() {
           >
         </div>
         <StreamOptions
+          :driver="
+            connections.find((c) => c.id === draft.destination_id)?.driver
+          "
           v-if="kafka"
           v-model="draft.stream"
           :source="draft.source_id"

@@ -66,7 +66,9 @@ test("run and pause a SQLite to DuckDB pipeline", async ({ page }) => {
     await expect(dialog).toBeHidden()
     await button("Nightly").click()
     await button("Review SQL").click()
-    await expect(dialog.getByText("SELECT 42 AS id")).toBeVisible()
+    await expect(
+      dialog.locator(".cm-line").filter({ hasText: "SELECT 42 AS id" }),
+    ).toBeVisible()
     await page.keyboard.press("Escape")
     await expect(dialog).toBeHidden()
     await button("Run now").click()
@@ -453,7 +455,7 @@ test("Jev triage needs an explicit request and flags uncertain decisions", async
   await expect(dialog.getByText("Destination table missing")).toBeVisible()
   await expect(dialog.getByText("Assess with Jev")).toBeHidden()
   await dialog.getByText("Preview SQL").click()
-  await expect(dialog.locator("pre")).toContainText("CREATE TABLE")
+  await expect(dialog.locator(".cm-content")).toContainText("CREATE TABLE")
   await expect(
     dialog.getByRole("link", { name: "Open destination" }),
   ).toHaveAttribute("href", "/connections/b")

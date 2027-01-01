@@ -1,10 +1,18 @@
 <script setup lang="ts">
-import { computed } from "vue"
+import SqlViewer from "@/features/workspace/components/SqlViewer.vue"
+import { computed, ref } from "vue"
 import { useQuery } from "@tanstack/vue-query"
 import { EventsService, type StreamSource } from "@/client"
 import Button from "@/components/ui/Button.vue"
 
-const props = defineProps<{ source: string }>()
+const preview = ref(false)
+const ddl = `CREATE TABLE kafka_events (
+  event_id TEXT PRIMARY KEY,
+  topic TEXT, partition_id INTEGER,
+  message_offset BIGINT, timestamp_ms BIGINT,
+  message_key TEXT, headers TEXT, payload TEXT
+);`
+const props = defineProps<{ source: string; driver?: string | null }>()
 const stream = defineModel<StreamSource>({ required: true })
 const topics = useQuery({
   queryKey: computed(() => ["pipeline-topics", props.source]),
@@ -88,17 +96,14 @@ function selectTopic() {
       Up to 500 events or 8 MiB per batch. Use a separate pipeline for each
       partition.
     </p>
-    <details class="min-w-0 text-xs">
+    <details
+      class="min-w-0 text-xs"
+      @toggle="preview = ($event.target as HTMLDetailsElement).open"
+    >
       <summary class="cursor-pointer text-lavender">
         Destination table schema
       </summary>
-      <pre class="mt-2 overflow-auto rounded-md bg-background p-3">
-CREATE TABLE kafka_events (
-  event_id TEXT PRIMARY KEY,
-  topic TEXT, partition_id INTEGER,
-  message_offset BIGINT, timestamp_ms BIGINT,
-  message_key TEXT, headers TEXT, payload TEXT
-);</pre>
+      <SqlViewer v-if="preview" class="mt-2" :sql="ddl" :driver="driver" />
     </details>
   </section>
 </template>

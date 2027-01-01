@@ -8,6 +8,8 @@ Each row shows the source and destination, schedule, last run and status. Hover 
 
 Select the pipeline name or press Enter on it for **History**, **Review SQL** for query transfers, **Edit**, **Duplicate** and **Delete**. The same area shows the upsert key, watermark and stream details when applicable. Use **Reset watermark**, **Reset offset** or **Check lag** here. Expanding the name also reveals long routes in full.
 
+**Review SQL** opens a read-only view with the source dialect and line numbers. **Copy** copies the entire saved query, including lines outside the visible area. Press Escape to return to the pipeline.
+
 ## Explore the canvas
 
 Switch to **Canvas** to see sources on the left, pipelines in the middle and destinations on the right. A connector used for both roles appears on both sides. Each pipeline has its own path, even when several share the same endpoints. Select a connector name to open its workspace. Select a pipeline, its path or its name in **Inspect pipeline** to see metrics and history.

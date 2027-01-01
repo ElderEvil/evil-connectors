@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SqlViewer from "@/features/workspace/components/SqlViewer.vue"
 import { useProgress } from "@/features/execution/useProgress"
 import { defineAsyncComponent, computed, ref, shallowRef, watch } from "vue"
 import { onBeforeRouteLeave } from "vue-router"
@@ -146,10 +147,24 @@ async function act(fn: () => Promise<unknown>) {
     busy.value = false
   }
 }
-const review = ref("")
-function inspect(pid: string) {
+function driver(id?: string) {
+  return connections.value?.find((c) => c.id === id)?.driver
+}
+const review = ref<{ sql: string; source: string; name: string }>()
+let opener: Element | null
+function closeReview() {
+  review.value = undefined
+  if (opener instanceof HTMLElement) opener.focus({ preventScroll: true })
+  opener = null
+}
+function inspect(job: PipelinePublic) {
+  opener = document.activeElement
   void act(async () => {
-    review.value = (await api.reviewPipeline({ path: { pid } })).data
+    review.value = {
+      sql: (await api.reviewPipeline({ path: { pid: job.id } })).data,
+      source: job.source_id,
+      name: job.name,
+    }
   })
 }
 type Action = "schedule" | "run" | "offset" | "watermark" | "delete"
@@ -306,7 +321,7 @@ function toggle(job: PipelinePublic) {
         @request="pending = { job, kind: $event }"
         @toggle="toggle(job)"
         @history="history = job.id"
-        @inspect="inspect(job.id)"
+        @inspect="inspect(job)"
         @edit="edit(job, $event)"
       />
     </div>
@@ -337,14 +352,19 @@ function toggle(job: PipelinePublic) {
         >
       </div>
     </PipelineConfirmation>
-    <Dialog :open="!!review" @update:open="review = ''"
-      ><DialogContent
-        ><DialogTitle>Source SQL</DialogTitle>
-        <pre
-          class="max-h-[60vh] overflow-auto rounded-md bg-muted p-4 text-sm whitespace-pre-wrap break-all"
-          >{{ review }}</pre>
-      </DialogContent></Dialog
-    >
+    <Dialog :open="!!review" @update:open="closeReview">
+      <DialogContent v-if="review" class="max-w-3xl max-h-[90vh] overflow-auto">
+        <DialogTitle>Source SQL</DialogTitle>
+        <p class="text-sm text-muted-foreground wrap-anywhere">
+          {{ review.name }} · {{ names.get(review.source) || "Unavailable" }}
+        </p>
+        <SqlViewer
+          focus-copy
+          :sql="review.sql"
+          :driver="driver(review.source)"
+        />
+      </DialogContent>
+    </Dialog>
     <Dialog :open="!!history" @update:open="history = ''"
       ><DialogContent class="max-h-[85vh] max-w-3xl overflow-auto">
         <DialogTitle>Run history</DialogTitle>
@@ -404,6 +424,7 @@ function toggle(job: PipelinePublic) {
                 :run="r"
                 :pid="history"
                 :job="historyJob"
+                :driver="driver(historyJob?.destination_id)"
               />
               <p v-if="r.output">Output · {{ r.output }}</p>
               <p class="text-xs text-muted-foreground">Run ID · {{ r.id }}</p>

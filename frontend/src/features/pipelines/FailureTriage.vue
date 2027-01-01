@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed } from "vue"
+import SqlViewer from "@/features/workspace/components/SqlViewer.vue"
+import { computed, ref } from "vue"
 import { useMutation, useQueryClient } from "@tanstack/vue-query"
 import { AxiosError } from "axios"
 import { Sparkles } from "lucide-vue-next"
 import { PipelinesService, type PipelinePublic, type RunPublic } from "@/client"
 import Button from "@/components/ui/Button.vue"
 
+const preview = ref(false)
 const props = defineProps<{
+  driver?: string | null
   pid: string
   run: RunPublic
   job?: PipelinePublic
@@ -160,11 +163,17 @@ const failure = computed(() => {
       <p v-if="check.missing_columns?.length" class="break-all font-mono">
         {{ check.missing_columns.join(", ") }}
       </p>
-      <details v-if="check.draft">
+      <details
+        v-if="check.draft"
+        @toggle="preview = ($event.target as HTMLDetailsElement).open"
+      >
         <summary class="cursor-pointer text-lavender">Preview SQL</summary>
-        <pre
-          class="my-2 overflow-x-auto rounded-md bg-muted p-2 text-xs select-all"
-          >{{ check.draft }}</pre>
+        <SqlViewer
+          v-if="preview"
+          class="my-2"
+          :sql="check.draft"
+          :driver="driver"
+        />
         <p class="text-xs text-muted-foreground">
           Review inferred types and add any required constraints. This draft
           never runs automatically.

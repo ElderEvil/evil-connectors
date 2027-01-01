@@ -169,3 +169,59 @@ test("stream errors and retries are visible and offset reset requires confirmati
     390,
   )
 })
+
+test("SQL review loads on demand, wraps and copies the saved text on HTTP", async ({
+  page,
+}) => {
+  const sql =
+    "-- Звіт\r\nSELECT 'Київ' AS city, 42 AS total\r\n" +
+    ("-- " + "detail ".repeat(28) + "\r\n").repeat(60) +
+    "  "
+  const scripts: string[] = []
+  page.on("request", (r) => {
+    if (r.resourceType() === "script" && r.url().includes("SqlEditor"))
+      scripts.push(r.url())
+  })
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined })
+    document.addEventListener("copy", (event) => {
+      document.body.dataset.copied = event.clipboardData?.getData("text/plain")
+    })
+  })
+  const { daily } = await openList(page)
+  await page.route("**/pipelines/daily/sql", (r) => r.fulfill({ json: sql }))
+  const row = page.getByRole("article", { name: daily.name })
+  await row.getByRole("button", { name: daily.name }).press("Enter")
+  expect(scripts).toHaveLength(0)
+  await row.getByRole("button", { name: "Review SQL" }).press("Enter")
+  const dialog = page.getByRole("dialog")
+  const view = dialog.locator(".cm-content")
+  await expect(view.locator(".tok-keyword").first()).toHaveText("SELECT")
+  await expect(view.locator(".tok-string").first()).toHaveText("'Київ'")
+  await expect(view).toHaveAttribute("aria-readonly", "true")
+  await expect(view).toHaveAttribute("contenteditable", "false")
+  await expect(dialog.locator(".cm-lineNumbers")).toBeVisible()
+  const scroll = dialog.locator(".cm-scroller")
+  await expect
+    .poll(() =>
+      scroll.evaluate(
+        (e) =>
+          e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight > e.clientHeight,
+      ),
+    )
+    .toBe(true)
+  await expect(dialog.getByRole("button", { name: "Copy" })).toBeFocused()
+  await page.keyboard.press("Tab")
+  await expect(view).toBeFocused()
+  await page.keyboard.type("XYZ")
+  await expect(view).not.toContainText("XYZ")
+  await page.keyboard.press("Shift+Tab")
+  const copy = dialog.getByRole("button", { name: "Copy" })
+  await expect(copy).toBeFocused()
+  await copy.press("Enter")
+  expect(await page.evaluate(() => document.body.dataset.copied)).toBe(sql)
+  await expect(dialog.getByText("Copied")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(dialog).toBeHidden()
+  await expect(row.getByRole("button", { name: "Review SQL" })).toBeFocused()
+})
