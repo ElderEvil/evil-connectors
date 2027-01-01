@@ -42,6 +42,30 @@ _CONNECT_TIMEOUT = 5
 _STATEMENT_TIMEOUT_MS = 15_000
 
 
+def bound_identifier(*parts: str) -> sql.Identifier:
+    # psycopg processes % placeholders even inside quoted names when binding.
+    return sql.Identifier(*(part.replace("%", "%%") for part in parts))
+
+
+def primary_order(conn: psycopg.Connection, schema: str, table: str) -> sql.Composable:
+    keys = conn.execute(
+        """
+        SELECT a.attname FROM pg_catalog.pg_constraint p
+        JOIN pg_catalog.pg_class t ON t.oid=p.conrelid
+        JOIN pg_catalog.pg_namespace n ON n.oid=t.relnamespace
+        CROSS JOIN unnest(p.conkey) WITH ORDINALITY AS k(num,pos)
+        JOIN pg_catalog.pg_attribute a ON a.attrelid=t.oid AND a.attnum=k.num
+        WHERE n.nspname=%s AND t.relname=%s AND p.contype='p' ORDER BY k.pos
+        """,
+        (schema, table),
+    ).fetchall()
+    if not keys:
+        return sql.SQL("")
+    return sql.SQL("ORDER BY ") + sql.SQL(", ").join(
+        bound_identifier("src", name) for (name,) in keys
+    )
+
+
 @dataclass(frozen=True)
 class PostgresAdapter:
     """PostgreSQL adapter backed by psycopg."""
@@ -211,13 +235,14 @@ class PostgresAdapter:
         limit: int,
         offset: int,
     ) -> TableRowsResult:
-        statement = sql.SQL("SELECT * FROM {}.{} LIMIT %s OFFSET %s").format(
-            sql.Identifier(schema),
-            sql.Identifier(table),
-        )
         start = time.perf_counter()
         try:
             with self._connect() as conn:
+                statement = sql.SQL(
+                    "SELECT * FROM {} AS src {} LIMIT %s OFFSET %s"
+                ).format(
+                    bound_identifier(schema, table), primary_order(conn, schema, table)
+                )
                 cursor = conn.execute(statement, (limit + 1, offset))
                 rows = (
                     [

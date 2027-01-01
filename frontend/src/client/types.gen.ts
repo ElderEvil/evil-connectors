@@ -627,6 +627,62 @@ export type DocumentPreview = {
 };
 
 /**
+ * EditColumn
+ */
+export type EditColumn = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Data Type
+     */
+    data_type: string;
+    /**
+     * Primary
+     */
+    primary: boolean;
+    /**
+     * Read Only
+     */
+    read_only: string | null;
+    /**
+     * Nullable
+     */
+    nullable: boolean;
+    /**
+     * Has Default
+     */
+    has_default: boolean;
+};
+
+/**
+ * EditPage
+ */
+export type EditPage = {
+    /**
+     * Links
+     */
+    links: Array<IncomingLink>;
+    /**
+     * Revision
+     */
+    revision: string;
+    /**
+     * Columns
+     */
+    columns: Array<EditColumn>;
+    /**
+     * Rows
+     */
+    rows: Array<OriginalRow>;
+    /**
+     * More
+     */
+    more: boolean;
+};
+
+/**
  * Event
  */
 export type Event = {
@@ -846,6 +902,28 @@ export type HTTPValidationError = {
      * Detail
      */
     detail?: Array<ValidationError>;
+};
+
+/**
+ * IncomingLink
+ */
+export type IncomingLink = {
+    /**
+     * Table
+     */
+    table: string;
+    /**
+     * Columns
+     */
+    columns: Array<string>;
+    /**
+     * On Delete
+     */
+    on_delete: 'cascade' | 'set null' | 'set default' | null;
+    /**
+     * On Update
+     */
+    on_update: 'cascade' | 'set null' | 'set default' | null;
 };
 
 /**
@@ -1239,6 +1317,20 @@ export type ObjectPage = {
 };
 
 /**
+ * OriginalRow
+ */
+export type OriginalRow = {
+    /**
+     * Version
+     */
+    version: string;
+    /**
+     * Cells
+     */
+    cells: Array<string | null>;
+};
+
+/**
  * PartitionLag
  */
 export type PartitionLag = {
@@ -1556,6 +1648,37 @@ export type RenameRequest = {
      * Etag
      */
     etag: string;
+};
+
+/**
+ * RowBatch
+ */
+export type RowBatch = {
+    /**
+     * Revision
+     */
+    revision: string;
+    /**
+     * Changes
+     */
+    changes: Array<RowChange>;
+};
+
+/**
+ * RowChange
+ */
+export type RowChange = {
+    /**
+     * Kind
+     */
+    kind: 'insert' | 'update' | 'delete';
+    original: OriginalRow | null;
+    /**
+     * Values
+     */
+    values: {
+        [key: string]: string | null;
+    };
 };
 
 /**
@@ -3190,6 +3313,88 @@ export type connectorsReadProwlerReportResponses = {
 };
 
 export type connectorsReadProwlerReportResponse = connectorsReadProwlerReportResponses[keyof connectorsReadProwlerReportResponses];
+
+export type connectorsReadEditPageData = {
+    body?: never;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query: {
+        /**
+         * Schema
+         */
+        schema: string;
+        /**
+         * Table
+         */
+        table: string;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/v1/connectors/{connector_id}/edit-rows';
+};
+
+export type connectorsReadEditPageErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type connectorsReadEditPageError = connectorsReadEditPageErrors[keyof connectorsReadEditPageErrors];
+
+export type connectorsReadEditPageResponses = {
+    /**
+     * Successful Response
+     */
+    200: EditPage;
+};
+
+export type connectorsReadEditPageResponse = connectorsReadEditPageResponses[keyof connectorsReadEditPageResponses];
+
+export type connectorsSaveRowsData = {
+    body: RowBatch;
+    path: {
+        /**
+         * Connector Id
+         */
+        connector_id: string;
+    };
+    query: {
+        /**
+         * Schema
+         */
+        schema: string;
+        /**
+         * Table
+         */
+        table: string;
+    };
+    url: '/api/v1/connectors/{connector_id}/edit-rows';
+};
+
+export type connectorsSaveRowsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type connectorsSaveRowsError = connectorsSaveRowsErrors[keyof connectorsSaveRowsErrors];
+
+export type connectorsSaveRowsResponses = {
+    /**
+     * Successful Response
+     */
+    200: StatementResult;
+};
+
+export type connectorsSaveRowsResponse = connectorsSaveRowsResponses[keyof connectorsSaveRowsResponses];
 
 export type dashboardReadDashboardData = {
     body?: never;

@@ -67,10 +67,15 @@ const formOpen = ref(false)
 const deleteOpen = ref(false)
 const testing = ref(false)
 
+const dataPanel = ref<InstanceType<typeof TableData>>()
+function leaveRows() {
+  return dataPanel.value?.leave() ?? true
+}
 const catalog = useCatalog(
   connectorId,
   () => !!connector.value && spec.value.catalog,
   typeof route.query.schema === "string" ? route.query.schema : undefined,
+  leaveRows,
 )
 const {
   selectedSchema,
@@ -110,9 +115,12 @@ function confirmLeave() {
     )
   )
 }
-onBeforeRouteLeave((to) => to.name === "login" || confirmLeave())
+onBeforeRouteLeave(
+  (to) => to.name === "login" || (confirmLeave() && leaveRows()),
+)
 onBeforeRouteUpdate((to) => {
-  if (to.params.id !== connectorId) return confirmLeave()
+  if (to.params.id !== connectorId) return confirmLeave() && leaveRows()
+  if (to.query.table) return leaveRows()
 })
 
 watch(
@@ -258,18 +266,29 @@ function onDeleted() {
           <Loader2 v-if="testing" class="size-4 animate-spin" />
           Test
         </Button>
-        <Button variant="outline" size="sm" @click="formOpen = true">
+        <Button
+          variant="outline"
+          size="sm"
+          @click="leaveRows() && (formOpen = true)"
+        >
           <Pencil class="size-4" />
           Edit
         </Button>
-        <Button variant="outline" size="sm" @click="deleteOpen = true">
+        <Button
+          variant="outline"
+          size="sm"
+          @click="leaveRows() && (deleteOpen = true)"
+        >
           <Trash2 class="size-4" />
           Delete
         </Button>
       </div>
     </div>
 
-    <Alert v-if="connectorQuery.isError.value" variant="destructive">
+    <Alert
+      v-if="connectorQuery.isError.value && !connector"
+      variant="destructive"
+    >
       Failed to load this connection.
     </Alert>
 
@@ -383,9 +402,17 @@ function onDeleted() {
               @open-sql="reviewDraft"
             />
           </div>
-          <TabsContent v-else value="data">
-            <TableData :catalog="catalog" />
-          </TabsContent>
+          <div
+            v-else-if="connector"
+            v-show="activeTab === 'data'"
+            role="tabpanel"
+          >
+            <TableData
+              ref="dataPanel"
+              :catalog="catalog"
+              :connector="connector"
+            />
+          </div>
           <SqlConsole
             :state="consoleState"
             :catalog="catalog"

@@ -1,9 +1,10 @@
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from evillab_kit import Page
 from pydantic import BaseModel
+from pydantic import Field as Value
 from sqlmodel import Field, SQLModel
 
 from app.modules.connectors.models import ConnectorBase, ConnectorDriver
@@ -142,3 +143,46 @@ class ForeignKey(BaseModel):
 class Relationships(BaseModel):
     schema_name: str
     foreign_keys: list[ForeignKey]
+
+
+class EditColumn(BaseModel):
+    name: str
+    data_type: str
+    primary: bool
+    read_only: str | None
+    nullable: bool
+    has_default: bool
+
+
+class OriginalRow(BaseModel, extra="forbid"):
+    version: str
+    cells: list[str | None]
+
+
+LinkAction = Literal["cascade", "set null", "set default"]
+
+
+class IncomingLink(BaseModel):
+    table: str
+    columns: list[str]
+    on_delete: LinkAction | None
+    on_update: LinkAction | None
+
+
+class EditPage(BaseModel):
+    links: list[IncomingLink]
+    revision: str
+    columns: list[EditColumn]
+    rows: list[OriginalRow]
+    more: bool
+
+
+class RowChange(BaseModel, extra="forbid"):
+    kind: Literal["insert", "update", "delete"]
+    original: OriginalRow | None
+    values: dict[str, str | None]
+
+
+class RowBatch(BaseModel, extra="forbid"):
+    revision: str
+    changes: list[RowChange] = Value(min_length=1, max_length=50)

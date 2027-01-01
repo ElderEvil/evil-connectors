@@ -10,14 +10,18 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.modules.audit.service import AuditService
 from app.modules.connectors.adapters import (
     ObjectStorageAdapter,
+    rows,
     validate_read_only_sql,
     validate_single_statement,
 )
 from app.modules.connectors.adapters.base import ReadWindow
+from app.modules.connectors.adapters.postgres import PostgresAdapter
 from app.modules.connectors.schemas import (
+    EditPage,
     ExecuteRequest,
     QueryRequest,
     QueryResult,
+    RowBatch,
     StatementResult,
 )
 from app.modules.connectors.service import ConnectorService
@@ -78,6 +82,27 @@ class ExecutionService:
             return adapter.execute_statement(statement, max_rows=500)
 
         return self._track(connector_id, execute_in.sql, run, write=True)
+
+    def _editor(self, cid: UUID) -> PostgresAdapter:
+        adapter = self.connectors.adapter_for(cid, write=True)
+        if not isinstance(adapter, PostgresAdapter):
+            raise InvalidInput("Row editing requires PostgreSQL.")
+        return adapter
+
+    def edit_page(self, cid: UUID, schema: str, table: str, offset: int) -> EditPage:
+        return rows.preview(self._editor(cid), schema, table, offset)
+
+    def save_rows(
+        self, cid: UUID, schema: str, table: str, batch: RowBatch
+    ) -> StatementResult:
+        adapter = self._editor(cid)
+        kinds = [change.kind for change in batch.changes]
+        summary = "Edit rows: " + ", ".join(
+            f"{kind} {kinds.count(kind)}" for kind in ("insert", "update", "delete")
+        )
+        return self._track(
+            cid, summary, lambda: rows.save(adapter, schema, table, batch), write=True
+        )
 
     def _track[T: (QueryResult, StatementResult)](
         self, cid: UUID, sql: str, run: Callable[[], T], *, write: bool
