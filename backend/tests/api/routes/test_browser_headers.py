@@ -50,7 +50,7 @@ def test_frontend_and_errors(tmp_path: Path) -> None:
 
 def test_api_and_documentation(client: TestClient) -> None:
     base = check(client.get("/health"), 200)
-    assert check(client.get("/api/v1/missing"), 404) == base
+    assert check(client.get("/api/v1/users/me"), 401) == base
     for path in ("/docs", "/redoc", "/docs/oauth2-redirect"):
         response = client.get(path)
         policy = check(response, 200)
