@@ -888,7 +888,7 @@ provides-extras = ["ai"]
 [package.metadata.requires-dev]
 dev = [
     { name = "coverage", specifier = ">=7.4.3,<8.0.0" },
-    { name = "pwdlib", extras = ["bcrypt"], specifier = ">=0.3.1" },
+    { name = "pwdlib", extras = ["bcrypt"], specifier = ">=0.4.2" },
     { name = "pyjwt", specifier = ">=2.15.0,<3.0.0" },
     { name = "pytest", specifier = ">=7.4.3,<10.0.0" },
     { name = "ruff", specifier = ">=0.16.0,<1.0.0" },
